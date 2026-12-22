@@ -1,0 +1,1661 @@
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowUp,
+  CalendarCheck,
+  Compass,
+  Edit3,
+  Eye,
+  EyeOff,
+  FolderTree,
+  HelpCircle,
+  Home,
+  ImagePlus,
+  Instagram,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  MessageCircle,
+  MessageSquareQuote,
+  Plus,
+  Settings,
+  Star,
+  Trash2,
+  Users,
+} from 'lucide-react';
+import { TripEditorModal } from '../components/admin/TripEditorModal';
+import { SafeImage } from '../components/SafeImage';
+import { FR_LOCALE } from '../i18n/fr';
+import type {
+  BookingRecord,
+  BookingStatus,
+  BootstrapData,
+  FaqItem,
+  HomepageSectionConfig,
+  HomepageSettings,
+  InstagramPost,
+  SiteSettings,
+  TeamMember,
+  Testimonial,
+  TripCategory,
+  TripSummary,
+} from '../types/travel';
+import { buildWhatsAppUrl, formatMad } from '../utils/format';
+
+interface AdminPageProps {
+  bootstrap: BootstrapData;
+  onRefreshBootstrap: () => Promise<void>;
+  onNavigate: (path: string) => void;
+}
+
+type AdminSection =
+  | 'overview'
+  | 'trips'
+  | 'categories'
+  | 'homepage'
+  | 'bookings'
+  | 'testimonials'
+  | 'community'
+  | 'settings';
+
+export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPageProps) {
+  const [adminToken, setAdminToken] = useState<string>('');
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [passcodeConfirm, setPasscodeConfirm] = useState('');
+  const [authError, setAuthError] = useState('');
+
+  const [activeSection, setActiveSection] = useState<AdminSection>('overview');
+  const [toast, setToast] = useState('');
+
+  // Données Admin
+  const [kpis, setKpis] = useState({
+    totalTrips: 0,
+    publishedTrips: 0,
+    draftTrips: 0,
+    totalBookings: 0,
+    newBookings: 0,
+    confirmedBookings: 0,
+    pendingBookings: 0,
+  });
+  const [recentBookings, setRecentBookings] = useState<BookingRecord[]>([]);
+  const [trips, setTrips] = useState<TripSummary[]>([]);
+  const [categories, setCategories] = useState<TripCategory[]>([]);
+  const [bookings, setBookings] = useState<BookingRecord[]>([]);
+  const [bookingFilter, setBookingFilter] = useState('');
+  const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
+  const [team, setTeam] = useState<TeamMember[]>([]);
+  const [faqs, setFaqs] = useState<FaqItem[]>([]);
+  const [instagram, setInstagram] = useState<InstagramPost[]>([]);
+
+  // Éditeur de voyage
+  const [tripEditorOpen, setTripEditorOpen] = useState(false);
+  const [editingTripId, setEditingTripId] = useState<number | null>(null);
+
+  // Formulaires locaux
+  const [homeDraft, setHomeDraft] = useState<HomepageSettings>(bootstrap.homepageSettings);
+  const [sectionsDraft, setSectionsDraft] = useState<HomepageSectionConfig[]>(bootstrap.homepageSections);
+  const [siteDraft, setSiteDraft] = useState<SiteSettings>(bootstrap.siteSettings);
+
+  // Nouveau / édition rapide Catégorie, Avis, Équipe, FAQ, IG
+  const [newCategoryTitle, setNewCategoryTitle] = useState('');
+  const [newCategoryDesc, setNewCategoryDesc] = useState('');
+  const [newFaqQ, setNewFaqQ] = useState('');
+  const [newFaqA, setNewFaqA] = useState('');
+  const [newTeamName, setNewTeamName] = useState('');
+  const [newTeamRole, setNewTeamRole] = useState('');
+  const [newTeamBio, setNewTeamBio] = useState('');
+  const [newTestAuthor, setNewTestAuthor] = useState('');
+  const [newTestCity, setNewTestCity] = useState('');
+  const [newTestTrip, setNewTestTrip] = useState('');
+  const [newTestComment, setNewTestComment] = useState('');
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3200);
+  };
+
+  useEffect(() => {
+    setHomeDraft(bootstrap.homepageSettings);
+    setSectionsDraft(bootstrap.homepageSections);
+    setSiteDraft(bootstrap.siteSettings);
+  }, [bootstrap]);
+
+  useEffect(() => {
+    fetch('/api/auth/status')
+      .then((r) => r.json())
+      .then((data) => {
+        setNeedsSetup(Boolean(data.needsSetup));
+        setAuthChecked(true);
+      })
+      .catch(() => setAuthChecked(true));
+  }, []);
+
+  const loadAdminData = useCallback(async (token: string) => {
+    const headers = { Authorization: `Bearer ${token}` };
+    const [ovRes, trRes, catRes, bkRes, tsRes, tmRes, fqRes, igRes] = await Promise.all([
+      fetch('/api/admin/overview', { headers }),
+      fetch('/api/admin/trips', { headers }),
+      fetch('/api/admin/categories', { headers }),
+      fetch('/api/admin/bookings', { headers }),
+      fetch('/api/admin/testimonials', { headers }),
+      fetch('/api/admin/team', { headers }),
+      fetch('/api/admin/faqs', { headers }),
+      fetch('/api/admin/instagram', { headers }),
+    ]);
+
+    if (ovRes.status === 401) {
+      setAdminToken('');
+      return;
+    }
+
+    const [ov, tr, cat, bk, ts, tm, fq, ig] = await Promise.all([
+      ovRes.json(),
+      trRes.json(),
+      catRes.json(),
+      bkRes.json(),
+      tsRes.json(),
+      tmRes.json(),
+      fqRes.json(),
+      igRes.json(),
+    ]);
+
+    setKpis(ov.kpis);
+    setRecentBookings(ov.recentBookings ?? []);
+    setTrips(tr.trips ?? []);
+    setCategories(cat.categories ?? []);
+    setBookings(bk.bookings ?? []);
+    setTestimonials(ts.testimonials ?? []);
+    setTeam(tm.team ?? []);
+    setFaqs(fq.faqs ?? []);
+    setInstagram(ig.posts ?? []);
+  }, []);
+
+  useEffect(() => {
+    if (adminToken) {
+      loadAdminData(adminToken);
+    }
+  }, [adminToken, loadAdminData]);
+
+  const handleAuthSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setAuthError('');
+    if (needsSetup) {
+      if (passcodeInput.length < 8) {
+        setAuthError('Le mot de passe doit contenir au moins 8 caractères.');
+        return;
+      }
+      if (passcodeInput !== passcodeConfirm) {
+        setAuthError('Les deux mots de passe ne correspondent pas.');
+        return;
+      }
+    }
+
+    const res = await fetch(needsSetup ? '/api/auth/setup' : '/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ passcode: passcodeInput }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setAuthError(data.error || 'Authentification refusée.');
+      return;
+    }
+    setNeedsSetup(false);
+    setPasscodeInput('');
+    setPasscodeConfirm('');
+    setAdminToken(data.token);
+  };
+
+  const uploadSingleImage = async (file: File): Promise<string | null> => {
+    const fd = new FormData();
+    fd.append('files', file);
+    const res = await fetch('/api/admin/upload', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+      body: fd,
+    });
+    const data = await res.json();
+    if (!res.ok || !data.images?.[0]) return null;
+    return data.images[0].url_card as string;
+  };
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
+        Vérification de l&apos;accès...
+      </div>
+    );
+  }
+
+  if (!adminToken) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm w-full max-w-md p-8 space-y-6">
+          <div className="space-y-2 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-[#EAF3FA] text-[#2B70A8] flex items-center justify-center mx-auto">
+              <Lock className="w-6 h-6" />
+            </div>
+            <h1 className="font-display font-extrabold text-xl text-slate-900">
+              {needsSetup ? 'Configuration initiale Administrateur' : `Administration ${bootstrap.siteSettings.agency_name}`}
+            </h1>
+            <p className="text-xs text-slate-500 leading-relaxed">
+              {needsSetup
+                ? 'Définissez le mot de passe principal pour sécuriser le tableau de bord d\'administration.'
+                : 'Connectez-vous pour gérer les séjours, les réservations et le contenu du site.'}
+            </p>
+          </div>
+
+          <form onSubmit={handleAuthSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                {needsSetup ? 'Nouveau mot de passe (min. 8 caractères)' : 'Mot de passe administrateur'}
+              </label>
+              <input
+                type="password"
+                required
+                value={passcodeInput}
+                onChange={(e) => setPasscodeInput(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+              />
+            </div>
+
+            {needsSetup && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Confirmer le mot de passe
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={passcodeConfirm}
+                  onChange={(e) => setPasscodeConfirm(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                />
+              </div>
+            )}
+
+            {authError && (
+              <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg p-2.5">
+                {authError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              className="w-full py-3 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold transition-colors"
+            >
+              {needsSetup ? 'Activer et accéder au tableau de bord' : 'Se connecter'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('/')}
+            className="w-full text-xs text-slate-500 hover:text-slate-800 inline-flex items-center justify-center gap-1.5"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Retourner au site public</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const navItems: Array<{ id: AdminSection; label: string; icon: typeof LayoutDashboard }> = [
+    { id: 'overview', label: 'Tableau de bord', icon: LayoutDashboard },
+    { id: 'trips', label: 'Voyages', icon: Compass },
+    { id: 'categories', label: 'Catégories', icon: FolderTree },
+    { id: 'homepage', label: 'Page d\'accueil', icon: Home },
+    { id: 'bookings', label: 'Réservations', icon: CalendarCheck },
+    { id: 'testimonials', label: 'Avis clients', icon: MessageSquareQuote },
+    { id: 'community', label: 'Équipe, FAQ & IG', icon: Users },
+    { id: 'settings', label: 'Paramètres', icon: Settings },
+  ];
+
+  const statusBadgeClass = (status: BookingStatus) => {
+    switch (status) {
+      case 'confirmee':
+        return 'bg-emerald-50 text-[#109E61] border-emerald-200';
+      case 'en_cours':
+        return 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'refusee':
+      case 'annulee':
+        return 'bg-red-50 text-red-700 border-red-200';
+      default:
+        return 'bg-[#EAF3FA] text-[#2B70A8] border-sky-200';
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
+      {/* Barre latérale */}
+      <aside className="lg:w-64 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 shrink-0 flex flex-col justify-between">
+        <div className="p-4 sm:p-5 space-y-6">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="font-display font-extrabold text-base text-slate-900">
+                {bootstrap.siteSettings.agency_name}
+              </p>
+              <p className="text-[11px] text-slate-400">Espace Administration</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('/')}
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Voir le site
+            </button>
+          </div>
+
+          <nav className="flex lg:flex-col gap-1 overflow-x-auto pb-1 lg:pb-0">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = activeSection === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveSection(item.id)}
+                  className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${
+                    active
+                      ? 'bg-[#EAF3FA] text-[#2B70A8] font-semibold'
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="hidden lg:block p-4 border-t border-slate-100">
+          <button
+            type="button"
+            onClick={() => setAdminToken('')}
+            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Déconnexion</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Contenu principal */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        <header className="bg-white border-b border-slate-200 px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+          <h1 className="font-display font-bold text-base sm:text-lg text-slate-900">
+            {navItems.find((n) => n.id === activeSection)?.label}
+          </h1>
+          <div className="flex items-center gap-3">
+            {toast && (
+              <span className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-[#109E61]">
+                {toast}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setEditingTripId(null);
+                setTripEditorOpen(true);
+              }}
+              className="px-3.5 py-2 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Nouveau voyage</span>
+            </button>
+          </div>
+        </header>
+
+        <div className="p-5 sm:p-8 space-y-8 max-w-[1180px]">
+          {/* 1. VUE D'ENSEMBLE */}
+          {activeSection === 'overview' && (
+            <div className="space-y-8">
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+                {[
+                  { label: 'Total voyages', val: kpis.totalTrips },
+                  { label: 'Publiés', val: kpis.publishedTrips },
+                  { label: 'Brouillons', val: kpis.draftTrips },
+                  { label: 'Réservations', val: kpis.totalBookings },
+                  { label: 'Nouvelles', val: kpis.newBookings },
+                  { label: 'En cours', val: kpis.pendingBookings },
+                  { label: 'Confirmées', val: kpis.confirmedBookings },
+                ].map((k) => (
+                  <div
+                    key={k.label}
+                    className="p-4 rounded-xl bg-white border border-slate-200/80 space-y-1"
+                  >
+                    <p className="text-[11px] font-medium text-slate-500">{k.label}</p>
+                    <p className="font-display font-extrabold text-2xl text-slate-900 tabular-nums">
+                      {k.val}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <h2 className="font-display font-bold text-sm text-slate-900">
+                    Dernières demandes de réservation
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setActiveSection('bookings')}
+                    className="text-xs font-semibold text-[#2B70A8] hover:underline"
+                  >
+                    Tout voir
+                  </button>
+                </div>
+                {recentBookings.length === 0 ? (
+                  <p className="p-6 text-sm text-slate-500 text-center">
+                    Aucune demande reçue pour le moment.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-slate-100">
+                    {recentBookings.map((b) => (
+                      <div
+                        key={b.id}
+                        className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                      >
+                        <div>
+                          <p className="font-semibold text-slate-900">
+                            {b.customer_name} · <span className="text-slate-500">{b.customer_phone}</span>
+                          </p>
+                          <p className="text-slate-500">
+                            {b.trip_title_snapshot} ({b.participants_count} pers.)
+                          </p>
+                        </div>
+                        <span
+                          className={`self-start sm:self-auto px-2.5 py-1 rounded-md border font-semibold ${statusBadgeClass(
+                            b.status
+                          )}`}
+                        >
+                          {FR_LOCALE.bookingStatuses[b.status]}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 2. VOYAGES */}
+          {activeSection === 'trips' && (
+            <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs sm:text-sm">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+                    <tr>
+                      <th className="px-4 py-3 font-semibold">Voyage</th>
+                      <th className="px-4 py-3 font-semibold">Prix</th>
+                      <th className="px-4 py-3 font-semibold">Statut</th>
+                      <th className="px-4 py-3 font-semibold">Mises en avant</th>
+                      <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {trips.map((t) => (
+                      <tr key={t.id} className="hover:bg-slate-50/50">
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-3">
+                            <SafeImage
+                              src={t.primary_image_thumb || t.primary_image_card}
+                              alt={t.title}
+                              className="w-12 h-10 rounded-lg object-cover shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <p className="font-semibold text-slate-900 line-clamp-1">{t.title}</p>
+                              <p className="text-xs text-slate-400">
+                                {t.destination} · {t.duration_label}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 font-semibold tabular-nums whitespace-nowrap">
+                          {formatMad(t.base_price)} MAD
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch(`/api/admin/trips/${t.id}/flags`, {
+                                method: 'PATCH',
+                                headers: {
+                                  'Content-Type': 'application/json',
+                                  Authorization: `Bearer ${adminToken}`,
+                                },
+                                body: JSON.stringify({
+                                  status: t.status === 'published' ? 'draft' : 'published',
+                                }),
+                              });
+                              await loadAdminData(adminToken);
+                              await onRefreshBootstrap();
+                            }}
+                            className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
+                              t.status === 'published'
+                                ? 'bg-emerald-50 text-[#109E61] border-emerald-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                            }`}
+                          >
+                            {t.status === 'published' ? 'Publié' : 'Brouillon'}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-1.5 text-[11px]">
+                            {[
+                              { key: 'is_featured', label: 'Une' },
+                              { key: 'is_weekly', label: 'Semaine' },
+                              { key: 'is_special_offer', label: 'Promo' },
+                            ].map((fl) => {
+                              const active = Boolean(t[fl.key as keyof TripSummary]);
+                              return (
+                                <button
+                                  key={fl.key}
+                                  type="button"
+                                  onClick={async () => {
+                                    await fetch(`/api/admin/trips/${t.id}/flags`, {
+                                      method: 'PATCH',
+                                      headers: {
+                                        'Content-Type': 'application/json',
+                                        Authorization: `Bearer ${adminToken}`,
+                                      },
+                                      body: JSON.stringify({ [fl.key]: !active }),
+                                    });
+                                    await loadAdminData(adminToken);
+                                    await onRefreshBootstrap();
+                                  }}
+                                  className={`px-2 py-0.5 rounded border font-semibold ${
+                                    active
+                                      ? 'bg-[#EAF3FA] text-[#2B70A8] border-sky-200'
+                                      : 'bg-white text-slate-400 border-slate-200'
+                                  }`}
+                                >
+                                  {fl.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTripId(t.id);
+                              setTripEditorOpen(true);
+                            }}
+                            className="p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+                            title="Modifier"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch(`/api/admin/trips/${t.id}`, {
+                                method: 'DELETE',
+                                headers: { Authorization: `Bearer ${adminToken}` },
+                              });
+                              await loadAdminData(adminToken);
+                              await onRefreshBootstrap();
+                              showToast('Voyage supprimé');
+                            }}
+                            className="p-2 rounded-lg text-red-500 hover:bg-red-50"
+                            title="Supprimer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
+          {/* 3. CATÉGORIES */}
+          {activeSection === 'categories' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row gap-3">
+                <input
+                  type="text"
+                  placeholder="Titre de la catégorie *"
+                  value={newCategoryTitle}
+                  onChange={(e) => setNewCategoryTitle(e.target.value)}
+                  className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <input
+                  type="text"
+                  placeholder="Courte description"
+                  value={newCategoryDesc}
+                  onChange={(e) => setNewCategoryDesc(e.target.value)}
+                  className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!newCategoryTitle.trim()) return;
+                    await fetch('/api/admin/categories', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${adminToken}`,
+                      },
+                      body: JSON.stringify({
+                        title: newCategoryTitle,
+                        description: newCategoryDesc,
+                        sort_order: categories.length + 1,
+                      }),
+                    });
+                    setNewCategoryTitle('');
+                    setNewCategoryDesc('');
+                    await loadAdminData(adminToken);
+                    await onRefreshBootstrap();
+                    showToast('Catégorie ajoutée');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#2B70A8] text-white text-xs font-semibold whitespace-nowrap"
+                >
+                  Ajouter
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {categories.map((cat) => (
+                  <div
+                    key={cat.id}
+                    className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display font-bold text-sm text-slate-900">
+                        {cat.title}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await fetch(`/api/admin/categories/${cat.id}`, {
+                              method: 'PUT',
+                              headers: {
+                                'Content-Type': 'application/json',
+                                Authorization: `Bearer ${adminToken}`,
+                              },
+                              body: JSON.stringify({ ...cat, is_active: !cat.is_active }),
+                            });
+                            await loadAdminData(adminToken);
+                            await onRefreshBootstrap();
+                          }}
+                          className="p-1.5 rounded-lg border border-slate-200 text-slate-600"
+                          title={cat.is_active ? 'Désactiver' : 'Activer'}
+                        >
+                          {cat.is_active ? (
+                            <Eye className="w-3.5 h-3.5 text-[#109E61]" />
+                          ) : (
+                            <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await fetch(`/api/admin/categories/${cat.id}`, {
+                              method: 'DELETE',
+                              headers: { Authorization: `Bearer ${adminToken}` },
+                            });
+                            await loadAdminData(adminToken);
+                            await onRefreshBootstrap();
+                          }}
+                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-xs text-slate-500">{cat.description}</p>
+                    <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold text-[#2B70A8]">
+                      <ImagePlus className="w-3.5 h-3.5" />
+                      <span>Changer l&apos;image</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const url = await uploadSingleImage(file);
+                          if (!url) return;
+                          await fetch(`/api/admin/categories/${cat.id}`, {
+                            method: 'PUT',
+                            headers: {
+                              'Content-Type': 'application/json',
+                              Authorization: `Bearer ${adminToken}`,
+                            },
+                            body: JSON.stringify({ ...cat, image_url: url }),
+                          });
+                          await loadAdminData(adminToken);
+                          await onRefreshBootstrap();
+                          showToast('Image mise à jour');
+                        }}
+                      />
+                    </label>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 4. PAGE D'ACCUEIL */}
+          {activeSection === 'homepage' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+                <h2 className="font-display font-bold text-base text-slate-900">
+                  Textes de la section Hero & Accueil
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Badge supérieur Hero
+                    </label>
+                    <input
+                      type="text"
+                      value={homeDraft.hero_badge}
+                      onChange={(e) => setHomeDraft({ ...homeDraft, hero_badge: e.target.value })}
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Catégorie mise en avant (Carrousel)
+                    </label>
+                    <select
+                      value={homeDraft.category_showcase_id ?? ''}
+                      onChange={(e) =>
+                        setHomeDraft({
+                          ...homeDraft,
+                          category_showcase_id: e.target.value ? Number(e.target.value) : null,
+                        })
+                      }
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Titre ligne 1
+                    </label>
+                    <input
+                      type="text"
+                      value={homeDraft.hero_title_line1}
+                      onChange={(e) =>
+                        setHomeDraft({ ...homeDraft, hero_title_line1: e.target.value })
+                      }
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      Titre mis en valeur (bleu)
+                    </label>
+                    <input
+                      type="text"
+                      value={homeDraft.hero_title_highlight}
+                      onChange={(e) =>
+                        setHomeDraft({ ...homeDraft, hero_title_highlight: e.target.value })
+                      }
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Description Hero
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={homeDraft.hero_description}
+                    onChange={(e) =>
+                      setHomeDraft({ ...homeDraft, hero_description: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
+                <h2 className="font-display font-bold text-base text-slate-900">
+                  Visibilité et ordre des sections
+                </h2>
+                <div className="space-y-2">
+                  {[...sectionsDraft]
+                    .sort((a, b) => a.sort_order - b.sort_order)
+                    .map((sec, idx, arr) => (
+                      <div
+                        key={sec.id}
+                        className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/40"
+                      >
+                        <div className="flex items-center gap-3">
+                          <input
+                            type="checkbox"
+                            checked={sec.is_visible}
+                            onChange={(e) =>
+                              setSectionsDraft(
+                                sectionsDraft.map((s) =>
+                                  s.id === sec.id ? { ...s, is_visible: e.target.checked } : s
+                                )
+                              )
+                            }
+                          />
+                          <span className="text-sm font-medium text-slate-800">{sec.label}</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => {
+                              const prevItem = arr[idx - 1];
+                              setSectionsDraft(
+                                sectionsDraft.map((s) => {
+                                  if (s.id === sec.id) return { ...s, sort_order: prevItem.sort_order };
+                                  if (s.id === prevItem.id) return { ...s, sort_order: sec.sort_order };
+                                  return s;
+                                })
+                              );
+                            }}
+                            className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30"
+                          >
+                            <ArrowUp className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === arr.length - 1}
+                            onClick={() => {
+                              const nextItem = arr[idx + 1];
+                              setSectionsDraft(
+                                sectionsDraft.map((s) => {
+                                  if (s.id === sec.id) return { ...s, sort_order: nextItem.sort_order };
+                                  if (s.id === nextItem.id) return { ...s, sort_order: sec.sort_order };
+                                  return s;
+                                })
+                              );
+                            }}
+                            className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30"
+                          >
+                            <ArrowDown className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await fetch('/api/admin/homepage', {
+                      method: 'PUT',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${adminToken}`,
+                      },
+                      body: JSON.stringify({
+                        settings: homeDraft,
+                        sections: sectionsDraft,
+                      }),
+                    });
+                    await onRefreshBootstrap();
+                    showToast('Page d\'accueil enregistrée');
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold"
+                >
+                  Enregistrer la page d&apos;accueil
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 5. RÉSERVATIONS */}
+          {activeSection === 'bookings' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { key: '', label: 'Toutes' },
+                  { key: 'nouvelle', label: 'Nouvelles' },
+                  { key: 'en_cours', label: 'En cours' },
+                  { key: 'confirmee', label: 'Confirmées' },
+                  { key: 'refusee', label: 'Refusées' },
+                  { key: 'annulee', label: 'Annulées' },
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setBookingFilter(f.key)}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border ${
+                      bookingFilter === f.key
+                        ? 'bg-[#2B70A8] text-white border-[#2B70A8]'
+                        : 'bg-white text-slate-600 border-slate-200'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-3">
+                {bookings
+                  .filter((b) => !bookingFilter || b.status === bookingFilter)
+                  .map((b) => {
+                    const waReply = buildWhatsAppUrl(
+                      b.customer_phone,
+                      `Bonjour ${b.customer_name}, suite à votre demande pour « ${b.trip_title_snapshot} » chez ${bootstrap.siteSettings.agency_name}...`
+                    );
+                    return (
+                      <div
+                        key={b.id}
+                        className="p-5 rounded-2xl bg-white border border-slate-200 space-y-3"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-display font-bold text-base text-slate-900">
+                                {b.customer_name}
+                              </span>
+                              <span className="text-xs font-semibold text-[#2B70A8] tabular-nums">
+                                {b.customer_phone}
+                              </span>
+                              {b.customer_email && (
+                                <span className="text-xs text-slate-400">{b.customer_email}</span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-600 mt-1">
+                              <span className="font-semibold">{b.trip_title_snapshot}</span>
+                              {b.package_name_snapshot && ` — ${b.package_name_snapshot}`}
+                            </p>
+                            <p className="text-xs text-slate-400 mt-0.5 tabular-nums">
+                              Départ : {b.departure_label || 'Non précisé'} · {b.participants_count} pers. · Tarif de référence : {formatMad(b.reference_price_snapshot)} MAD
+                            </p>
+                            {b.customer_notes && (
+                              <p className="mt-2 text-xs text-slate-600 bg-slate-50 p-2.5 rounded-lg">
+                                {b.customer_notes}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            <select
+                              value={b.status}
+                              onChange={async (e) => {
+                                await fetch(`/api/admin/bookings/${b.id}`, {
+                                  method: 'PATCH',
+                                  headers: {
+                                    'Content-Type': 'application/json',
+                                    Authorization: `Bearer ${adminToken}`,
+                                  },
+                                  body: JSON.stringify({
+                                    status: e.target.value,
+                                    internal_notes: b.internal_notes,
+                                  }),
+                                });
+                                await loadAdminData(adminToken);
+                                showToast('Statut mis à jour');
+                              }}
+                              className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${statusBadgeClass(
+                                b.status
+                              )}`}
+                            >
+                              {Object.entries(FR_LOCALE.bookingStatuses).map(([val, label]) => (
+                                <option key={val} value={val}>
+                                  {label}
+                                </option>
+                              ))}
+                            </select>
+
+                            {waReply && (
+                              <a
+                                href={waReply}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-2 rounded-lg bg-[#109E61] text-white"
+                                title="Contacter sur WhatsApp"
+                              >
+                                <MessageCircle className="w-4 h-4" />
+                              </a>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await fetch(`/api/admin/bookings/${b.id}`, {
+                                  method: 'DELETE',
+                                  headers: { Authorization: `Bearer ${adminToken}` },
+                                });
+                                await loadAdminData(adminToken);
+                              }}
+                              className="p-2 rounded-lg text-red-500 hover:bg-red-50"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          {/* 6. TÉMOIGNAGES */}
+          {activeSection === 'testimonials' && (
+            <div className="space-y-6">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                <h2 className="font-display font-bold text-sm text-slate-900">Ajouter un avis client</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="text"
+                    placeholder="Nom du client *"
+                    value={newTestAuthor}
+                    onChange={(e) => setNewTestAuthor(e.target.value)}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Ville"
+                    value={newTestCity}
+                    onChange={(e) => setNewTestCity(e.target.value)}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Voyage effectué"
+                    value={newTestTrip}
+                    onChange={(e) => setNewTestTrip(e.target.value)}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+                <textarea
+                  rows={2}
+                  placeholder="Commentaire du voyageur *"
+                  value={newTestComment}
+                  onChange={(e) => setNewTestComment(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!newTestAuthor.trim() || !newTestComment.trim()) return;
+                    await fetch('/api/admin/testimonials', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${adminToken}`,
+                      },
+                      body: JSON.stringify({
+                        author_name: newTestAuthor,
+                        author_city: newTestCity,
+                        trip_title: newTestTrip,
+                        comment: newTestComment,
+                        rating: 5,
+                        is_published: true,
+                      }),
+                    });
+                    setNewTestAuthor('');
+                    setNewTestCity('');
+                    setNewTestTrip('');
+                    setNewTestComment('');
+                    await loadAdminData(adminToken);
+                    await onRefreshBootstrap();
+                    showToast('Avis ajouté');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#2B70A8] text-white text-xs font-semibold"
+                >
+                  Ajouter l&apos;avis
+                </button>
+              </div>
+
+              <div className="space-y-3">
+                {testimonials.map((t) => (
+                  <div
+                    key={t.id}
+                    className="p-4 rounded-2xl bg-white border border-slate-200 flex items-start justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-sm text-slate-900">{t.author_name}</span>
+                        <span className="inline-flex items-center text-amber-500 text-xs">
+                          <Star className="w-3.5 h-3.5 fill-amber-400 mr-0.5" />
+                          {t.rating}
+                        </span>
+                        <span className="text-xs text-slate-400">
+                          {[t.author_city, t.trip_title].filter(Boolean).join(' · ')}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600">{t.comment}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch(`/api/admin/testimonials/${t.id}`, {
+                            method: 'PUT',
+                            headers: {
+                              'Content-Type': 'application/json',
+                              Authorization: `Bearer ${adminToken}`,
+                            },
+                            body: JSON.stringify({ ...t, is_published: !t.is_published }),
+                          });
+                          await loadAdminData(adminToken);
+                          await onRefreshBootstrap();
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+                          t.is_published
+                            ? 'bg-emerald-50 text-[#109E61] border-emerald-200'
+                            : 'bg-slate-100 text-slate-500 border-slate-200'
+                        }`}
+                      >
+                        {t.is_published ? 'Affiché' : 'Masqué'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch(`/api/admin/testimonials/${t.id}`, {
+                            method: 'DELETE',
+                            headers: { Authorization: `Bearer ${adminToken}` },
+                          });
+                          await loadAdminData(adminToken);
+                          await onRefreshBootstrap();
+                        }}
+                        className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 7. ÉQUIPE, FAQ & INSTAGRAM */}
+          {activeSection === 'community' && (
+            <div className="space-y-8">
+              {/* Équipe */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+                <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                  <Users className="w-4 h-4 text-[#2B70A8]" />
+                  <span>Gestion de l&apos;équipe</span>
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <input
+                    type="text"
+                    placeholder="Nom *"
+                    value={newTeamName}
+                    onChange={(e) => setNewTeamName(e.target.value)}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Fonction *"
+                    value={newTeamRole}
+                    onChange={(e) => setNewTeamRole(e.target.value)}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!newTeamName.trim() || !newTeamRole.trim()) return;
+                      await fetch('/api/admin/team', {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${adminToken}`,
+                        },
+                        body: JSON.stringify({
+                          name: newTeamName,
+                          role: newTeamRole,
+                          bio: newTeamBio,
+                          sort_order: team.length + 1,
+                        }),
+                      });
+                      setNewTeamName('');
+                      setNewTeamRole('');
+                      setNewTeamBio('');
+                      await loadAdminData(adminToken);
+                      await onRefreshBootstrap();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#2B70A8] text-white text-xs font-semibold"
+                  >
+                    Ajouter un membre
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  placeholder="Courte présentation"
+                  value={newTeamBio}
+                  onChange={(e) => setNewTeamBio(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+
+                <div className="space-y-2">
+                  {team.map((m) => (
+                    <div
+                      key={m.id}
+                      className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-3"
+                    >
+                      <div>
+                        <p className="font-semibold text-sm text-slate-900">
+                          {m.name} — <span className="text-[#2B70A8]">{m.role}</span>
+                        </p>
+                        <p className="text-xs text-slate-500">{m.bio}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch(`/api/admin/team/${m.id}`, {
+                            method: 'DELETE',
+                            headers: { Authorization: `Bearer ${adminToken}` },
+                          });
+                          await loadAdminData(adminToken);
+                          await onRefreshBootstrap();
+                        }}
+                        className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* FAQ */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+                <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                  <HelpCircle className="w-4 h-4 text-[#2B70A8]" />
+                  <span>Questions fréquentes (FAQ)</span>
+                </h2>
+                <div className="space-y-2">
+                  <input
+                    type="text"
+                    placeholder="Question *"
+                    value={newFaqQ}
+                    onChange={(e) => setNewFaqQ(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                  <textarea
+                    rows={2}
+                    placeholder="Réponse *"
+                    value={newFaqA}
+                    onChange={(e) => setNewFaqA(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!newFaqQ.trim() || !newFaqA.trim()) return;
+                      await fetch('/api/admin/faqs', {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${adminToken}`,
+                        },
+                        body: JSON.stringify({
+                          question: newFaqQ,
+                          answer: newFaqA,
+                          sort_order: faqs.length + 1,
+                        }),
+                      });
+                      setNewFaqQ('');
+                      setNewFaqA('');
+                      await loadAdminData(adminToken);
+                      await onRefreshBootstrap();
+                    }}
+                    className="px-4 py-2 rounded-xl bg-[#2B70A8] text-white text-xs font-semibold"
+                  >
+                    Ajouter une question
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {faqs.map((f) => (
+                    <div
+                      key={f.id}
+                      className="p-3 rounded-xl border border-slate-200 flex items-start justify-between gap-3"
+                    >
+                      <div>
+                        <p className="font-semibold text-sm text-slate-900">{f.question}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">{f.answer}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch(`/api/admin/faqs/${f.id}`, {
+                            method: 'DELETE',
+                            headers: { Authorization: `Bearer ${adminToken}` },
+                          });
+                          await loadAdminData(adminToken);
+                          await onRefreshBootstrap();
+                        }}
+                        className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Galerie Instagram */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                    <Instagram className="w-4 h-4 text-pink-600" />
+                    <span>Galerie Instagram</span>
+                  </h2>
+                  <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-pink-600 text-white text-xs font-semibold inline-flex items-center gap-1.5">
+                    <ImagePlus className="w-4 h-4" />
+                    <span>Ajouter une photo</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const url = await uploadSingleImage(file);
+                        if (!url) return;
+                        await fetch('/api/admin/instagram', {
+                          method: 'POST',
+                          headers: {
+                            'Content-Type': 'application/json',
+                            Authorization: `Bearer ${adminToken}`,
+                          },
+                          body: JSON.stringify({ image_url: url, caption: 'Souvenir AL TOUGHA' }),
+                        });
+                        await loadAdminData(adminToken);
+                        await onRefreshBootstrap();
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+                  {instagram.map((p) => (
+                    <div key={p.id} className="relative aspect-square rounded-xl overflow-hidden group">
+                      <SafeImage src={p.image_url} alt={p.caption} className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await fetch(`/api/admin/instagram/${p.id}`, {
+                            method: 'DELETE',
+                            headers: { Authorization: `Bearer ${adminToken}` },
+                          });
+                          await loadAdminData(adminToken);
+                          await onRefreshBootstrap();
+                        }}
+                        className="absolute top-1.5 right-1.5 p-1.5 rounded-full bg-red-600 text-white opacity-90"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 8. PARAMÈTRES DU SITE */}
+          {activeSection === 'settings' && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+              <h2 className="font-display font-bold text-base text-slate-900">
+                Informations générales & Logo AL TOUGHA
+              </h2>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="w-36 h-14 rounded-lg bg-white border border-slate-200 flex items-center justify-center p-2">
+                  {siteDraft.logo_url ? (
+                    <img
+                      src={siteDraft.logo_url}
+                      alt={siteDraft.agency_name}
+                      className="max-h-full max-w-full object-contain"
+                    />
+                  ) : (
+                    <span className="font-display font-bold text-sm text-slate-700">
+                      Emplacement Logo
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-[#2B70A8] text-white text-xs font-semibold inline-flex items-center gap-1.5">
+                    <ImagePlus className="w-4 h-4" />
+                    <span>Téléverser le logo officiel</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="sr-only"
+                      onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const url = await uploadSingleImage(file);
+                        if (url) setSiteDraft({ ...siteDraft, logo_url: url });
+                      }}
+                    />
+                  </label>
+                  {siteDraft.logo_url && (
+                    <button
+                      type="button"
+                      onClick={() => setSiteDraft({ ...siteDraft, logo_url: '' })}
+                      className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+                    >
+                      Retirer le logo
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Nom de l&apos;agence
+                  </label>
+                  <input
+                    type="text"
+                    value={siteDraft.agency_name}
+                    onChange={(e) => setSiteDraft({ ...siteDraft, agency_name: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Numéro WhatsApp (avec indicatif, ex. +212...)
+                  </label>
+                  <input
+                    type="text"
+                    value={siteDraft.whatsapp}
+                    onChange={(e) => setSiteDraft({ ...siteDraft, whatsapp: e.target.value })}
+                    placeholder="À configurer"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Téléphone
+                  </label>
+                  <input
+                    type="text"
+                    value={siteDraft.phone}
+                    onChange={(e) => setSiteDraft({ ...siteDraft, phone: e.target.value })}
+                    placeholder="À configurer"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Adresse e-mail de contact
+                  </label>
+                  <input
+                    type="email"
+                    value={siteDraft.email}
+                    onChange={(e) => setSiteDraft({ ...siteDraft, email: e.target.value })}
+                    placeholder="À configurer"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Adresse physique
+                  </label>
+                  <input
+                    type="text"
+                    value={siteDraft.address}
+                    onChange={(e) => setSiteDraft({ ...siteDraft, address: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Compte Instagram (url & identifiant)
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={siteDraft.instagram_handle}
+                      onChange={(e) =>
+                        setSiteDraft({ ...siteDraft, instagram_handle: e.target.value })
+                      }
+                      placeholder="@al_tougha"
+                      className="w-36 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    />
+                    <input
+                      type="url"
+                      value={siteDraft.instagram_url}
+                      onChange={(e) => setSiteDraft({ ...siteDraft, instagram_url: e.target.value })}
+                      placeholder="https://instagram.com/..."
+                      className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Barre supérieure — Départs
+                  </label>
+                  <input
+                    type="text"
+                    value={siteDraft.top_bar_departures}
+                    onChange={(e) =>
+                      setSiteDraft({ ...siteDraft, top_bar_departures: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Barre supérieure — Destinations
+                  </label>
+                  <input
+                    type="text"
+                    value={siteDraft.top_bar_destinations}
+                    onChange={(e) =>
+                      setSiteDraft({ ...siteDraft, top_bar_destinations: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Présentation dans le pied de page
+                </label>
+                <textarea
+                  rows={2}
+                  value={siteDraft.footer_description}
+                  onChange={(e) =>
+                    setSiteDraft({ ...siteDraft, footer_description: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Conditions générales
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={siteDraft.terms_content}
+                    onChange={(e) => setSiteDraft({ ...siteDraft, terms_content: e.target.value })}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Politique de confidentialité
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={siteDraft.privacy_content}
+                    onChange={(e) =>
+                      setSiteDraft({ ...siteDraft, privacy_content: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Politique d&apos;annulation générale
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={siteDraft.cancellation_general_content}
+                    onChange={(e) =>
+                      setSiteDraft({ ...siteDraft, cancellation_general_content: e.target.value })
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  await fetch('/api/admin/settings', {
+                    method: 'PUT',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      Authorization: `Bearer ${adminToken}`,
+                    },
+                    body: JSON.stringify(siteDraft),
+                  });
+                  await onRefreshBootstrap();
+                  showToast('Paramètres enregistrés');
+                }}
+                className="px-5 py-2.5 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold"
+              >
+                Enregistrer les paramètres
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <TripEditorModal
+        isOpen={tripEditorOpen}
+        tripId={editingTripId}
+        categories={categories}
+        adminToken={adminToken}
+        onClose={() => setTripEditorOpen(false)}
+        onSaved={async () => {
+          await loadAdminData(adminToken);
+          await onRefreshBootstrap();
+          showToast('Voyage enregistré');
+        }}
+      />
+    </div>
+  );
+}

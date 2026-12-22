@@ -1,0 +1,840 @@
+import { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  Calendar,
+  Check,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Info,
+  MapPin,
+  Maximize2,
+  MessageCircle,
+  Tag,
+  Users,
+  X,
+} from 'lucide-react';
+import { BookingModal } from '../components/BookingModal';
+import { LightboxModal } from '../components/LightboxModal';
+import { SafeImage } from '../components/SafeImage';
+import { DetailedSimilarTripCard } from '../components/TripCards';
+import { FR_LOCALE } from '../i18n/fr';
+import type { SiteSettings, TripDetail, TripSectionBlock, TripSummary } from '../types/travel';
+import {
+  buildWhatsAppUrl,
+  formatMad,
+  pushRecentlyViewedTrip,
+  updatePageSeo,
+} from '../utils/format';
+
+interface TripDetailPageProps {
+  slug: string;
+  siteSettings: SiteSettings;
+  onOpenTrip: (slug: string) => void;
+  onNavigate: (path: string) => void;
+  onRequestBookingCard: (trip: TripSummary) => void;
+}
+
+export function TripDetailPage({
+  slug,
+  siteSettings,
+  onOpenTrip,
+  onNavigate,
+  onRequestBookingCard,
+}: TripDetailPageProps) {
+  const [trip, setTrip] = useState<TripDetail | null>(null);
+  const [similarTrips, setSimilarTrips] = useState<TripSummary[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+
+  const [activeImageIdx, setActiveImageIdx] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [selectedPackageId, setSelectedPackageId] = useState<number | null>(null);
+  const [bookingOpen, setBookingOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadTrip = async () => {
+      setLoading(true);
+      setNotFound(false);
+      setActiveImageIdx(0);
+      try {
+        const res = await fetch(`/api/trips/${encodeURIComponent(slug)}`);
+        if (!res.ok) {
+          if (active) setNotFound(true);
+          return;
+        }
+        const data = await res.json();
+        if (!active) return;
+
+        const loadedTrip = data.trip as TripDetail;
+        setTrip(loadedTrip);
+        setSimilarTrips(data.similarTrips ?? []);
+
+        const defPkg =
+          loadedTrip.packages.find((p) => p.is_default) ?? loadedTrip.packages[0] ?? null;
+        setSelectedPackageId(defPkg?.id ?? null);
+
+        pushRecentlyViewedTrip(loadedTrip);
+        updatePageSeo({
+          title: loadedTrip.seo_title || `${loadedTrip.title} — ${siteSettings.agency_name}`,
+          description: loadedTrip.seo_description || loadedTrip.short_description,
+          jsonLd: {
+            '@context': 'https://schema.org',
+            '@type': 'TouristTrip',
+            name: loadedTrip.title,
+            description: loadedTrip.short_description,
+            touristType: 'Voyage organisé',
+            offers: {
+              '@type': 'Offer',
+              price: String(defPkg?.price ?? loadedTrip.base_price),
+              priceCurrency: 'MAD',
+              availability: 'https://schema.org/InStock',
+            },
+          },
+        });
+      } catch {
+        if (active) setNotFound(true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    loadTrip();
+    return () => {
+      active = false;
+    };
+  }, [slug, siteSettings.agency_name]);
+
+  if (loading) {
+    return (
+      <main className="max-w-[1240px] mx-auto px-4 sm:px-6 py-12 space-y-6">
+        <div className="h-5 w-64 bg-slate-100 rounded animate-pulse" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-8 h-[420px] bg-slate-100 rounded-2xl animate-pulse" />
+          <div className="lg:col-span-4 h-[340px] bg-slate-100 rounded-2xl animate-pulse" />
+        </div>
+      </main>
+    );
+  }
+
+  if (notFound || !trip) {
+    return (
+      <main className="max-w-[1240px] mx-auto px-4 sm:px-6 py-20 text-center space-y-4">
+        <h1 className="font-display font-extrabold text-2xl text-slate-900">
+          Séjour introuvable
+        </h1>
+        <p className="text-sm text-slate-500">
+          Ce voyage n&apos;est plus disponible ou son adresse a été modifiée.
+        </p>
+        <button
+          type="button"
+          onClick={() => onNavigate('/sejours')}
+          className="px-5 py-2.5 rounded-xl bg-[#2B70A8] text-white text-sm font-semibold"
+        >
+          Voir tous nos séjours
+        </button>
+      </main>
+    );
+  }
+
+  const gallery =
+    trip.images.length > 0
+      ? trip.images
+      : [
+          {
+            url_thumb: trip.primary_image_thumb,
+            url_card: trip.primary_image_card,
+            url_large: trip.primary_image_large,
+            alt_text: trip.title,
+            is_primary: true,
+            sort_order: 0,
+          },
+        ];
+  const currentImg = gallery[activeImageIdx] ?? gallery[0];
+
+  const selectedPackage =
+    trip.packages.find((p) => p.id === selectedPackageId) ?? trip.packages[0] ?? null;
+  const activePrice = selectedPackage ? selectedPackage.price : trip.base_price;
+  const activeOldPrice = selectedPackage ? selectedPackage.old_price : trip.old_price;
+
+  const agencyName = siteSettings.agency_name || FR_LOCALE.brandFallback;
+  const waDirectUrl = buildWhatsAppUrl(
+    siteSettings.whatsapp || siteSettings.phone,
+    [
+      `Bonjour ${agencyName}, je souhaite réserver ce séjour :`,
+      `- Séjour : ${trip.title}`,
+      selectedPackage ? `- Formule : ${selectedPackage.name} (${formatMad(activePrice)} MAD)` : `- Tarif : ${formatMad(activePrice)} MAD`,
+      `- Départ : ${trip.primary_departure_label}`,
+    ].join('\n')
+  );
+
+  const renderCustomSection = (sec: TripSectionBlock) => {
+    if (!sec.is_visible) return null;
+    const payload = sec.payload ?? {};
+
+    if (sec.block_type === 'text' || sec.block_type === 'info') {
+      return (
+        <section
+          key={sec.id ?? sec.title}
+          className="p-5 rounded-2xl bg-[#F4F8FB] border border-sky-100 space-y-2"
+        >
+          <div className="flex items-center gap-2 text-[#2B70A8]">
+            <Info className="w-4 h-4 shrink-0" />
+            <h3 className="font-display font-bold text-base text-slate-900">{sec.title}</h3>
+          </div>
+          {typeof payload.text === 'string' && (
+            <p className="text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+              {payload.text}
+            </p>
+          )}
+        </section>
+      );
+    }
+
+    if (sec.block_type === 'image_text') {
+      return (
+        <section
+          key={sec.id ?? sec.title}
+          className="p-5 rounded-2xl border border-slate-200 bg-white grid grid-cols-1 sm:grid-cols-12 gap-5 items-center"
+        >
+          {typeof payload.image_url === 'string' && payload.image_url && (
+            <div className="sm:col-span-5 aspect-[4/3] rounded-xl overflow-hidden bg-slate-100">
+              <SafeImage
+                src={payload.image_url}
+                alt={sec.title}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          )}
+          <div className="sm:col-span-7 space-y-2">
+            <h3 className="font-display font-bold text-base text-slate-900">{sec.title}</h3>
+            {typeof payload.text === 'string' && (
+              <p className="text-sm text-slate-600 leading-relaxed">{payload.text}</p>
+            )}
+          </div>
+        </section>
+      );
+    }
+
+    if (sec.block_type === 'highlights' && Array.isArray(payload.items)) {
+      return (
+        <section key={sec.id ?? sec.title} className="space-y-3">
+          <h3 className="font-display font-bold text-lg text-slate-900">{sec.title}</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {(payload.items as string[]).map((item, idx) => (
+              <div
+                key={idx}
+                className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-700"
+              >
+                <CheckCircle2 className="w-4 h-4 text-[#109E61] shrink-0" />
+                <span>{item}</span>
+              </div>
+            ))}
+          </div>
+        </section>
+      );
+    }
+
+    if (sec.block_type === 'faq' && Array.isArray(payload.items)) {
+      return (
+        <section key={sec.id ?? sec.title} className="space-y-3">
+          <h3 className="font-display font-bold text-lg text-slate-900">{sec.title}</h3>
+          <div className="space-y-2.5">
+            {(payload.items as Array<{ q: string; a: string }>).map((row, idx) => (
+              <div key={idx} className="p-4 rounded-xl border border-slate-200 bg-white space-y-1">
+                <p className="font-semibold text-sm text-slate-900">{row.q}</p>
+                <p className="text-xs sm:text-sm text-slate-600">{row.a}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      );
+    }
+
+    return null;
+  };
+
+  return (
+    <main className="bg-white pb-24 lg:pb-16">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
+        {/* Fil d'Ariane */}
+        <nav aria-label="Fil d'Ariane" className="text-xs text-slate-500 flex flex-wrap items-center gap-2 mb-6">
+          <button
+            type="button"
+            onClick={() => onNavigate('/')}
+            className="hover:text-[#2B70A8] transition-colors"
+          >
+            Accueil
+          </button>
+          <span>/</span>
+          <button
+            type="button"
+            onClick={() => onNavigate('/sejours')}
+            className="hover:text-[#2B70A8] transition-colors"
+          >
+            Nos Séjours
+          </button>
+          <span>/</span>
+          <button
+            type="button"
+            onClick={() => onNavigate(`/sejours?q=${encodeURIComponent(trip.destination)}`)}
+            className="hover:text-[#2B70A8] transition-colors"
+          >
+            {trip.destination}
+          </button>
+          <span>/</span>
+          <span className="text-slate-800 font-medium line-clamp-1">{trip.title}</span>
+        </nav>
+
+        {/* Grille 2 colonnes (Sticky borné à cette section uniquement) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          {/* Colonne principale gauche */}
+          <div className="lg:col-span-8 space-y-8 min-w-0">
+            {/* Galerie de photos */}
+            <div className="space-y-3">
+              <div className="relative aspect-[16/10] rounded-2xl overflow-hidden bg-slate-100 group">
+                <SafeImage
+                  src={currentImg?.url_large || currentImg?.url_card}
+                  alt={currentImg?.alt_text || trip.title}
+                  loading="eager"
+                  fetchPriority="high"
+                  className="w-full h-full object-cover"
+                />
+
+                <span className="absolute top-4 right-4 px-2.5 py-1 rounded-md bg-slate-900/75 text-white text-xs font-semibold tabular-nums">
+                  {activeImageIdx + 1}/{gallery.length}
+                </span>
+
+                {gallery.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveImageIdx((prev) => (prev - 1 + gallery.length) % gallery.length)
+                      }
+                      className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center transition-colors"
+                      aria-label="Image précédente"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveImageIdx((prev) => (prev + 1) % gallery.length)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-black/50 hover:bg-black/75 text-white flex items-center justify-center transition-colors"
+                      aria-label="Image suivante"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                  </>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(true)}
+                  className="absolute bottom-4 right-4 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-900 text-white text-xs font-semibold backdrop-blur-xs transition-colors"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>Voir la galerie en plein écran</span>
+                </button>
+              </div>
+
+              {gallery.length > 1 && (
+                <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+                  {gallery.map((img, idx) => (
+                    <button
+                      key={img.id ?? idx}
+                      type="button"
+                      onClick={() => setActiveImageIdx(idx)}
+                      className={`w-20 h-14 rounded-lg overflow-hidden shrink-0 border-2 transition-all ${
+                        idx === activeImageIdx
+                          ? 'border-[#2B70A8] ring-2 ring-[#2B70A8]/20'
+                          : 'border-transparent opacity-70 hover:opacity-100'
+                      }`}
+                    >
+                      <SafeImage
+                        src={img.url_thumb || img.url_card}
+                        alt={img.alt_text || `${trip.title} miniature ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Informations générales */}
+            <div className="space-y-5">
+              {trip.category_title && (
+                <p className="text-xs font-bold text-[#2B70A8]">{trip.category_title}</p>
+              )}
+
+              <h1 className="font-display font-extrabold text-2xl sm:text-4xl leading-tight text-slate-900 [text-wrap:balance]">
+                {trip.title}
+              </h1>
+
+              {trip.itinerary_steps.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="inline-flex items-center gap-1 text-slate-500 font-medium">
+                    <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                    Itinéraire :
+                  </span>
+                  {trip.itinerary_steps.map((step, idx) => (
+                    <div key={step} className="inline-flex items-center gap-1.5">
+                      <span
+                        className={`px-2.5 py-1 rounded-md font-semibold ${
+                          idx === 0
+                            ? 'bg-[#EAF3FA] text-[#2B70A8] border border-sky-200'
+                            : 'bg-slate-50 text-slate-700 border border-slate-200'
+                        }`}
+                      >
+                        {idx + 1}. {step}
+                      </span>
+                      {idx < trip.itinerary_steps.length - 1 && (
+                        <span className="text-slate-300">→</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* 4 Boîtes d'information */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
+                    <Clock className="w-3.5 h-3.5" />
+                    Durée
+                  </p>
+                  <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
+                    {trip.duration_label}
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
+                    <Calendar className="w-3.5 h-3.5" />
+                    Départs
+                  </p>
+                  <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
+                    {trip.primary_departure_label}
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
+                    <Users className="w-3.5 h-3.5" />
+                    Taille du groupe
+                  </p>
+                  <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
+                    {trip.participants_range}
+                  </p>
+                </div>
+
+                <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
+                  <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
+                    <MapPin className="w-3.5 h-3.5" />
+                    Villes de départ
+                  </p>
+                  <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
+                    {trip.departure_cities}
+                  </p>
+                </div>
+              </div>
+
+              {trip.promo_banner_text && (
+                <div className="px-4 py-3 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-xs sm:text-sm font-medium text-emerald-800 flex items-center gap-2.5">
+                  <Tag className="w-4 h-4 text-[#109E61] shrink-0" />
+                  <span>{trip.promo_banner_text}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Présentation du voyage */}
+            <section className="space-y-3 pt-2">
+              <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900">
+                Présentation du voyage
+              </h2>
+              <p className="text-sm sm:text-[15.5px] text-slate-600 leading-relaxed whitespace-pre-line">
+                {trip.full_description}
+              </p>
+            </section>
+
+            {/* Points forts */}
+            {trip.highlights.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900">
+                  Les points forts
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {trip.highlights.map((hl, idx) => (
+                    <div
+                      key={hl.id ?? idx}
+                      className="flex items-center gap-2.5 px-4 py-3 rounded-xl border border-slate-200/80 bg-white text-xs sm:text-sm text-slate-700"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-[#109E61] shrink-0" />
+                      <span>{hl.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Formules & Tarifs */}
+            {trip.packages.length > 0 && (
+              <section className="space-y-3">
+                <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900">
+                  Formules &amp; Tarifs
+                </h2>
+                <div className="space-y-3">
+                  {trip.packages.map((pkg) => {
+                    const isSelected = selectedPackage?.id === pkg.id;
+                    const saving =
+                      pkg.old_price && pkg.old_price > pkg.price ? pkg.old_price - pkg.price : 0;
+
+                    return (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        onClick={() => setSelectedPackageId(pkg.id ?? null)}
+                        className={`w-full text-left p-4 sm:p-5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                          isSelected
+                            ? 'border-[#2B70A8] bg-[#F4F8FB] ring-1 ring-[#2B70A8]'
+                            : 'border-slate-200 bg-white hover:border-slate-300'
+                        }`}
+                      >
+                        <div className="flex items-start gap-3 min-w-0">
+                          <span
+                            className={`mt-0.5 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                              isSelected
+                                ? 'border-[#2B70A8] bg-[#2B70A8]'
+                                : 'border-slate-300 bg-white'
+                            }`}
+                          >
+                            {isSelected && <span className="w-2 h-2 rounded-full bg-white" />}
+                          </span>
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-display font-bold text-sm sm:text-[15px] text-slate-900">
+                                {pkg.name}
+                              </span>
+                              {isSelected && (
+                                <span className="px-2 py-0.5 rounded bg-[#EAF3FA] text-[#2B70A8] text-[10.5px] font-semibold">
+                                  Sélectionnée
+                                </span>
+                              )}
+                            </div>
+                            {pkg.description && (
+                              <p className="text-xs text-slate-500 leading-relaxed">
+                                {pkg.description}
+                              </p>
+                            )}
+                            {pkg.conditions && (
+                              <p className="text-[11px] text-slate-400">{pkg.conditions}</p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="sm:text-right shrink-0 pl-8 sm:pl-0">
+                          <div className="flex sm:justify-end items-baseline gap-1">
+                            <span className="font-display font-extrabold text-lg text-slate-900 tabular-nums">
+                              {formatMad(pkg.price)}
+                            </span>
+                            <span className="text-xs font-bold text-slate-600">MAD</span>
+                          </div>
+                          {(pkg.old_price || saving > 0) && (
+                            <div className="flex sm:justify-end items-center gap-1.5 mt-0.5">
+                              {pkg.old_price && pkg.old_price > pkg.price && (
+                                <span className="text-xs text-slate-400 line-through tabular-nums">
+                                  {formatMad(pkg.old_price)} MAD
+                                </span>
+                              )}
+                              {saving > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-[#109E61] text-[10.5px] font-bold tabular-nums">
+                                  -{formatMad(saving)} MAD
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            {/* Programme jour par jour */}
+            {trip.itinerary_days.length > 0 && (
+              <section className="space-y-4">
+                <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900">
+                  Programme du voyage
+                </h2>
+
+                <div className="relative pl-6 space-y-6 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[2px] before:bg-sky-100">
+                  {trip.itinerary_days.map((day, idx) => (
+                    <div key={day.id ?? idx} className="relative space-y-2">
+                      <span className="absolute -left-6 top-1 w-4 h-4 rounded-full bg-white border-[3px] border-[#2B70A8]" />
+                      <div className="flex flex-wrap items-baseline gap-2">
+                        <span className="text-xs font-bold text-[#2B70A8] uppercase tracking-wider">
+                          Jour {day.day_number}
+                        </span>
+                        <h3 className="font-display font-bold text-[15.5px] text-slate-900">
+                          {day.title}
+                        </h3>
+                      </div>
+                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        {day.description}
+                      </p>
+                      {day.activities.length > 0 && (
+                        <ul className="flex flex-wrap gap-2 pt-1">
+                          {day.activities.map((act, aIdx) => (
+                            <li
+                              key={aIdx}
+                              className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200/80 text-[11.5px] text-slate-600"
+                            >
+                              {act}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {day.image_url && (
+                        <div className="mt-2 max-w-md aspect-[16/9] rounded-xl overflow-hidden bg-slate-100">
+                          <SafeImage
+                            src={day.image_url}
+                            alt={day.title}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Blocs de contenu réutilisables */}
+            {trip.sections.map((sec) => renderCustomSection(sec))}
+
+            {/* Services inclus / Non inclus */}
+            {(trip.inclusions.length > 0 || trip.exclusions.length > 0) && (
+              <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="p-5 rounded-2xl border border-emerald-200/90 bg-emerald-50/40 space-y-3">
+                  <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#109E61]" />
+                    <span>Ce qui est inclus</span>
+                  </h2>
+                  <ul className="space-y-2">
+                    {trip.inclusions.map((inc, idx) => (
+                      <li key={inc.id ?? idx} className="flex items-start gap-2 text-xs sm:text-sm text-slate-700">
+                        <Check className="w-4 h-4 text-[#109E61] shrink-0 mt-0.5" />
+                        <span>{inc.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
+                  <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-slate-500" />
+                    <span>Non inclus</span>
+                  </h2>
+                  <ul className="space-y-2">
+                    {trip.exclusions.map((exc, idx) => (
+                      <li key={exc.id ?? idx} className="flex items-start gap-2 text-xs sm:text-sm text-slate-600">
+                        <X className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                        <span>{exc.label}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </section>
+            )}
+
+            {/* Politique d'annulation */}
+            {trip.cancellation_policy && (
+              <section className="p-5 rounded-2xl border border-amber-200/80 bg-amber-50/60 space-y-2.5">
+                <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
+                  <Info className="w-4 h-4 text-amber-600" />
+                  <span>Politique d&apos;annulation</span>
+                </h2>
+                <div className="text-xs sm:text-[13px] text-slate-700 leading-relaxed whitespace-pre-line">
+                  {trip.cancellation_policy}
+                </div>
+              </section>
+            )}
+          </div>
+
+          {/* Carte de réservation latérale sticky (Desktop uniquement) */}
+          <aside className="hidden lg:block lg:col-span-4 lg:sticky lg:top-28">
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-6 space-y-4">
+              <span className="inline-block px-3 py-1 rounded-md bg-[#EAF3FA] text-[#2B70A8] text-xs font-semibold">
+                {FR_LOCALE.labels.bookingRequest}
+              </span>
+
+              <div className="flex items-baseline gap-2 flex-wrap">
+                <span className="font-display font-extrabold text-3xl text-slate-900 tabular-nums">
+                  {formatMad(activePrice)}
+                </span>
+                <span className="text-sm font-bold text-slate-700">MAD</span>
+                <span className="text-xs text-slate-500">par personne</span>
+                {activeOldPrice && activeOldPrice > activePrice && (
+                  <span className="text-xs text-slate-400 line-through tabular-nums">
+                    {formatMad(activeOldPrice)} MAD
+                  </span>
+                )}
+              </div>
+
+              {selectedPackage && (
+                <p className="text-xs text-slate-600">
+                  Formule souhaitée :{' '}
+                  <span className="font-semibold text-[#2B70A8]">{selectedPackage.name}</span>
+                </p>
+              )}
+
+              <p className="text-xs text-slate-400 leading-relaxed">
+                {FR_LOCALE.labels.noOnlinePaymentNote}
+              </p>
+
+              <div className="pt-2 border-t border-slate-100 space-y-2 text-xs text-slate-600">
+                <div className="flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>{trip.duration_label}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>{trip.primary_departure_label}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span>{trip.departure_cities}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#109E61] shrink-0" />
+                  <span>{FR_LOCALE.labels.freePreBooking}</span>
+                </div>
+              </div>
+
+              <div className="space-y-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setBookingOpen(true)}
+                  className="w-full py-3 px-4 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
+                >
+                  <Calendar className="w-4 h-4" />
+                  <span>{FR_LOCALE.labels.requestBookingCta}</span>
+                </button>
+
+                {waDirectUrl ? (
+                  <a
+                    href={waDirectUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-3 px-4 rounded-xl bg-[#109E61] hover:bg-[#0D8A54] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>{FR_LOCALE.labels.reserveWhatsapp}</span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setBookingOpen(true)}
+                    className="w-full py-3 px-4 rounded-xl bg-[#109E61] hover:bg-[#0D8A54] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    <span>{FR_LOCALE.labels.reserveWhatsapp}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        {/* Séjours similaires (Pleine largeur sous la grille sticky pour éviter tout chevauchement) */}
+        {similarTrips.length > 0 && (
+          <section className="mt-16 pt-12 border-t border-slate-100 space-y-6">
+            <div className="flex items-center justify-between gap-4">
+              <h2 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900">
+                Séjours similaires
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('/sejours')}
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#2B70A8] hover:underline"
+              >
+                <span>{FR_LOCALE.labels.seeAllTrips}</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {similarTrips.map((sim) => (
+                <DetailedSimilarTripCard
+                  key={sim.id}
+                  trip={sim}
+                  siteSettings={siteSettings}
+                  onOpenTrip={onOpenTrip}
+                  onRequestBooking={onRequestBookingCard}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+
+      {/* Barre d'action fixe mobile compacte (<= 15% hauteur écran) */}
+      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2.5 flex items-center justify-between gap-3 shadow-lg">
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-1">
+            <span className="font-display font-extrabold text-lg text-slate-900 tabular-nums">
+              {formatMad(activePrice)}
+            </span>
+            <span className="text-[11px] font-bold text-slate-600">MAD</span>
+          </div>
+          {selectedPackage && (
+            <p className="text-[11px] text-slate-500 truncate max-w-[140px]">
+              {selectedPackage.name}
+            </p>
+          )}
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {waDirectUrl && (
+            <a
+              href={waDirectUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="p-2.5 rounded-xl bg-[#109E61] text-white"
+              aria-label={FR_LOCALE.labels.reserveWhatsapp}
+            >
+              <MessageCircle className="w-5 h-5" />
+            </a>
+          )}
+          <button
+            type="button"
+            onClick={() => setBookingOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-[#2B70A8] text-white text-xs sm:text-sm font-semibold whitespace-nowrap"
+          >
+            Demander
+          </button>
+        </div>
+      </div>
+
+      <LightboxModal
+        images={gallery}
+        activeIndex={activeImageIdx}
+        isOpen={lightboxOpen}
+        onClose={() => setLightboxOpen(false)}
+        onChangeIndex={setActiveImageIdx}
+      />
+
+      <BookingModal
+        isOpen={bookingOpen}
+        onClose={() => setBookingOpen(false)}
+        siteSettings={siteSettings}
+        trip={trip}
+        initialPackageId={selectedPackage?.id ?? null}
+      />
+    </main>
+  );
+}

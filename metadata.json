@@ -1,0 +1,6 @@
+{
+  "name": "AL TOUGHA",
+  "description": "Agence de voyages organisés, excursions, circuits touristiques et séjours sur-mesure AL TOUGHA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
