@@ -29,18 +29,30 @@ export default function App() {
   const loadData = useCallback(async () => {
     try {
       const [bootRes, tripsRes] = await Promise.all([
-        fetch('/api/bootstrap'),
-        fetch('/api/trips?limit=24'),
+        fetch('/api/bootstrap', { cache: 'no-store' }),
+        fetch('/api/trips?limit=24', { cache: 'no-store' }),
       ]);
       if (!bootRes.ok || !tripsRes.ok) {
-        throw new Error('Impossible de charger les données.');
+        const failedRes = !bootRes.ok ? bootRes : tripsRes;
+        let serverMsg = 'Impossible de charger les données.';
+        try {
+          const errJson = (await failedRes.json()) as { error?: string };
+          if (errJson?.error) serverMsg = errJson.error;
+        } catch {
+          // Garde le message par défaut si la réponse n'est pas en JSON
+        }
+        throw new Error(serverMsg);
       }
       const [bootJson, tripsJson] = await Promise.all([bootRes.json(), tripsRes.json()]);
       setBootstrap(bootJson);
       setPublishedTrips(tripsJson.trips ?? []);
       setLoadError('');
-    } catch {
-      setLoadError('Une erreur est survenue lors du chargement du site.');
+    } catch (err) {
+      setLoadError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Une erreur est survenue lors du chargement du site.'
+      );
     } finally {
       setLoading(false);
     }

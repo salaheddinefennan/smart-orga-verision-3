@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Compass } from 'lucide-react';
 
 interface SafeImageProps {
@@ -19,6 +19,10 @@ export function SafeImage({
   fallbackTitle,
 }: SafeImageProps) {
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
 
   if (!src || failed) {
     return (

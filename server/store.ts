@@ -1,4 +1,10 @@
+import {
+  DEFAULT_HOMEPAGE_SECTIONS,
+  DEFAULT_HOMEPAGE_SETTINGS,
+  DEFAULT_SITE_SETTINGS,
+} from '../shared/defaults.ts';
 import { db } from './db.ts';
+import { ensureDemoDataSeeded } from './demoSeed.ts';
 import {
   getTripFullByIdOrSlug,
   hydrateTripSummary,
@@ -77,7 +83,8 @@ function mapPgTripSummary(
     image_count: imgs.length,
     primary_departure_label: departuresByTrip.get(tripId) ?? 'Départs programmés',
     highlights_preview: (highlightsByTrip.get(tripId) ?? []).slice(0, 3),
-  };
+    is_demo: Boolean(row.is_demo),
+  } as TripSummaryRow;
 }
 
 async function hydratePgTripSummaries(rows: Array<Record<string, unknown>>): Promise<TripSummaryRow[]> {
@@ -108,6 +115,9 @@ async function hydratePgTripSummaries(rows: Array<Record<string, unknown>>): Pro
       .order('sort_order', { ascending: true })
       .order('id', { ascending: true }),
   ]);
+
+  const hydrateError = catRes.error || imgRes.error || depRes.error || hiRes.error;
+  if (hydrateError) throw hydrateError;
 
   const catMap = new Map<number, { title: string; slug: string }>();
   for (const c of catRes.data ?? []) {
@@ -178,6 +188,8 @@ export async function listPublishedSlugsForSitemap(): Promise<
 export async function getBootstrapData() {
   const supabase = getSupabaseAdmin();
   if (supabase) {
+    await ensureDemoDataSeeded();
+
     const [siteRes, homeRes, secRes, catRes, pubTripsRes, testRes, teamRes, faqRes, igRes] =
       await Promise.all([
         supabase.from('site_settings').select('*').eq('id', 1).maybeSingle(),
@@ -191,6 +203,20 @@ export async function getBootstrapData() {
         supabase.from('instagram_posts').select('*').eq('is_published', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
       ]);
 
+    const firstError =
+      siteRes.error ||
+      homeRes.error ||
+      secRes.error ||
+      catRes.error ||
+      pubTripsRes.error ||
+      testRes.error ||
+      teamRes.error ||
+      faqRes.error ||
+      igRes.error;
+    if (firstError) {
+      throw new Error(`Erreur Supabase lors du chargement initial : ${firstError.message}`);
+    }
+
     const publishedTrips = pubTripsRes.data ?? [];
     const counts = new Map<number, number>();
     for (const t of publishedTrips) {
@@ -200,50 +226,74 @@ export async function getBootstrapData() {
       }
     }
 
-    const homeRow = (homeRes.data ?? {}) as Record<string, unknown>;
-    const homepageSettings = {
-      ...homeRow,
-      stats: Array.isArray(homeRow.stats_json) ? homeRow.stats_json : parseSafeJson(homeRow.stats_json, []),
-      why_items: Array.isArray(homeRow.why_items_json) ? homeRow.why_items_json : parseSafeJson(homeRow.why_items_json, []),
-      pillars: Array.isArray(homeRow.pillars_json) ? homeRow.pillars_json : parseSafeJson(homeRow.pillars_json, []),
+    const rawSite = (siteRes.data ?? {}) as Record<string, unknown>;
+    const siteSettings = {
+      ...DEFAULT_SITE_SETTINGS,
+      ...Object.fromEntries(
+        Object.entries(rawSite).filter(([, v]) => v !== null && v !== undefined && v !== '')
+      ),
+      id: 1,
     };
 
+    const homeRow = (homeRes.data ?? {}) as Record<string, unknown>;
+    const parsedStats = Array.isArray(homeRow.stats_json)
+      ? homeRow.stats_json
+      : parseSafeJson(homeRow.stats_json, []);
+    const parsedWhy = Array.isArray(homeRow.why_items_json)
+      ? homeRow.why_items_json
+      : parseSafeJson(homeRow.why_items_json, []);
+    const parsedPillars = Array.isArray(homeRow.pillars_json)
+      ? homeRow.pillars_json
+      : parseSafeJson(homeRow.pillars_json, []);
+
+    const homepageSettings = {
+      ...DEFAULT_HOMEPAGE_SETTINGS,
+      ...Object.fromEntries(
+        Object.entries(homeRow).filter(([, v]) => v !== null && v !== undefined && v !== '')
+      ),
+      category_showcase_id:
+        homeRow.category_showcase_id != null ? Number(homeRow.category_showcase_id) : null,
+      stats: parsedStats.length > 0 ? parsedStats : DEFAULT_HOMEPAGE_SETTINGS.stats,
+      why_items: parsedWhy.length > 0 ? parsedWhy : DEFAULT_HOMEPAGE_SETTINGS.why_items,
+      pillars: parsedPillars.length > 0 ? parsedPillars : DEFAULT_HOMEPAGE_SETTINGS.pillars,
+    };
+
+    const dbSections = (secRes.data ?? []).map((s) => ({
+      ...s,
+      is_visible: Boolean(s.is_visible),
+    }));
+
     return {
-      siteSettings: siteRes.data ?? {
-        id: 1,
-        agency_name: 'AL TOUGHA',
-        logo_url: '',
-        tagline: '',
-        top_bar_departures: '',
-        top_bar_destinations: '',
-        phone: '',
-        whatsapp: '',
-        email: '',
-        address: '',
-        instagram_url: '',
-        instagram_handle: '@al_tougha',
-        facebook_url: '',
-        tiktok_url: '',
-        footer_description: '',
-        terms_content: '',
-        privacy_content: '',
-        cancellation_general_content: '',
-      },
+      siteSettings,
       homepageSettings,
-      homepageSections: (secRes.data ?? []).map((s) => ({ ...s, is_visible: Boolean(s.is_visible) })),
+      homepageSections: dbSections.length > 0 ? dbSections : DEFAULT_HOMEPAGE_SECTIONS,
       categories: (catRes.data ?? []).map((c) => ({
         ...c,
         is_active: Boolean(c.is_active),
+        is_demo: Boolean(c.is_demo),
         trip_count: counts.get(Number(c.id)) ?? 0,
       })),
       testimonials: (testRes.data ?? []).map((t) => ({
         ...t,
         is_verified: Boolean(t.is_verified),
         is_published: Boolean(t.is_published),
+        is_demo: Boolean(t.is_demo),
       })),
-      team: (teamRes.data ?? []).map((m) => ({ ...m, is_active: Boolean(m.is_active) })),
-      faqs: (faqRes.data ?? []).map((f) => ({ ...f, is_published: Boolean(f.is_published) })),
-      instagram: (igRes.data ?? []).map((p) => ({ ...p, is_published: Boolean(p.is_published) })),
+      team: (teamRes.data ?? []).map((m) => ({
+        ...m,
+        is_active: Boolean(m.is_active),
+        is_demo: Boolean(m.is_demo),
+      })),
+      faqs: (faqRes.data ?? []).map((f) => ({
+        ...f,
+        is_published: Boolean(f.is_published),
+        is_demo: Boolean(f.is_demo),
+      })),
+      instagram: (igRes.data ?? []).map((p) => ({
+        ...p,
+        is_published: Boolean(p.is_published),
+        is_demo: Boolean(p.is_demo),
+      })),
       totalPublishedTrips: publishedTrips.length,
     };
   }
@@ -336,6 +386,8 @@ export async function listPublicTrips(opts: TripsQueryOptions) {
   const offset = (opts.page - 1) * opts.limit;
 
   if (supabase) {
+    await ensureDemoDataSeeded();
+
     let query = supabase
       .from('trips')
       .select('*', { count: 'exact' })

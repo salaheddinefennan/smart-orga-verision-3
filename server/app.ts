@@ -63,6 +63,11 @@ const UPLOAD_DIR = getUploadDir();
 
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '4mb' }));
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+});
 
 // Servir les médias locaux optimisés en WebP (mode repli développement)
 if (!isSupabaseDbConfigured()) {

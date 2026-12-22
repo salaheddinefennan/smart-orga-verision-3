@@ -94,6 +94,7 @@ export interface TripCategory {
   sort_order: number;
   is_active: boolean;
   trip_count?: number;
+  is_demo?: boolean;
 }
 
 export interface TripSummary {
@@ -126,6 +127,7 @@ export interface TripSummary {
   image_count: number;
   primary_departure_label: string;
   highlights_preview: string[];
+  is_demo?: boolean;
 }
 
 export interface TripImage {
@@ -213,6 +215,7 @@ export interface Testimonial {
   is_verified: boolean;
   is_published: boolean;
   sort_order: number;
+  is_demo?: boolean;
 }
 
 export interface TeamMember {
@@ -224,6 +227,7 @@ export interface TeamMember {
   instagram_url: string;
   sort_order: number;
   is_active: boolean;
+  is_demo?: boolean;
 }
 
 export interface FaqItem {
@@ -232,6 +236,7 @@ export interface FaqItem {
   answer: string;
   sort_order: number;
   is_published: boolean;
+  is_demo?: boolean;
 }
 
 export interface InstagramPost {
@@ -241,6 +246,7 @@ export interface InstagramPost {
   post_url: string;
   sort_order: number;
   is_published: boolean;
+  is_demo?: boolean;
 }
 
 export type BookingStatus = 'nouvelle' | 'en_cours' | 'confirmee' | 'refusee' | 'annulee';

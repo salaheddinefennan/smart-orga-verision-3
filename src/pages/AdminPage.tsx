@@ -122,6 +122,27 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
     setTimeout(() => setToast(''), 3200);
   };
 
+  const adminRequest = async (url: string, init: RequestInit): Promise<boolean> => {
+    try {
+      const res = await fetch(url, init);
+      if (!res.ok) {
+        let errMsg = "Erreur lors de l'enregistrement.";
+        try {
+          const j = (await res.json()) as { error?: string };
+          if (j?.error) errMsg = j.error;
+        } catch {
+          // Ignore parse error
+        }
+        showToast(errMsg);
+        return false;
+      }
+      return true;
+    } catch {
+      showToast('Erreur réseau lors de la communication avec le serveur.');
+      return false;
+    }
+  };
+
   useEffect(() => {
     setHomeDraft(bootstrap.homepageSettings);
     setSectionsDraft(bootstrap.homepageSections);
@@ -659,7 +680,14 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                               className="w-12 h-10 rounded-lg object-cover shrink-0"
                             />
                             <div className="min-w-0">
-                              <p className="font-semibold text-slate-900 line-clamp-1">{t.title}</p>
+                              <div className="flex items-center gap-2">
+                                <p className="font-semibold text-slate-900 line-clamp-1">{t.title}</p>
+                                {t.is_demo && (
+                                  <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-semibold">
+                                    Démo
+                                  </span>
+                                )}
+                              </div>
                               <p className="text-xs text-slate-400">
                                 {t.destination} · {t.duration_label}
                               </p>
@@ -673,7 +701,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                           <button
                             type="button"
                             onClick={async () => {
-                              await fetch(`/api/admin/trips/${t.id}/flags`, {
+                              const ok = await adminRequest(`/api/admin/trips/${t.id}/flags`, {
                                 method: 'PATCH',
                                 headers: {
                                   'Content-Type': 'application/json',
@@ -683,6 +711,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                                   status: t.status === 'published' ? 'draft' : 'published',
                                 }),
                               });
+                              if (!ok) return;
                               await loadAdminData(adminToken);
                               await onRefreshBootstrap();
                             }}
@@ -708,7 +737,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                                   key={fl.key}
                                   type="button"
                                   onClick={async () => {
-                                    await fetch(`/api/admin/trips/${t.id}/flags`, {
+                                    const ok = await adminRequest(`/api/admin/trips/${t.id}/flags`, {
                                       method: 'PATCH',
                                       headers: {
                                         'Content-Type': 'application/json',
@@ -716,6 +745,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                                       },
                                       body: JSON.stringify({ [fl.key]: !active }),
                                     });
+                                    if (!ok) return;
                                     await loadAdminData(adminToken);
                                     await onRefreshBootstrap();
                                   }}
@@ -746,10 +776,11 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                           <button
                             type="button"
                             onClick={async () => {
-                              await fetch(`/api/admin/trips/${t.id}`, {
+                              const ok = await adminRequest(`/api/admin/trips/${t.id}`, {
                                 method: 'DELETE',
                                 headers: { Authorization: `Bearer ${adminToken}` },
                               });
+                              if (!ok) return;
                               await loadAdminData(adminToken);
                               await onRefreshBootstrap();
                               showToast('Voyage supprimé');
@@ -790,7 +821,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                   type="button"
                   onClick={async () => {
                     if (!newCategoryTitle.trim()) return;
-                    await fetch('/api/admin/categories', {
+                    const ok = await adminRequest('/api/admin/categories', {
                       method: 'POST',
                       headers: {
                         'Content-Type': 'application/json',
@@ -802,6 +833,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                         sort_order: categories.length + 1,
                       }),
                     });
+                    if (!ok) return;
                     setNewCategoryTitle('');
                     setNewCategoryDesc('');
                     await loadAdminData(adminToken);
@@ -1048,7 +1080,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                 <button
                   type="button"
                   onClick={async () => {
-                    await fetch('/api/admin/homepage', {
+                    const ok = await adminRequest('/api/admin/homepage', {
                       method: 'PUT',
                       headers: {
                         'Content-Type': 'application/json',
@@ -1059,8 +1091,9 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                         sections: sectionsDraft,
                       }),
                     });
+                    if (!ok) return;
                     await onRefreshBootstrap();
-                    showToast('Page d\'accueil enregistrée');
+                    showToast("Page d'accueil enregistrée");
                   }}
                   className="px-5 py-2.5 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold"
                 >
@@ -1239,7 +1272,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                   type="button"
                   onClick={async () => {
                     if (!newTestAuthor.trim() || !newTestComment.trim()) return;
-                    await fetch('/api/admin/testimonials', {
+                    const ok = await adminRequest('/api/admin/testimonials', {
                       method: 'POST',
                       headers: {
                         'Content-Type': 'application/json',
@@ -1254,6 +1287,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                         is_published: true,
                       }),
                     });
+                    if (!ok) return;
                     setNewTestAuthor('');
                     setNewTestCity('');
                     setNewTestTrip('');
@@ -1277,6 +1311,11 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-sm text-slate-900">{t.author_name}</span>
+                        {t.is_demo && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-semibold">
+                            Démo
+                          </span>
+                        )}
                         <span className="inline-flex items-center text-amber-500 text-xs">
                           <Star className="w-3.5 h-3.5 fill-amber-400 mr-0.5" />
                           {t.rating}
@@ -1291,7 +1330,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       <button
                         type="button"
                         onClick={async () => {
-                          await fetch(`/api/admin/testimonials/${t.id}`, {
+                          const ok = await adminRequest(`/api/admin/testimonials/${t.id}`, {
                             method: 'PUT',
                             headers: {
                               'Content-Type': 'application/json',
@@ -1299,6 +1338,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                             },
                             body: JSON.stringify({ ...t, is_published: !t.is_published }),
                           });
+                          if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
                         }}
@@ -1313,10 +1353,11 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       <button
                         type="button"
                         onClick={async () => {
-                          await fetch(`/api/admin/testimonials/${t.id}`, {
+                          const ok = await adminRequest(`/api/admin/testimonials/${t.id}`, {
                             method: 'DELETE',
                             headers: { Authorization: `Bearer ${adminToken}` },
                           });
+                          if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
                         }}
@@ -1447,7 +1488,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                     type="button"
                     onClick={async () => {
                       if (!newFaqQ.trim() || !newFaqA.trim()) return;
-                      await fetch('/api/admin/faqs', {
+                      const ok = await adminRequest('/api/admin/faqs', {
                         method: 'POST',
                         headers: {
                           'Content-Type': 'application/json',
@@ -1459,10 +1500,12 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                           sort_order: faqs.length + 1,
                         }),
                       });
+                      if (!ok) return;
                       setNewFaqQ('');
                       setNewFaqA('');
                       await loadAdminData(adminToken);
                       await onRefreshBootstrap();
+                      showToast('Question ajoutée');
                     }}
                     className="px-4 py-2 rounded-xl bg-[#2B70A8] text-white text-xs font-semibold"
                   >
@@ -1477,16 +1520,24 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       className="p-3 rounded-xl border border-slate-200 flex items-start justify-between gap-3"
                     >
                       <div>
-                        <p className="font-semibold text-sm text-slate-900">{f.question}</p>
+                        <div className="flex items-center gap-2">
+                          <p className="font-semibold text-sm text-slate-900">{f.question}</p>
+                          {f.is_demo && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-semibold">
+                              Démo
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-slate-500 mt-0.5">{f.answer}</p>
                       </div>
                       <button
                         type="button"
                         onClick={async () => {
-                          await fetch(`/api/admin/faqs/${f.id}`, {
+                          const ok = await adminRequest(`/api/admin/faqs/${f.id}`, {
                             method: 'DELETE',
                             headers: { Authorization: `Bearer ${adminToken}` },
                           });
+                          if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
                         }}
@@ -1774,7 +1825,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
               <button
                 type="button"
                 onClick={async () => {
-                  await fetch('/api/admin/settings', {
+                  const ok = await adminRequest('/api/admin/settings', {
                     method: 'PUT',
                     headers: {
                       'Content-Type': 'application/json',
@@ -1782,6 +1833,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                     },
                     body: JSON.stringify(siteDraft),
                   });
+                  if (!ok) return;
                   await onRefreshBootstrap();
                   showToast('Paramètres enregistrés');
                 }}
