@@ -336,6 +336,10 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
   const runTx = () => {
     let tripId = existingId;
     if (tripId !== undefined) {
+      const existing = db.prepare('SELECT id FROM trips WHERE id = ?').get(tripId) as { id: number } | undefined;
+      if (!existing) {
+        throw Object.assign(new Error('Voyage introuvable.'), { status: 404 });
+      }
       db.prepare(`
         UPDATE trips SET
           category_id = ?, title = ?, slug = ?, short_description = ?, full_description = ?,
@@ -350,14 +354,14 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
         payload.category_id ?? null,
         payload.title.trim(),
         uniqueSlug,
-        payload.short_description.trim(),
-        payload.full_description.trim(),
+        (payload.short_description ?? '').trim(),
+        (payload.full_description ?? '').trim(),
         payload.destination.trim(),
         (payload.region ?? '').trim(),
         JSON.stringify(payload.itinerary_steps ?? []),
-        payload.duration_label.trim(),
-        payload.participants_range.trim(),
-        payload.departure_cities.trim(),
+        (payload.duration_label ?? '').trim(),
+        (payload.participants_range ?? '').trim(),
+        (payload.departure_cities ?? '').trim(),
         (payload.promo_banner_text ?? '').trim(),
         Math.max(0, Math.round(Number(payload.base_price) || 0)),
         payload.old_price != null && Number(payload.old_price) > 0 ? Math.round(Number(payload.old_price)) : null,
@@ -402,14 +406,14 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
           payload.category_id ?? null,
           payload.title.trim(),
           uniqueSlug,
-          payload.short_description.trim(),
-          payload.full_description.trim(),
+          (payload.short_description ?? '').trim(),
+          (payload.full_description ?? '').trim(),
           payload.destination.trim(),
           (payload.region ?? '').trim(),
           JSON.stringify(payload.itinerary_steps ?? []),
-          payload.duration_label.trim(),
-          payload.participants_range.trim(),
-          payload.departure_cities.trim(),
+          (payload.duration_label ?? '').trim(),
+          (payload.participants_range ?? '').trim(),
+          (payload.departure_cities ?? '').trim(),
           (payload.promo_banner_text ?? '').trim(),
           Math.max(0, Math.round(Number(payload.base_price) || 0)),
           payload.old_price != null && Number(payload.old_price) > 0 ? Math.round(Number(payload.old_price)) : null,

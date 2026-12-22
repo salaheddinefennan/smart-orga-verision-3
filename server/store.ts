@@ -23,6 +23,14 @@ function normalizeDateOrNull(val: unknown): string | null {
   return s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
 }
 
+function escapeLikePattern(val: string): string {
+  return val.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+function sanitizeOrSearchTerm(val: string): string {
+  return val.replace(/[\\%_,()]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 function mapPgTripSummary(
   row: Record<string, unknown>,
   catMap: Map<number, { title: string; slug: string }>,
@@ -334,7 +342,7 @@ export async function listPublicTrips(opts: TripsQueryOptions) {
       .eq('status', 'published');
 
     if (opts.q) {
-      const safe = opts.q.replace(/[%,()]/g, '');
+      const safe = sanitizeOrSearchTerm(opts.q);
       if (safe) {
         query = query.or(
           `title.ilike.%${safe}%,destination.ilike.%${safe}%,short_description.ilike.%${safe}%,departure_cities.ilike.%${safe}%`
@@ -356,8 +364,8 @@ export async function listPublicTrips(opts: TripsQueryOptions) {
         query = query.eq('category_id', Number(cat.id));
       }
     }
-    if (opts.destination) query = query.ilike('destination', `%${opts.destination}%`);
-    if (opts.region) query = query.ilike('region', `%${opts.region}%`);
+    if (opts.destination) query = query.ilike('destination', `%${escapeLikePattern(opts.destination)}%`);
+    if (opts.region) query = query.ilike('region', `%${escapeLikePattern(opts.region)}%`);
     if (opts.featured) query = query.eq('is_featured', true);
     if (opts.weekly) query = query.eq('is_weekly', true);
     if (opts.special) query = query.eq('is_special_offer', true);
@@ -924,20 +932,59 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
     cancellation_policy: (payload.cancellation_policy ?? '').trim(),
   };
 
+  const childTables = [
+    'trip_images',
+    'trip_departures',
+    'trip_packages',
+    'trip_itinerary_days',
+    'trip_highlights',
+    'trip_inclusions',
+    'trip_exclusions',
+    'trip_sections',
+  ] as const;
+
+  let prevTripRow: Record<string, unknown> | null = null;
+  let prevChildren: Record<string, Array<Record<string, unknown>>> = {};
+
   let tripId = existingId;
   if (tripId !== undefined) {
-    const { error } = await supabase.from('trips').update(tripRow).eq('id', tripId);
-    if (error) throw error;
-    await Promise.all([
-      supabase.from('trip_images').delete().eq('trip_id', tripId),
-      supabase.from('trip_departures').delete().eq('trip_id', tripId),
-      supabase.from('trip_packages').delete().eq('trip_id', tripId),
-      supabase.from('trip_itinerary_days').delete().eq('trip_id', tripId),
-      supabase.from('trip_highlights').delete().eq('trip_id', tripId),
-      supabase.from('trip_inclusions').delete().eq('trip_id', tripId),
-      supabase.from('trip_exclusions').delete().eq('trip_id', tripId),
-      supabase.from('trip_sections').delete().eq('trip_id', tripId),
-    ]);
+    const { data: existingTrip, error: fetchErr } = await supabase
+      .from('trips')
+      .select('*')
+      .eq('id', tripId)
+      .maybeSingle();
+    if (fetchErr) throw fetchErr;
+    if (!existingTrip) {
+      throw Object.assign(new Error('Voyage introuvable.'), { status: 404 });
+    }
+    prevTripRow = existingTrip as Record<string, unknown>;
+
+    const snapshots = await Promise.all(
+      childTables.map((tbl) => supabase.from(tbl).select('*').eq('trip_id', tripId!))
+    );
+    childTables.forEach((tbl, idx) => {
+      if (snapshots[idx].error) throw snapshots[idx].error;
+      prevChildren[tbl] = (snapshots[idx].data ?? []) as Array<Record<string, unknown>>;
+    });
+
+    const { error: updErr } = await supabase.from('trips').update(tripRow).eq('id', tripId);
+    if (updErr) throw updErr;
+
+    const delResults = await Promise.all(
+      childTables.map((tbl) => supabase.from(tbl).delete().eq('trip_id', tripId!))
+    );
+    const delFail = delResults.find((r) => r.error);
+    if (delFail?.error) {
+      // Restauration défensive du voyage et des enfants en cas d'échec partiel de suppression
+      await supabase.from('trips').update(prevTripRow).eq('id', tripId);
+      for (const tbl of childTables) {
+        const rows = prevChildren[tbl];
+        if (rows && rows.length > 0) {
+          await supabase.from(tbl).upsert(rows);
+        }
+      }
+      throw delFail.error;
+    }
   } else {
     const { data, error } = await supabase.from('trips').insert(tripRow).select('id').single();
     if (error) throw error;
@@ -1072,7 +1119,22 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
 
   const results = await Promise.all(ops);
   const failed = results.find((r) => r.error);
-  if (failed) throw failed.error;
+  if (failed) {
+    // Restauration défensive en cas d'échec d'insertion d'une table enfant
+    if (existingId !== undefined && prevTripRow) {
+      await Promise.all(childTables.map((tbl) => supabase.from(tbl).delete().eq('trip_id', tripId!)));
+      await supabase.from('trips').update(prevTripRow).eq('id', tripId!);
+      for (const tbl of childTables) {
+        const rows = prevChildren[tbl];
+        if (rows && rows.length > 0) {
+          await supabase.from(tbl).insert(rows);
+        }
+      }
+    } else if (existingId === undefined) {
+      await supabase.from('trips').delete().eq('id', tripId!);
+    }
+    throw failed.error;
+  }
   return tripId;
 }
 
@@ -1246,7 +1308,12 @@ export async function updateHomepage(
           featured_subtitle: String(settings.featured_subtitle ?? ''),
           weekly_title: String(settings.weekly_title ?? ''),
           weekly_subtitle: String(settings.weekly_subtitle ?? ''),
-          category_showcase_id: settings.category_showcase_id != null ? Number(settings.category_showcase_id) : null,
+          category_showcase_id:
+            settings.category_showcase_id != null &&
+            Number.isInteger(Number(settings.category_showcase_id)) &&
+            Number(settings.category_showcase_id) > 0
+              ? Number(settings.category_showcase_id)
+              : null,
           special_offers_title: String(settings.special_offers_title ?? ''),
           special_offers_subtitle: String(settings.special_offers_subtitle ?? ''),
           private_badge: String(settings.private_badge ?? ''),
@@ -1275,10 +1342,15 @@ export async function updateHomepage(
     }
     if (Array.isArray(sections)) {
       for (const s of sections) {
+        const secId = Number(s.id);
+        if (!Number.isInteger(secId) || secId <= 0) continue;
         const { error } = await supabase
           .from('homepage_sections')
-          .update({ is_visible: Boolean(s.is_visible), sort_order: Number(s.sort_order ?? 0) })
-          .eq('id', Number(s.id));
+          .update({
+            is_visible: Boolean(s.is_visible),
+            sort_order: Math.round(Number(s.sort_order ?? 0) || 0),
+          })
+          .eq('id', secId);
         if (error) throw error;
       }
     }
@@ -1367,19 +1439,27 @@ export async function listAdminBookings(status: string) {
     : db.prepare('SELECT * FROM bookings ORDER BY id DESC').all();
 }
 
-export async function updateAdminBooking(id: number, status: string, internalNotes: string): Promise<void> {
+export async function updateAdminBooking(
+  id: number,
+  status: string,
+  internalNotes: string
+): Promise<boolean> {
   const supabase = getSupabaseAdmin();
   if (supabase) {
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('bookings')
       .update({ status, internal_notes: internalNotes })
-      .eq('id', id);
+      .eq('id', id)
+      .select('id');
     if (error) throw error;
-    return;
+    return (data ?? []).length > 0;
   }
-  db.prepare(
-    "UPDATE bookings SET status = ?, internal_notes = ?, updated_at = datetime('now') WHERE id = ?"
-  ).run(status, internalNotes, id);
+  const res = db
+    .prepare(
+      "UPDATE bookings SET status = ?, internal_notes = ?, updated_at = datetime('now') WHERE id = ?"
+    )
+    .run(status, internalNotes, id);
+  return Number(res.changes ?? 0) > 0;
 }
 
 export async function deleteAdminBooking(id: number): Promise<void> {

@@ -171,28 +171,39 @@ export function TripEditorModal({
   if (!isOpen) return null;
 
   const handleUploadImages = async (e: ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length === 0) return;
     setUploading(true);
     setErrorMsg('');
     try {
-      const fd = new FormData();
-      Array.from(files).forEach((f) => fd.append('files', f));
-      const res = await fetch('/api/admin/upload', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${adminToken}` },
-        body: fd,
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMsg(data.error || 'Échec du téléversement.');
-      } else {
-        const added = (data.images as TripImage[]).map((img, idx) => ({
-          ...img,
-          is_primary: images.length === 0 && idx === 0,
-          sort_order: images.length + idx,
-        }));
-        setImages((prev) => [...prev, ...added]);
+      const collected: TripImage[] = [];
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append('files', file);
+        const res = await fetch('/api/admin/upload', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminToken}` },
+          body: fd,
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setErrorMsg(data.error || `Échec du téléversement de ${file.name}.`);
+          break;
+        }
+        if (Array.isArray(data.images)) {
+          collected.push(...(data.images as TripImage[]));
+        }
+      }
+      if (collected.length > 0) {
+        setImages((prev) => {
+          const hasPrimary = prev.some((im) => im.is_primary);
+          const added = collected.map((img, idx) => ({
+            ...img,
+            is_primary: !hasPrimary && idx === 0,
+            sort_order: prev.length + idx,
+          }));
+          return [...prev, ...added];
+        });
       }
     } catch {
       setErrorMsg('Erreur réseau lors du téléversement.');

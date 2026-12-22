@@ -98,6 +98,12 @@ function checkBookingRateLimit(ip: string, dedupeKey: string): string | null {
   return null;
 }
 
+function parsePositiveIntId(raw: string): number | null {
+  if (!/^\d+$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
 // =============================================================================
 // ROUTES SEO : Sitemap XML & Robots.txt
 // =============================================================================
@@ -395,7 +401,12 @@ app.get('/api/admin/trips', requireAdmin, async (_req, res) => {
 
 app.get('/api/admin/trips/:id', requireAdmin, async (req, res) => {
   try {
-    const trip = await getTripDetail(Number(req.params.id), true);
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de voyage invalide.' });
+      return;
+    }
+    const trip = await getTripDetail(id, true);
     if (!trip) {
       res.status(404).json({ error: 'Voyage introuvable.' });
       return;
@@ -424,7 +435,11 @@ app.post('/api/admin/trips', requireAdmin, async (req, res) => {
 
 app.put('/api/admin/trips/:id', requireAdmin, async (req, res) => {
   try {
-    const id = Number(req.params.id);
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de voyage invalide.' });
+      return;
+    }
     const payload = req.body as TripWritePayload;
     if (!payload.title?.trim() || !payload.destination?.trim()) {
       res.status(400).json({ error: 'Le titre et la destination du voyage sont obligatoires.' });
@@ -433,6 +448,10 @@ app.put('/api/admin/trips/:id', requireAdmin, async (req, res) => {
     await saveTripRecord(payload, id);
     res.json({ trip: await getTripDetail(id, true) });
   } catch (error) {
+    if (error && typeof error === 'object' && 'status' in error && (error as { status?: number }).status === 404) {
+      res.status(404).json({ error: 'Voyage introuvable.' });
+      return;
+    }
     console.error('Update trip error:', error);
     res.status(500).json({ error: 'Impossible de mettre à jour le voyage.' });
   }
@@ -440,7 +459,12 @@ app.put('/api/admin/trips/:id', requireAdmin, async (req, res) => {
 
 app.patch('/api/admin/trips/:id/flags', requireAdmin, async (req, res) => {
   try {
-    const ok = await patchTripFlags(Number(req.params.id), req.body as Record<string, unknown>);
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de voyage invalide.' });
+      return;
+    }
+    const ok = await patchTripFlags(id, req.body as Record<string, unknown>);
     if (!ok) {
       res.status(404).json({ error: 'Voyage introuvable.' });
       return;
@@ -454,7 +478,12 @@ app.patch('/api/admin/trips/:id/flags', requireAdmin, async (req, res) => {
 
 app.delete('/api/admin/trips/:id', requireAdmin, async (req, res) => {
   try {
-    await deleteTripRecord(Number(req.params.id));
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de voyage invalide.' });
+      return;
+    }
+    await deleteTripRecord(id);
     res.json({ ok: true });
   } catch (error) {
     console.error('Delete trip error:', error);
@@ -489,12 +518,17 @@ app.post('/api/admin/categories', requireAdmin, async (req, res) => {
 
 app.put('/api/admin/categories/:id', requireAdmin, async (req, res) => {
   try {
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de catégorie invalide.' });
+      return;
+    }
     const b = req.body as Record<string, unknown>;
     if (!String(b.title ?? '').trim()) {
       res.status(400).json({ error: 'Le nom de la catégorie est requis.' });
       return;
     }
-    await updateCategory(Number(req.params.id), b);
+    await updateCategory(id, b);
     res.json({ ok: true });
   } catch (error) {
     console.error('Update category error:', error);
@@ -504,7 +538,12 @@ app.put('/api/admin/categories/:id', requireAdmin, async (req, res) => {
 
 app.delete('/api/admin/categories/:id', requireAdmin, async (req, res) => {
   try {
-    await deleteCategory(Number(req.params.id));
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de catégorie invalide.' });
+      return;
+    }
+    await deleteCategory(id);
     res.json({ ok: true });
   } catch (error) {
     console.error('Delete category error:', error);
@@ -542,6 +581,11 @@ app.get('/api/admin/bookings', requireAdmin, async (req, res) => {
 
 app.patch('/api/admin/bookings/:id', requireAdmin, async (req, res) => {
   try {
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de réservation invalide.' });
+      return;
+    }
     const b = req.body as Record<string, unknown>;
     const allowedStatuses = new Set(['nouvelle', 'en_cours', 'confirmee', 'refusee', 'annulee']);
     const status = String(b.status ?? 'nouvelle');
@@ -549,7 +593,11 @@ app.patch('/api/admin/bookings/:id', requireAdmin, async (req, res) => {
       res.status(400).json({ error: 'Statut de réservation invalide.' });
       return;
     }
-    await updateAdminBooking(Number(req.params.id), status, String(b.internal_notes ?? ''));
+    const updated = await updateAdminBooking(id, status, String(b.internal_notes ?? ''));
+    if (!updated) {
+      res.status(404).json({ error: 'Réservation introuvable.' });
+      return;
+    }
     res.json({ ok: true });
   } catch (error) {
     console.error('Update booking error:', error);
@@ -559,7 +607,12 @@ app.patch('/api/admin/bookings/:id', requireAdmin, async (req, res) => {
 
 app.delete('/api/admin/bookings/:id', requireAdmin, async (req, res) => {
   try {
-    await deleteAdminBooking(Number(req.params.id));
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de réservation invalide.' });
+      return;
+    }
+    await deleteAdminBooking(id);
     res.json({ ok: true });
   } catch (error) {
     console.error('Delete booking error:', error);
@@ -589,7 +642,12 @@ app.post('/api/admin/testimonials', requireAdmin, async (req, res) => {
 
 app.put('/api/admin/testimonials/:id', requireAdmin, async (req, res) => {
   try {
-    await updateAdminTestimonial(Number(req.params.id), req.body as Record<string, unknown>);
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de témoignage invalide.' });
+      return;
+    }
+    await updateAdminTestimonial(id, req.body as Record<string, unknown>);
     res.json({ ok: true });
   } catch (error) {
     console.error('Update testimonial error:', error);
@@ -599,7 +657,12 @@ app.put('/api/admin/testimonials/:id', requireAdmin, async (req, res) => {
 
 app.delete('/api/admin/testimonials/:id', requireAdmin, async (req, res) => {
   try {
-    await deleteAdminTestimonial(Number(req.params.id));
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de témoignage invalide.' });
+      return;
+    }
+    await deleteAdminTestimonial(id);
     res.json({ ok: true });
   } catch (error) {
     console.error('Delete testimonial error:', error);
@@ -629,7 +692,12 @@ app.post('/api/admin/team', requireAdmin, async (req, res) => {
 
 app.put('/api/admin/team/:id', requireAdmin, async (req, res) => {
   try {
-    await updateAdminTeamMember(Number(req.params.id), req.body as Record<string, unknown>);
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de membre invalide.' });
+      return;
+    }
+    await updateAdminTeamMember(id, req.body as Record<string, unknown>);
     res.json({ ok: true });
   } catch (error) {
     console.error('Update team error:', error);
@@ -639,7 +707,12 @@ app.put('/api/admin/team/:id', requireAdmin, async (req, res) => {
 
 app.delete('/api/admin/team/:id', requireAdmin, async (req, res) => {
   try {
-    await deleteAdminTeamMember(Number(req.params.id));
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de membre invalide.' });
+      return;
+    }
+    await deleteAdminTeamMember(id);
     res.json({ ok: true });
   } catch (error) {
     console.error('Delete team error:', error);
@@ -669,7 +742,12 @@ app.post('/api/admin/faqs', requireAdmin, async (req, res) => {
 
 app.put('/api/admin/faqs/:id', requireAdmin, async (req, res) => {
   try {
-    await updateAdminFaq(Number(req.params.id), req.body as Record<string, unknown>);
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de question invalide.' });
+      return;
+    }
+    await updateAdminFaq(id, req.body as Record<string, unknown>);
     res.json({ ok: true });
   } catch (error) {
     console.error('Update faq error:', error);
@@ -679,7 +757,12 @@ app.put('/api/admin/faqs/:id', requireAdmin, async (req, res) => {
 
 app.delete('/api/admin/faqs/:id', requireAdmin, async (req, res) => {
   try {
-    await deleteAdminFaq(Number(req.params.id));
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de question invalide.' });
+      return;
+    }
+    await deleteAdminFaq(id);
     res.json({ ok: true });
   } catch (error) {
     console.error('Delete faq error:', error);
@@ -709,7 +792,12 @@ app.post('/api/admin/instagram', requireAdmin, async (req, res) => {
 
 app.delete('/api/admin/instagram/:id', requireAdmin, async (req, res) => {
   try {
-    await deleteAdminInstagram(Number(req.params.id));
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de publication invalide.' });
+      return;
+    }
+    await deleteAdminInstagram(id);
     res.json({ ok: true });
   } catch (error) {
     console.error('Delete instagram error:', error);
@@ -727,3 +815,45 @@ app.put('/api/admin/settings', requireAdmin, async (req, res) => {
     res.status(500).json({ error: "Impossible d'enregistrer les paramètres." });
   }
 });
+
+// Fallback JSON 404 pour toute route /api/* inconnue
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'Point de terminaison API introuvable.' });
+});
+
+// Gestion centralisée des erreurs Multer, JSON invalide et erreurs inattendues
+app.use(
+  (
+    err: unknown,
+    _req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ) => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        res.status(413).json({
+          error: "L'image dépasse la taille maximale autorisée (10 Mo par fichier).",
+        });
+        return;
+      }
+      res.status(400).json({
+        error: "Erreur lors du téléversement du fichier image.",
+      });
+      return;
+    }
+    if (err instanceof SyntaxError && 'body' in err) {
+      res.status(400).json({ error: 'Corps JSON invalide.' });
+      return;
+    }
+    if (err instanceof Error && err.message.includes("Format d'image non supporté")) {
+      res.status(400).json({ error: err.message });
+      return;
+    }
+    console.error('Unhandled server error:', err);
+    res.status(500).json({ error: 'Erreur interne du serveur.' });
+  }
+);

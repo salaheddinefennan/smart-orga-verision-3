@@ -130,6 +130,8 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
 
   useEffect(() => {
     let active = true;
+    let unsubscribeAuth: (() => void) | null = null;
+
     const checkStatus = async () => {
       try {
         const res = await fetch('/api/auth/status');
@@ -142,20 +144,47 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
         if (mode === 'supabase') {
           const sb = getSupabaseBrowserClient();
           if (sb) {
-            const { data: sessionData } = await sb.auth.getSession();
-            const token = sessionData.session?.access_token ?? '';
-            if (token) {
+            const verifyAndApplySession = async (token: string, fallbackEmail = '') => {
+              if (!token) {
+                if (active) {
+                  setAdminToken('');
+                  setAdminEmail('');
+                }
+                return;
+              }
               const verifyRes = await fetch('/api/auth/status', {
                 headers: { Authorization: `Bearer ${token}` },
               });
               const verifyJson = await verifyRes.json();
-              if (active && verifyJson.authenticated) {
+              if (!active) return;
+              if (verifyJson.authenticated) {
                 setAdminToken(token);
-                setAdminEmail(verifyJson.userEmail || sessionData.session?.user?.email || '');
-              } else if (active) {
+                setAdminEmail(verifyJson.userEmail || fallbackEmail);
+              } else {
                 await sb.auth.signOut();
+                setAdminToken('');
+                setAdminEmail('');
               }
+            };
+
+            const { data: sessionData } = await sb.auth.getSession();
+            if (sessionData.session?.access_token) {
+              await verifyAndApplySession(
+                sessionData.session.access_token,
+                sessionData.session.user?.email || ''
+              );
             }
+
+            const { data: sub } = sb.auth.onAuthStateChange((event, session) => {
+              if (!active) return;
+              if (event === 'SIGNED_OUT' || !session?.access_token) {
+                setAdminToken('');
+                setAdminEmail('');
+              } else if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') {
+                void verifyAndApplySession(session.access_token, session.user?.email || '');
+              }
+            });
+            unsubscribeAuth = () => sub.subscription.unsubscribe();
           }
         }
       } catch {
@@ -164,9 +193,10 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
         if (active) setAuthChecked(true);
       }
     };
-    checkStatus();
+    void checkStatus();
     return () => {
       active = false;
+      if (unsubscribeAuth) unsubscribeAuth();
     };
   }, []);
 

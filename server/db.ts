@@ -1,8 +1,9 @@
 import 'dotenv/config';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 
 const HAS_SUPABASE_CONFIG = Boolean(
   (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim() &&
@@ -14,6 +15,8 @@ const UPLOAD_DIR = HAS_SUPABASE_CONFIG
   ? path.join(os.tmpdir(), 'al_tougha_uploads')
   : path.join(DATA_DIR, 'uploads');
 
+let sqliteInstance: DatabaseSync | null = null;
+
 if (!HAS_SUPABASE_CONFIG) {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -21,15 +24,22 @@ if (!HAS_SUPABASE_CONFIG) {
   if (!fs.existsSync(UPLOAD_DIR)) {
     fs.mkdirSync(UPLOAD_DIR, { recursive: true });
   }
+  const req = createRequire(import.meta.url);
+  const { DatabaseSync: SqliteDatabaseSync } = req('node:sqlite') as typeof import('node:sqlite');
+  sqliteInstance = new SqliteDatabaseSync(path.join(DATA_DIR, 'al_tougha.db'));
+  sqliteInstance.exec('PRAGMA foreign_keys = ON;');
+  sqliteInstance.exec('PRAGMA journal_mode = WAL;');
 }
 
-export const db: DatabaseSync = HAS_SUPABASE_CONFIG
-  ? new DatabaseSync(':memory:')
-  : new DatabaseSync(path.join(DATA_DIR, 'al_tougha.db'));
-db.exec('PRAGMA foreign_keys = ON;');
-if (!HAS_SUPABASE_CONFIG) {
-  db.exec('PRAGMA journal_mode = WAL;');
-}
+export const db: DatabaseSync = new Proxy({} as DatabaseSync, {
+  get(_target, prop) {
+    if (!sqliteInstance) {
+      throw new Error('SQLite local est désactivé lorsque Supabase est configuré.');
+    }
+    const value = Reflect.get(sqliteInstance, prop, sqliteInstance);
+    return typeof value === 'function' ? value.bind(sqliteInstance) : value;
+  },
+});
 
 export function getUploadDir(): string {
   return UPLOAD_DIR;

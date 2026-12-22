@@ -81,10 +81,20 @@ if (site) {
   lines.push('');
 }
 
-// 2. homepage_settings
+// 2. trip_categories (inséré AVANT homepage_settings pour satisfaire la clé étrangère)
+const categories = db.prepare('SELECT * FROM trip_categories ORDER BY id ASC').all();
+lines.push(`-- 2. Catégories (${categories.length})`);
+for (const c of categories) {
+  lines.push(
+    `INSERT INTO public.trip_categories (id, title, slug, description, image_url, sort_order, is_active) VALUES (${sqlInt(c.id)}, ${sqlStr(c.title)}, ${sqlStr(c.slug)}, ${sqlStr(c.description)}, ${sqlStr(c.image_url)}, ${sqlInt(c.sort_order)}, ${sqlBool(c.is_active)}) ON CONFLICT (slug) DO NOTHING;`
+  );
+}
+lines.push('');
+
+// 3. homepage_settings
 const home = db.prepare('SELECT * FROM homepage_settings WHERE id = 1').get();
 if (home) {
-  lines.push('-- 2. Paramètres de la page d\'accueil');
+  lines.push("-- 3. Paramètres de la page d'accueil");
   lines.push(
     `INSERT INTO public.homepage_settings (id, hero_badge, hero_title_line1, hero_title_highlight, hero_title_line2, hero_description, hero_primary_cta_label, hero_secondary_cta_label, stats_json, featured_kicker, featured_title, featured_subtitle, weekly_title, weekly_subtitle, category_showcase_id, special_offers_title, special_offers_subtitle, private_badge, private_title, private_description, private_cta_label, why_kicker, why_title, why_subtitle, why_items_json, team_kicker, team_title, team_subtitle, pillars_title, pillars_json, testimonials_badge, testimonials_title, testimonials_subtitle, instagram_title, instagram_subtitle, faq_kicker, faq_title, faq_subtitle) VALUES (${[
       sqlInt(home.id),
@@ -130,22 +140,12 @@ if (home) {
   lines.push('');
 }
 
-// 3. homepage_sections
+// 4. homepage_sections
 const hSections = db.prepare('SELECT * FROM homepage_sections ORDER BY id ASC').all();
-lines.push(`-- 3. Sections d'accueil (${hSections.length})`);
+lines.push(`-- 4. Sections d'accueil (${hSections.length})`);
 for (const s of hSections) {
   lines.push(
     `INSERT INTO public.homepage_sections (id, section_key, label, is_visible, sort_order) VALUES (${sqlInt(s.id)}, ${sqlStr(s.section_key)}, ${sqlStr(s.label)}, ${sqlBool(s.is_visible)}, ${sqlInt(s.sort_order)}) ON CONFLICT (section_key) DO NOTHING;`
-  );
-}
-lines.push('');
-
-// 4. trip_categories
-const categories = db.prepare('SELECT * FROM trip_categories ORDER BY id ASC').all();
-lines.push(`-- 4. Catégories (${categories.length})`);
-for (const c of categories) {
-  lines.push(
-    `INSERT INTO public.trip_categories (id, title, slug, description, image_url, sort_order, is_active) VALUES (${sqlInt(c.id)}, ${sqlStr(c.title)}, ${sqlStr(c.slug)}, ${sqlStr(c.description)}, ${sqlStr(c.image_url)}, ${sqlInt(c.sort_order)}, ${sqlBool(c.is_active)}) ON CONFLICT (slug) DO NOTHING;`
   );
 }
 lines.push('');
@@ -186,7 +186,7 @@ for (const t of trips) {
 }
 lines.push('');
 
-// 6. Relations de voyages (uniquement insérées si le id n'existe pas déjà)
+// 6..13 Relations de voyages
 const tripImages = db.prepare('SELECT * FROM trip_images ORDER BY id ASC').all();
 lines.push(`-- 6. Images des voyages (${tripImages.length})`);
 for (const img of tripImages) {
@@ -259,7 +259,7 @@ for (const sec of sections) {
 }
 lines.push('');
 
-// 14. testimonials, team_members, faqs, instagram_posts
+// 14..17 testimonials, team_members, faqs, instagram_posts
 const testimonials = db.prepare('SELECT * FROM testimonials ORDER BY id ASC').all();
 lines.push(`-- 14. Témoignages (${testimonials.length})`);
 for (const ts of testimonials) {
@@ -296,7 +296,7 @@ for (const p of ig) {
 }
 lines.push('');
 
-// Synchroniser les séquences PostgreSQL SERIAL
+// Synchronisation sûre des séquences SERIAL (MAX(id) IS NOT NULL évite de sauter id=1 sur table vide)
 const serialTables = [
   'homepage_sections',
   'trip_categories',
@@ -319,7 +319,7 @@ const serialTables = [
 lines.push('-- Synchronisation des séquences SERIAL');
 for (const tbl of serialTables) {
   lines.push(
-    `SELECT setval(pg_get_serial_sequence('public.${tbl}', 'id'), COALESCE((SELECT MAX(id) FROM public.${tbl}), 1), TRUE);`
+    `SELECT setval(pg_get_serial_sequence('public.${tbl}', 'id'), COALESCE((SELECT MAX(id) FROM public.${tbl}), 1), (SELECT MAX(id) IS NOT NULL FROM public.${tbl}));`
   );
 }
 
