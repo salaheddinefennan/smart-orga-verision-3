@@ -111,7 +111,7 @@ export function CatalogPage({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2">
             <p className="text-[11px] font-bold tracking-wider uppercase text-[#2B70A8]">
-              Catalogue AL TOUGHA
+              Catalogue SMART ORGA
             </p>
             <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-slate-900">
               Tous nos séjours & circuits organisés

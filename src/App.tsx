@@ -105,7 +105,7 @@ export default function App() {
   // Mise à jour SEO globale pour les pages statiques / listes
   useEffect(() => {
     if (!bootstrap) return;
-    const agency = bootstrap.siteSettings.agency_name || 'AL TOUGHA';
+    const agency = bootstrap.siteSettings.agency_name || 'SMART ORGA';
     const { pathname } = locationState;
 
     if (pathname === '/') {
@@ -124,13 +124,13 @@ export default function App() {
       updatePageSeo({
         title: `Tous nos séjours organisés — ${agency}`,
         description:
-          'Explorez l\'ensemble des voyages organisés, excursions et circuits touristiques proposés par AL TOUGHA.',
+          "Explorez l'ensemble des voyages organisés, excursions et circuits touristiques proposés par SMART ORGA.",
       });
     } else if (pathname === '/voyage-prive') {
       updatePageSeo({
         title: `Voyage privé et devis sur-mesure — ${agency}`,
         description:
-          'Organisez un voyage privatisé pour votre groupe, famille ou entreprise avec AL TOUGHA.',
+          'Organisez un voyage privatisé pour votre groupe, famille ou entreprise avec SMART ORGA.',
       });
     } else if (pathname === '/a-propos') {
       updatePageSeo({
@@ -156,7 +156,7 @@ export default function App() {
         <div className="border-b border-slate-100">
           <div className="max-w-[1240px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
             <span className="font-display font-extrabold text-lg tracking-tight text-slate-900">
-              AL TOUGHA
+              SMART ORGA
             </span>
             <div className="hidden md:flex items-center gap-6">
               <div className="h-3 w-14 rounded bg-slate-100 animate-pulse" />

@@ -45,7 +45,7 @@ function sqlJsonb(val, fallback = '[]') {
 
 const lines = [];
 lines.push('-- =============================================================================');
-lines.push('-- Seed AL TOUGHA (export non destructif depuis SQLite local vers Supabase)');
+lines.push('-- Seed SMART ORGA (export non destructif depuis SQLite local vers Supabase)');
 lines.push('-- À exécuter MANUELLEMENT dans Supabase SQL Editor uniquement si souhaité.');
 lines.push('-- Utilise ON CONFLICT ... DO NOTHING pour préserver les données existantes.');
 lines.push('-- =============================================================================');

@@ -15,7 +15,7 @@ export function Footer({ siteSettings, onNavigate }: FooterProps) {
     whatsappNumber,
     `Bonjour ${agencyName}, je souhaite obtenir des renseignements sur vos voyages.`
   );
-  const igHandle = siteSettings.instagram_handle || '@al_tougha';
+  const igHandle = siteSettings.instagram_handle || '@smart_orga';
   const igHref = siteSettings.instagram_url ? sanitizeHref(siteSettings.instagram_url) : '';
 
   return (

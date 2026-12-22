@@ -430,7 +430,7 @@ async function runDemoSeedIfNeeded(supabase: SupabaseClient): Promise<void> {
 
   if (!supportsTrackingColumns) {
     console.warn(
-      '[AL TOUGHA] Migration 003_demo_tracking.sql non encore appliquée : le verrou demo_seeded_at est actif en mémoire uniquement. Exécutez 003_demo_tracking.sql pour une persistance définitive.'
+      '[SMART ORGA] Migration 003_demo_tracking.sql non encore appliquée : le verrou demo_seeded_at est actif en mémoire uniquement. Exécutez 003_demo_tracking.sql pour une persistance définitive.'
     );
   }
 

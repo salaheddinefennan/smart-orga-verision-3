@@ -55,7 +55,7 @@ export function initDatabase(): void {
 
     CREATE TABLE IF NOT EXISTS site_settings (
       id INTEGER PRIMARY KEY CHECK (id = 1),
-      agency_name TEXT NOT NULL DEFAULT 'AL TOUGHA',
+      agency_name TEXT NOT NULL DEFAULT 'SMART ORGA',
       logo_url TEXT NOT NULL DEFAULT '',
       tagline TEXT NOT NULL DEFAULT 'Voyages organisés, excursions et séjours sur-mesure',
       top_bar_departures TEXT NOT NULL DEFAULT 'Départs organisés depuis plusieurs villes',
@@ -65,11 +65,11 @@ export function initDatabase(): void {
       email TEXT NOT NULL DEFAULT '',
       address TEXT NOT NULL DEFAULT '',
       instagram_url TEXT NOT NULL DEFAULT '',
-      instagram_handle TEXT NOT NULL DEFAULT '@al_tougha',
+      instagram_handle TEXT NOT NULL DEFAULT '@smart_orga',
       facebook_url TEXT NOT NULL DEFAULT '',
       tiktok_url TEXT NOT NULL DEFAULT '',
       footer_description TEXT NOT NULL DEFAULT 'Agence de voyages spécialisée dans les circuits organisés en groupe, les escapades authentiques et les séjours privatisés sur-mesure.',
-      terms_content TEXT NOT NULL DEFAULT 'Les conditions générales d''AL TOUGHA encadrent chaque séjour organisé, les modalités d''inscription, le transport touristique et l''hébergement.',
+      terms_content TEXT NOT NULL DEFAULT 'Les conditions générales de SMART ORGA encadrent chaque séjour organisé, les modalités d''inscription, le transport touristique et l''hébergement.',
       privacy_content TEXT NOT NULL DEFAULT 'Les données saisies dans nos formulaires de demande de réservation sont utilisées exclusivement pour traiter votre dossier de voyage.',
       cancellation_general_content TEXT NOT NULL DEFAULT 'Toute demande d''annulation doit être signalée par écrit à notre équipe selon le barème indiqué sur la fiche de chaque séjour.',
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -320,7 +320,7 @@ function seedInitialData(): void {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       1,
-      'AL TOUGHA',
+      'SMART ORGA',
       '',
       'Voyages organisés, excursions et séjours sur-mesure',
       'Départs organisés chaque semaine',
@@ -330,7 +330,7 @@ function seedInitialData(): void {
       '',
       '',
       '',
-      '@al_tougha',
+      '@smart_orga',
       '',
       '',
       'Agence de voyages spécialisée dans les voyages organisés en groupe, circuits authentiques et séjours privatisés sur-mesure.'
@@ -348,7 +348,7 @@ function seedInitialData(): void {
       ['catalog_banner', 'Bandeau Explorer tout le catalogue', 1, 6],
       ['recently_viewed', 'Consultés récemment', 1, 7],
       ['private_trips', 'Voyage Privatisé ou d\'Entreprise', 1, 8],
-      ['why_us', 'Pourquoi Choisir AL TOUGHA ?', 1, 9],
+      ['why_us', 'Pourquoi Choisir SMART ORGA ?', 1, 9],
       ['team', 'Notre Équipe', 1, 10],
       ['pillars', 'Nos 4 Piliers Fondamentaux', 1, 11],
       ['testimonials', 'Avis Clients', 1, 12],
@@ -405,9 +405,9 @@ function seedInitialData(): void {
     `).run(
       1,
       'VOYAGEZ EN TOUTE QUIÉTUDE',
-      'Voyagez en groupe',
-      'et Créez des souvenirs',
-      'avec AL TOUGHA',
+      'Voyagez en groupe et créez des souvenirs',
+      'avec Smart Orga',
+      ', pensés pour vous.',
       'Découvrez des voyages organisés à travers le Maroc : désert, montagnes, plages, villes impériales et aventures inoubliables. Formules clé en main avec transport touristique et hébergement de charme.',
       'Découvrir nos séjours',
       'Voyages Populaires',
@@ -429,7 +429,7 @@ function seedInitialData(): void {
       'Idéal pour les groupes d\'amis, anniversaires, comités d\'entreprise (CE) et team-buildings. Itinéraire, dates et budget 100% personnalisables.',
       'Demander un devis sur-mesure',
       'L\'EXCELLENCE DU VOYAGE ORGANISÉ',
-      'Pourquoi Choisir AL TOUGHA pour votre Aventure ?',
+      'Pourquoi Choisir SMART ORGA pour votre Aventure ?',
       'Nous sélectionnons avec rigueur les meilleurs itinéraires pour vous offrir une expérience authentique, conviviale et sereine.',
       JSON.stringify([
         { title: 'Transport & Hébergement', description: 'Minibus et autocars récents et confortables. Hébergements contrôlés, chambres privatisées et bivouacs de qualité.', color: 'blue' },
@@ -438,7 +438,7 @@ function seedInitialData(): void {
         { title: 'Support WhatsApp 7j/7', description: 'Une équipe réactive à votre écoute pour préparer votre voyage et vous assister avant et pendant le séjour.', color: 'teal' }
       ]),
       'QUI SOMMES-NOUS',
-      'L\'Équipe AL TOUGHA',
+      'L\'Équipe SMART ORGA',
       'Des passionnés dévoués à concevoir vos plus beaux souvenirs de voyage.',
       'Nos 4 Piliers Fondamentaux',
       JSON.stringify([
@@ -505,7 +505,7 @@ function seedInitialData(): void {
           [3, 'Lever du soleil, Aïn El Ati & Retour', 'Lever du soleil sur le désert, petit-déjeuner, arrêt photos à Aïn El Ati et retour progressif vers nos villes de départ.', ['Lever de soleil sur l\'Erg Chebbi', 'Arrêt source Aïn El Ati et retour']]
         ],
         highlights: ['Coucher de soleil sur les dunes dorées', 'Excursion en 4x4 dans le désert', 'Aventure en dromadaire au cœur de Merzouga', 'Nuit en bivouac sous un ciel étoilé'],
-        inclusions: ['Transport touristique climatisé', 'Hébergement à l\'hôtel / bivouac selon formule choisie', 'Petits déjeuners et dîner saharien selon programme', 'Accompagnement et encadrement AL TOUGHA'],
+        inclusions: ['Transport touristique climatisé', 'Hébergement à l\'hôtel / bivouac selon formule choisie', 'Petits déjeuners et dîner saharien selon programme', 'Accompagnement et encadrement SMART ORGA'],
         exclusions: ['Activités optionnelles (quad, buggy, sandboard)', 'Déjeuners en cours de route et dépenses personnelles']
       },
       {
@@ -548,7 +548,7 @@ function seedInitialData(): void {
           [3, 'Palmeraie & Retour', 'Matinée détente et activités optionnelles à la Palmeraie avant le trajet retour.', ['Temps libre et souks', 'Retour en fin d\'après-midi']]
         ],
         highlights: ['Panoramas du Haut Atlas à Imlil', 'Soirée inoubliable au désert d\'Agafay', 'Ambiance conviviale en petit groupe'],
-        inclusions: ['Transport touristique climatisé', '2 nuits en hôtel sélectionné', 'Petits déjeuners quotidiens', 'Accompagnateur AL TOUGHA'],
+        inclusions: ['Transport touristique climatisé', '2 nuits en hôtel sélectionné', 'Petits déjeuners quotidiens', 'Accompagnateur SMART ORGA'],
         exclusions: ['Déjeuners et activités quad/chameau optionnelles']
       },
       {
@@ -632,7 +632,7 @@ function seedInitialData(): void {
           [4, 'Souk artisanal & Retour', 'Matinée libre pour les souvenirs avant le vol retour.', ['Temps libre', 'Transfert aéroport']]
         ],
         highlights: ['Excursion 4x4 à La Dune Blanche', 'Découverte de l\'Île du Dragon & plages sauvages', 'Ambiance de groupe conviviale'],
-        inclusions: ['Hébergement 3 nuits avec petits déjeuners et dîners', 'Excursions 4x4 selon programme', 'Encadrement AL TOUGHA'],
+        inclusions: ['Hébergement 3 nuits avec petits déjeuners et dîners', 'Excursions 4x4 selon programme', 'Encadrement SMART ORGA'],
         exclusions: ['Dépenses personnelles et sports nautiques (kitesurf)']
       },
       {
@@ -774,7 +774,7 @@ function seedInitialData(): void {
         t.is_special_offer,
         t.is_popular,
         t.sort_order,
-        `${t.title} — AL TOUGHA`,
+        `${t.title} — SMART ORGA`,
         t.short_description,
         t.cancellation_policy
       );
@@ -813,7 +813,7 @@ function seedInitialData(): void {
   const teamExists = db.prepare('SELECT COUNT(*) as c FROM team_members').get() as { c: number };
   if (teamExists.c === 0) {
     const members = [
-      ['Équipe Direction AL TOUGHA', 'Fondateur & Organisateur', 'Passionné par le voyage et la découverte, le fondateur coordonne l\'ensemble des circuits et veille à chaque détail pour garantir des séjours mémorables.', '', '', 1],
+      ['Équipe Direction SMART ORGA', 'Fondateur & Organisateur', 'Passionné par le voyage et la découverte, le fondateur coordonne l\'ensemble des circuits et veille à chaque détail pour garantir des séjours mémorables.', '', '', 1],
       ['Responsable Expérience Voyageurs', 'Co-fondatrice & Expérience Voyageurs', 'Dévouée au bien-être de chaque participant avant et pendant le séjour, elle sélectionne avec soin nos hébergements partenaires et étapes gourmandes.', '', '', 2],
       ['Pôle Création & Photographie', 'Graphiste & Photographe', 'En charge de l\'identité visuelle et de la capture des plus beaux instants de nos aventures en groupe.', '', '', 3],
       ['Pôle Animation & Accompagnement', 'Accompagnateur & Guide de Groupe', 'Dynamique et attentif, notre pôle animation veille à instaurer une ambiance chaleureuse et fédératrice tout au long du voyage.', '', '', 4],
@@ -847,10 +847,10 @@ function seedInitialData(): void {
   const faqExists = db.prepare('SELECT COUNT(*) as c FROM faqs').get() as { c: number };
   if (faqExists.c === 0) {
     const faqs = [
-      ['Comment réserver un séjour avec AL TOUGHA ?', 'Pour réserver, consultez nos voyages et leurs programmes détaillés sur notre site. Une fois votre séjour et votre formule choisis, remplissez le formulaire de demande de réservation sur la page du séjour ou contactez-nous directement via WhatsApp. Notre équipe vous recontactera rapidement pour finaliser votre inscription.', 1],
+      ['Comment réserver un séjour avec SMART ORGA ?', 'Pour réserver, consultez nos voyages et leurs programmes détaillés sur notre site. Une fois votre séjour et votre formule choisis, remplissez le formulaire de demande de réservation sur la page du séjour ou contactez-nous directement via WhatsApp. Notre équipe vous recontactera rapidement pour finaliser votre inscription.', 1],
       ['Quelles sont les villes de départ disponibles ?', 'Nos départs organisés couvrent principalement Casablanca, Rabat et les axes mentionnés sur chaque fiche voyage. Pour les groupes privés, nous organisons des départs depuis la ville de votre choix.', 2],
-      ['Puis-je voyager seul(e) avec AL TOUGHA ?', 'Oui, tout à fait ! De nombreux voyageurs rejoignent nos départs en solo. Nos accompagnateurs favorisent une ambiance conviviale et bienveillante dès le départ.', 3],
-      ['Une demande de réservation en ligne confirme-t-elle immédiatement ma place ?', 'La demande en ligne est une pré-réservation gratuite sans paiement immédiat. Un conseiller AL TOUGHA vérifie la disponibilité de la date et de la formule puis valide définitivement votre place avec vous.', 4],
+      ['Puis-je voyager seul(e) avec SMART ORGA ?', 'Oui, tout à fait ! De nombreux voyageurs rejoignent nos départs en solo. Nos accompagnateurs favorisent une ambiance conviviale et bienveillante dès le départ.', 3],
+      ['Une demande de réservation en ligne confirme-t-elle immédiatement ma place ?', 'La demande en ligne est une pré-réservation gratuite sans paiement immédiat. Un conseiller SMART ORGA vérifie la disponibilité de la date et de la formule puis valide définitivement votre place avec vous.', 4],
       ['Organisez-vous des voyages privés ou d\'entreprise (Team Building) ?', 'Oui, nous concevons des séjours 100 % sur-mesure pour les entreprises, comités d\'entreprise, groupes d\'amis et familles. Utilisez la page « Voyage Privé » pour nous transmettre votre besoin.', 5],
     ] as const;
 

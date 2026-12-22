@@ -139,9 +139,8 @@ export function HomePage({
                 </div>
 
                 <h1 className="font-display font-extrabold text-[clamp(2.15rem,4.2vw,3.5rem)] leading-[1.1] tracking-tight text-slate-900 [text-wrap:balance]">
-                  {homepageSettings.hero_title_line1}{' '}
-                  <span className="text-[#2B70A8]">{homepageSettings.hero_title_highlight}</span>{' '}
-                  {homepageSettings.hero_title_line2}
+                  Voyagez en groupe et créez des souvenirs{' '}
+                  <span className="text-[#2B70A8]">avec Smart Orga</span>, pensés pour vous.
                 </h1>
 
                 <p className="text-[15.5px] sm:text-base text-slate-600 leading-relaxed max-w-xl">
@@ -793,7 +792,7 @@ export function HomePage({
                           />
                         ) : (
                           <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#2B70A8] to-[#109E61] text-white font-display font-bold text-base flex items-center justify-center shrink-0">
-                            {initials || 'AT'}
+                            {initials || 'SO'}
                           </div>
                         )}
 
@@ -1033,7 +1032,7 @@ export function HomePage({
 
       case 'instagram': {
         if (instagram.length === 0) return null;
-        const igHandle = siteSettings.instagram_handle || '@al_tougha';
+        const igHandle = siteSettings.instagram_handle || '@smart_orga';
         const igHref = siteSettings.instagram_url ? sanitizeHref(siteSettings.instagram_url) : '';
         return (
           <section key="instagram" className="bg-white py-16">
@@ -1067,7 +1066,7 @@ export function HomePage({
                   >
                     <SafeImage
                       src={post.image_url}
-                      alt={post.caption || 'Photo voyage AL TOUGHA'}
+                      alt={post.caption || 'Photo voyage SMART ORGA'}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                     <div className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-black/45 backdrop-blur-xs text-white flex items-center justify-center">

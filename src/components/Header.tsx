@@ -78,7 +78,7 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
 
       {/* Navigation principale */}
       <div className="max-w-[1240px] mx-auto px-4 sm:px-6 h-[68px] flex items-center justify-between gap-6">
-        {/* Emplacement logo officiel AL TOUGHA */}
+        {/* Emplacement logo officiel SMART ORGA */}
         <button
           type="button"
           onClick={() => handleLink('/')}
@@ -95,7 +95,7 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
           ) : (
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-lg bg-[#2B70A8] text-white flex items-center justify-center font-display font-extrabold text-sm tracking-tight shadow-xs">
-                AT
+                SO
               </div>
               <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-slate-900 whitespace-nowrap">
                 {agencyName}

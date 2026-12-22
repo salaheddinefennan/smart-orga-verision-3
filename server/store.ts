@@ -211,7 +211,7 @@ function sanitizePublicSiteSettings(raw: Record<string, unknown> | null): Record
     id: 1,
   };
   if (!String(merged.agency_name ?? '').trim()) {
-    merged.agency_name = 'AL TOUGHA';
+    merged.agency_name = 'SMART ORGA';
   }
   // Ne jamais exposer les métadonnées techniques d'initialisation dans l'API publique
   delete merged.demo_seeded_at;
@@ -1001,7 +1001,7 @@ export async function createPublicBooking(input: {
     body: {
       id: newId,
       message:
-        'Votre demande de réservation a bien été transmise à AL TOUGHA. Un conseiller vous contactera prochainement pour confirmer les disponibilités.',
+        'Votre demande de réservation a bien été transmise à SMART ORGA. Un conseiller vous contactera prochainement pour confirmer les disponibilités.',
       snapshot: {
         trip_title: tripTitleSnapshot,
         package_name: packageNameSnapshot,
@@ -1591,54 +1591,74 @@ export async function updateHomepage(
   const supabase = getSupabaseAdmin();
   if (supabase) {
     if (settings) {
-      const { error } = await supabase
+      const payload: Record<string, unknown> = {
+        hero_badge: String(settings.hero_badge ?? ''),
+        hero_description: String(settings.hero_description ?? ''),
+        hero_primary_cta_label: String(settings.hero_primary_cta_label ?? ''),
+        hero_secondary_cta_label: String(settings.hero_secondary_cta_label ?? ''),
+        stats_json: settings.stats ?? [],
+        featured_kicker: String(settings.featured_kicker ?? ''),
+        featured_title: String(settings.featured_title ?? ''),
+        featured_subtitle: String(settings.featured_subtitle ?? ''),
+        weekly_title: String(settings.weekly_title ?? ''),
+        weekly_subtitle: String(settings.weekly_subtitle ?? ''),
+        category_showcase_id:
+          settings.category_showcase_id != null &&
+          Number.isInteger(Number(settings.category_showcase_id)) &&
+          Number(settings.category_showcase_id) > 0
+            ? Number(settings.category_showcase_id)
+            : null,
+        special_offers_title: String(settings.special_offers_title ?? ''),
+        special_offers_subtitle: String(settings.special_offers_subtitle ?? ''),
+        private_badge: String(settings.private_badge ?? ''),
+        private_title: String(settings.private_title ?? ''),
+        private_description: String(settings.private_description ?? ''),
+        private_cta_label: String(settings.private_cta_label ?? ''),
+        why_kicker: String(settings.why_kicker ?? ''),
+        why_title: String(settings.why_title ?? ''),
+        why_subtitle: String(settings.why_subtitle ?? ''),
+        why_items_json: settings.why_items ?? [],
+        team_kicker: String(settings.team_kicker ?? ''),
+        team_title: String(settings.team_title ?? ''),
+        team_subtitle: String(settings.team_subtitle ?? ''),
+        pillars_title: String(settings.pillars_title ?? ''),
+        pillars_json: settings.pillars ?? [],
+        testimonials_badge: String(settings.testimonials_badge ?? ''),
+        testimonials_title: String(settings.testimonials_title ?? ''),
+        testimonials_subtitle: String(settings.testimonials_subtitle ?? ''),
+        instagram_title: String(settings.instagram_title ?? ''),
+        instagram_subtitle: String(settings.instagram_subtitle ?? ''),
+        faq_kicker: String(settings.faq_kicker ?? ''),
+        faq_title: String(settings.faq_title ?? ''),
+        faq_subtitle: String(settings.faq_subtitle ?? ''),
+      };
+      // Préserve les colonnes hero_title_* existantes en base si absentes de la requête Dashboard
+      if (typeof settings.hero_title_line1 === 'string') {
+        payload.hero_title_line1 = settings.hero_title_line1;
+      }
+      if (typeof settings.hero_title_highlight === 'string') {
+        payload.hero_title_highlight = settings.hero_title_highlight;
+      }
+      if (typeof settings.hero_title_line2 === 'string') {
+        payload.hero_title_line2 = settings.hero_title_line2;
+      }
+
+      const { data: updatedRows, error: updateErr } = await supabase
         .from('homepage_settings')
-        .upsert({
+        .update(payload)
+        .eq('id', 1)
+        .select('id');
+      if (updateErr) throw updateErr;
+      if (!updatedRows || updatedRows.length === 0) {
+        const { error: insertErr } = await supabase.from('homepage_settings').insert({
           id: 1,
-          hero_badge: String(settings.hero_badge ?? ''),
-          hero_title_line1: String(settings.hero_title_line1 ?? ''),
-          hero_title_highlight: String(settings.hero_title_highlight ?? ''),
-          hero_title_line2: String(settings.hero_title_line2 ?? ''),
-          hero_description: String(settings.hero_description ?? ''),
-          hero_primary_cta_label: String(settings.hero_primary_cta_label ?? ''),
-          hero_secondary_cta_label: String(settings.hero_secondary_cta_label ?? ''),
-          stats_json: settings.stats ?? [],
-          featured_kicker: String(settings.featured_kicker ?? ''),
-          featured_title: String(settings.featured_title ?? ''),
-          featured_subtitle: String(settings.featured_subtitle ?? ''),
-          weekly_title: String(settings.weekly_title ?? ''),
-          weekly_subtitle: String(settings.weekly_subtitle ?? ''),
-          category_showcase_id:
-            settings.category_showcase_id != null &&
-            Number.isInteger(Number(settings.category_showcase_id)) &&
-            Number(settings.category_showcase_id) > 0
-              ? Number(settings.category_showcase_id)
-              : null,
-          special_offers_title: String(settings.special_offers_title ?? ''),
-          special_offers_subtitle: String(settings.special_offers_subtitle ?? ''),
-          private_badge: String(settings.private_badge ?? ''),
-          private_title: String(settings.private_title ?? ''),
-          private_description: String(settings.private_description ?? ''),
-          private_cta_label: String(settings.private_cta_label ?? ''),
-          why_kicker: String(settings.why_kicker ?? ''),
-          why_title: String(settings.why_title ?? ''),
-          why_subtitle: String(settings.why_subtitle ?? ''),
-          why_items_json: settings.why_items ?? [],
-          team_kicker: String(settings.team_kicker ?? ''),
-          team_title: String(settings.team_title ?? ''),
-          team_subtitle: String(settings.team_subtitle ?? ''),
-          pillars_title: String(settings.pillars_title ?? ''),
-          pillars_json: settings.pillars ?? [],
-          testimonials_badge: String(settings.testimonials_badge ?? ''),
-          testimonials_title: String(settings.testimonials_title ?? ''),
-          testimonials_subtitle: String(settings.testimonials_subtitle ?? ''),
-          instagram_title: String(settings.instagram_title ?? ''),
-          instagram_subtitle: String(settings.instagram_subtitle ?? ''),
-          faq_kicker: String(settings.faq_kicker ?? ''),
-          faq_title: String(settings.faq_title ?? ''),
-          faq_subtitle: String(settings.faq_subtitle ?? ''),
+          hero_title_line1: DEFAULT_HOMEPAGE_SETTINGS.hero_title_line1,
+          hero_title_highlight: DEFAULT_HOMEPAGE_SETTINGS.hero_title_highlight,
+          hero_title_line2: DEFAULT_HOMEPAGE_SETTINGS.hero_title_line2,
+          ...payload,
         });
-      if (error) throw error;
+        if (insertErr) throw insertErr;
+      }
     }
     if (Array.isArray(sections)) {
       for (const s of sections) {
@@ -1660,7 +1680,7 @@ export async function updateHomepage(
   if (settings) {
     db.prepare(`
       UPDATE homepage_settings SET
-        hero_badge = ?, hero_title_line1 = ?, hero_title_highlight = ?, hero_title_line2 = ?,
+        hero_badge = ?,
         hero_description = ?, hero_primary_cta_label = ?, hero_secondary_cta_label = ?,
         stats_json = ?, featured_kicker = ?, featured_title = ?, featured_subtitle = ?,
         weekly_title = ?, weekly_subtitle = ?, category_showcase_id = ?,
@@ -1676,9 +1696,6 @@ export async function updateHomepage(
       WHERE id = 1
     `).run(
       String(settings.hero_badge ?? ''),
-      String(settings.hero_title_line1 ?? ''),
-      String(settings.hero_title_highlight ?? ''),
-      String(settings.hero_title_line2 ?? ''),
       String(settings.hero_description ?? ''),
       String(settings.hero_primary_cta_label ?? ''),
       String(settings.hero_secondary_cta_label ?? ''),
@@ -2163,7 +2180,7 @@ export async function updateSiteSettings(b: Record<string, unknown>): Promise<vo
       .maybeSingle();
     const { error } = await supabase.from('site_settings').upsert({
       id: 1,
-      agency_name: String(b.agency_name ?? 'AL TOUGHA').trim() || 'AL TOUGHA',
+      agency_name: String(b.agency_name ?? 'SMART ORGA').trim() || 'SMART ORGA',
       logo_url: nextLogo,
       tagline: String(b.tagline ?? '').trim(),
       top_bar_departures: String(b.top_bar_departures ?? '').trim(),
@@ -2198,7 +2215,7 @@ export async function updateSiteSettings(b: Record<string, unknown>): Promise<vo
       updated_at = datetime('now')
     WHERE id = 1
   `).run(
-    String(b.agency_name ?? 'AL TOUGHA').trim() || 'AL TOUGHA',
+    String(b.agency_name ?? 'SMART ORGA').trim() || 'SMART ORGA',
     String(b.logo_url ?? '').trim(),
     String(b.tagline ?? '').trim(),
     String(b.top_bar_departures ?? '').trim(),

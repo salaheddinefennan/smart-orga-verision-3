@@ -155,7 +155,7 @@ export function ReviewModal({ isOpen, onClose }: ReviewModalProps) {
                   required
                   value={comment}
                   onChange={(e) => setComment(e.target.value)}
-                  placeholder="Racontez votre expérience avec AL TOUGHA..."
+                  placeholder="Racontez votre expérience avec SMART ORGA..."
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                 />
               </div>

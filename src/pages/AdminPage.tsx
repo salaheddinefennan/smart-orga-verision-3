@@ -1061,32 +1061,6 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       ))}
                     </select>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Titre ligne 1
-                    </label>
-                    <input
-                      type="text"
-                      value={homeDraft.hero_title_line1}
-                      onChange={(e) =>
-                        setHomeDraft({ ...homeDraft, hero_title_line1: e.target.value })
-                      }
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Titre mis en valeur (bleu)
-                    </label>
-                    <input
-                      type="text"
-                      value={homeDraft.hero_title_highlight}
-                      onChange={(e) =>
-                        setHomeDraft({ ...homeDraft, hero_title_highlight: e.target.value })
-                      }
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                    />
-                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1173,7 +1147,18 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                         Authorization: `Bearer ${adminToken}`,
                       },
                       body: JSON.stringify({
-                        settings: homeDraft,
+                        settings: (() => {
+                          const {
+                            hero_title_line1: _l1,
+                            hero_title_highlight: _lh,
+                            hero_title_line2: _l2,
+                            ...rest
+                          } = homeDraft;
+                          void _l1;
+                          void _lh;
+                          void _l2;
+                          return rest;
+                        })(),
                         sections: sectionsDraft,
                       }),
                     });
@@ -1726,7 +1711,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                             'Content-Type': 'application/json',
                             Authorization: `Bearer ${adminToken}`,
                           },
-                          body: JSON.stringify({ image_url: url, caption: 'Souvenir AL TOUGHA' }),
+                          body: JSON.stringify({ image_url: url, caption: 'Souvenir SMART ORGA' }),
                         });
                         if (!ok) return;
                         await loadAdminData(adminToken);
@@ -1768,7 +1753,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
           {activeSection === 'settings' && (
             <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
               <h2 className="font-display font-bold text-base text-slate-900">
-                Informations générales & Logo AL TOUGHA
+                Informations générales & Logo SMART ORGA
               </h2>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
@@ -1887,7 +1872,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       onChange={(e) =>
                         setSiteDraft({ ...siteDraft, instagram_handle: e.target.value })
                       }
-                      placeholder="@al_tougha"
+                      placeholder="@smart_orga"
                       className="w-36 rounded-xl border border-slate-200 px-3 py-2 text-sm"
                     />
                     <input

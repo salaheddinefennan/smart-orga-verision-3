@@ -1,5 +1,5 @@
 export const FR_LOCALE = {
-  brandFallback: 'AL TOUGHA',
+  brandFallback: 'SMART ORGA',
   nav: {
     home: 'Accueil',
     allTrips: 'Tous les séjours',

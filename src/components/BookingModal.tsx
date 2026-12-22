@@ -108,7 +108,7 @@ export function BookingModal({
       } else {
         setSuccessMsg(
           data.message ||
-            'Votre demande de réservation a bien été enregistrée. Elle ne constitue pas un paiement ni une confirmation automatique : un conseiller AL TOUGHA vous contactera rapidement.'
+            'Votre demande de réservation a bien été enregistrée. Elle ne constitue pas un paiement ni une confirmation automatique : un conseiller SMART ORGA vous contactera rapidement.'
         );
       }
     } catch {

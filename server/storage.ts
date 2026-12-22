@@ -126,7 +126,7 @@ export async function processAndStoreImages(
         try {
           await supabase.storage.from(bucket).remove(uploadedPaths);
         } catch (cleanupErr) {
-          console.warn('[AL TOUGHA] Échec du nettoyage partiel Storage :', cleanupErr);
+          console.warn('[SMART ORGA] Échec du nettoyage partiel Storage :', cleanupErr);
         }
       }
       throw err;
@@ -137,7 +137,7 @@ export async function processAndStoreImages(
 }
 
 /**
- * Supprime UNIQUEMENT les fichiers appartenant à AL TOUGHA dans Supabase Storage
+ * Supprime UNIQUEMENT les fichiers appartenant à SMART ORGA dans Supabase Storage
  * qui ne sont plus référencés dans AUCUNE table de la base de données.
  * Ne jette jamais d'exception afin de ne pas casser une opération DB déjà validée.
  */
@@ -175,7 +175,7 @@ export async function removeUnreferencedStorageUrls(
     if (refError) {
       // Par sécurité absolue : ne supprimer aucun fichier si la vérification des références échoue
       console.warn(
-        '[AL TOUGHA] Nettoyage Storage ignoré (impossible de vérifier toutes les références) :',
+        '[SMART ORGA] Nettoyage Storage ignoré (impossible de vérifier toutes les références) :',
         refError.message
       );
       return [];
@@ -222,12 +222,12 @@ export async function removeUnreferencedStorageUrls(
     const bucket = getStorageBucketName();
     const { error } = await supabase.storage.from(bucket).remove(paths);
     if (error) {
-      console.warn('[AL TOUGHA] Échec de suppression Storage :', error.message);
+      console.warn('[SMART ORGA] Échec de suppression Storage :', error.message);
       return [];
     }
     return paths;
   } catch (err) {
-    console.warn('[AL TOUGHA] Exception lors du nettoyage Storage :', err);
+    console.warn('[SMART ORGA] Exception lors du nettoyage Storage :', err);
     return [];
   }
 }

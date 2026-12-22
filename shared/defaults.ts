@@ -10,17 +10,17 @@ export const DEMO_HERO_FALLBACK_IMAGE = '/src/assets/images/hero_merzouga_desert
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   id: 1,
-  agency_name: 'AL TOUGHA',
+  agency_name: 'SMART ORGA',
   logo_url: '',
   tagline: 'Voyages organisés, excursions et séjours sur-mesure',
   top_bar_departures: 'Départs Garantis de Casablanca & Rabat',
   top_bar_destinations: 'Maroc : Désert, Plages, Montagnes & Cités Impériales',
   phone: '+212 600 000 000',
   whatsapp: '+212 600 000 000',
-  email: 'contact@al-tougha.ma',
+  email: 'contact@smart-orga.ma',
   address: 'Casablanca & Rabat, Maroc',
   instagram_url: '',
-  instagram_handle: '@al_tougha',
+  instagram_handle: '@smart_orga',
   facebook_url: '',
   tiktok_url: '',
   footer_description:
@@ -28,18 +28,18 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   terms_content:
     "Les demandes envoyées via la plateforme constituent des pré-réservations gratuites sans paiement en ligne immédiat. Notre équipe confirme définitivement chaque inscription après vérification des disponibilités, de la formule et du nombre de participants.",
   privacy_content:
-    "Les informations transmises dans nos formulaires de réservation et de contact sont utilisées uniquement pour traiter votre demande et assurer le suivi de votre séjour avec l'équipe AL TOUGHA.",
+    "Les informations transmises dans nos formulaires de réservation et de contact sont utilisées uniquement pour traiter votre demande et assurer le suivi de votre séjour avec l'équipe SMART ORGA.",
   cancellation_general_content:
     "Les conditions d'annulation et de report varient selon le séjour et la formule retenue. Consultez les modalités spécifiques sur la fiche de chaque voyage ou rapprochez-vous de notre équipe.",
 };
 
 export const DEFAULT_HOMEPAGE_SETTINGS: HomepageSettings = {
   hero_badge: 'EXPLOREZ LE MAROC AUTREMENT',
-  hero_title_line1: 'Des séjours',
-  hero_title_highlight: 'organisés',
-  hero_title_line2: 'pensés pour vous.',
+  hero_title_line1: 'Voyagez en groupe et créez des souvenirs',
+  hero_title_highlight: 'avec Smart Orga',
+  hero_title_line2: ', pensés pour vous.',
   hero_description:
-    "AL TOUGHA vous accompagne dans des excursions authentiques, des circuits désert inoubliables et des voyages sur-mesure en groupe ou privatisés. Départs chaque semaine depuis Casablanca et Rabat.",
+    "SMART ORGA vous accompagne dans des excursions authentiques, des circuits désert inoubliables et des voyages sur-mesure en groupe ou privatisés. Départs chaque semaine depuis Casablanca et Rabat.",
   hero_primary_cta_label: 'Découvrir nos séjours',
   hero_secondary_cta_label: 'Séjours populaires',
   stats: [
@@ -62,7 +62,7 @@ export const DEFAULT_HOMEPAGE_SETTINGS: HomepageSettings = {
     "Idéal pour les groupes d'amis, anniversaires, comités d'entreprise (CE) et team-buildings. Itinéraire, dates et budget 100% personnalisables.",
   private_cta_label: 'Demander un devis sur-mesure',
   why_kicker: "L'EXCELLENCE DU VOYAGE ORGANISÉ",
-  why_title: 'Pourquoi Choisir AL TOUGHA pour votre Aventure ?',
+  why_title: 'Pourquoi Choisir SMART ORGA pour votre Aventure ?',
   why_subtitle:
     'Nous sélectionnons les meilleurs itinéraires pour vous offrir une expérience marocaine authentique et sereine.',
   why_items: [
@@ -92,7 +92,7 @@ export const DEFAULT_HOMEPAGE_SETTINGS: HomepageSettings = {
     },
   ],
   team_kicker: 'QUI SOMMES-NOUS',
-  team_title: "L'Équipe AL TOUGHA",
+  team_title: "L'Équipe SMART ORGA",
   team_subtitle:
     'Des passionnés dévoués à concevoir vos plus beaux souvenirs de voyage à travers le Maroc.',
   pillars_title: 'Nos 4 Piliers Fondamentaux',
@@ -142,8 +142,8 @@ export const DEFAULT_HOMEPAGE_SECTIONS: HomepageSectionConfig[] = [
   { id: 6, section_key: 'catalog_banner', label: 'Bandeau Explorer le catalogue', is_visible: true, sort_order: 6 },
   { id: 7, section_key: 'recently_viewed', label: 'Consultés récemment', is_visible: true, sort_order: 7 },
   { id: 8, section_key: 'private_trips', label: 'Voyage privatisé / Sur-mesure', is_visible: true, sort_order: 8 },
-  { id: 9, section_key: 'why_us', label: 'Pourquoi choisir AL TOUGHA', is_visible: true, sort_order: 9 },
-  { id: 10, section_key: 'team', label: 'Équipe AL TOUGHA', is_visible: true, sort_order: 10 },
+  { id: 9, section_key: 'why_us', label: 'Pourquoi choisir SMART ORGA', is_visible: true, sort_order: 9 },
+  { id: 10, section_key: 'team', label: 'Équipe SMART ORGA', is_visible: true, sort_order: 10 },
   { id: 11, section_key: 'pillars', label: 'Nos 4 Piliers Fondamentaux', is_visible: true, sort_order: 11 },
   { id: 12, section_key: 'testimonials', label: 'Avis & Témoignages', is_visible: true, sort_order: 12 },
   { id: 13, section_key: 'instagram', label: 'Galerie Instagram', is_visible: true, sort_order: 13 },
@@ -271,7 +271,7 @@ export const DEMO_TRIPS: DemoTripSeed[] = [
     is_special_offer: true,
     is_popular: true,
     sort_order: 1,
-    seo_title: 'Voyage Merzouga 3 jours — AL TOUGHA',
+    seo_title: 'Voyage Merzouga 3 jours — SMART ORGA',
     seo_description:
       'Découvrez notre circuit organisé à Merzouga au départ de Casablanca et Rabat : dunes de l’Erg Chebbi, bivouac et excursions.',
     cancellation_policy:
@@ -344,7 +344,7 @@ export const DEMO_TRIPS: DemoTripSeed[] = [
       'Transport touristique climatisé aller-retour',
       'Hébergement 1 nuit en bivouac ou hôtel de qualité',
       'Petit-déjeuner et dîner inclus au programme',
-      'Accompagnement par notre équipe AL TOUGHA',
+      'Accompagnement par notre équipe SMART ORGA',
     ],
     exclusions: [
       'Activités optionnelles (quad, buggy, sandboard)',
@@ -384,7 +384,7 @@ export const DEMO_TRIPS: DemoTripSeed[] = [
     is_special_offer: false,
     is_popular: true,
     sort_order: 2,
-    seo_title: 'Marrakech, Imlil & Agafay 3 jours — AL TOUGHA',
+    seo_title: 'Marrakech, Imlil & Agafay 3 jours — SMART ORGA',
     seo_description:
       'Escapade organisée de 3 jours à Marrakech, vallée d’Imlil et désert d’Agafay au départ de Casablanca et Rabat.',
     cancellation_policy:
@@ -450,7 +450,7 @@ export const DEMO_TRIPS: DemoTripSeed[] = [
     inclusions: [
       'Transport touristique aller-retour',
       '2 nuits d’hébergement avec petit-déjeuner',
-      'Accompagnement AL TOUGHA',
+      'Accompagnement SMART ORGA',
     ],
     exclusions: ['Déjeuners et activités quad/chameau optionnelles'],
   },
@@ -478,7 +478,7 @@ export const DEMO_TRIPS: DemoTripSeed[] = [
     is_special_offer: true,
     is_popular: true,
     sort_order: 3,
-    seo_title: 'Ouzoud, Marrakech & Bin El Ouidane — AL TOUGHA',
+    seo_title: 'Ouzoud, Marrakech & Bin El Ouidane — SMART ORGA',
     seo_description:
       'Partez découvrir les cascades d’Ouzoud et Bin El Ouidane lors d’un weekend organisé à petit prix.',
     cancellation_policy: 'Avoir valable 3 mois en cas d’annulation au moins 5 jours avant le départ.',
@@ -551,7 +551,7 @@ export const DEMO_TRIPS: DemoTripSeed[] = [
     is_special_offer: true,
     is_popular: true,
     sort_order: 4,
-    seo_title: 'Voyage Dakhla & Dune Blanche — AL TOUGHA',
+    seo_title: 'Voyage Dakhla & Dune Blanche — SMART ORGA',
     seo_description:
       'Séjour de 4 jours à Dakhla avec excursion en 4x4 à la Dune Blanche, Île du Dragon et lagune turquoise.',
     cancellation_policy:
@@ -627,7 +627,7 @@ export const DEMO_TRIPS: DemoTripSeed[] = [
     is_special_offer: false,
     is_popular: true,
     sort_order: 5,
-    seo_title: 'Circuit Ouarzazate & Merzouga 4 jours — AL TOUGHA',
+    seo_title: 'Circuit Ouarzazate & Merzouga 4 jours — SMART ORGA',
     seo_description: 'Visitez Aït Benhaddou, Ouarzazate, les gorges du Todgha et Merzouga.',
     cancellation_policy: 'Annulation flexible jusqu’à 7 jours avant le départ.',
     images: [
@@ -704,7 +704,7 @@ export const DEMO_TRIPS: DemoTripSeed[] = [
     is_special_offer: false,
     is_popular: true,
     sort_order: 6,
-    seo_title: 'Week-end Chefchaouen & Akchour — AL TOUGHA',
+    seo_title: 'Week-end Chefchaouen & Akchour — SMART ORGA',
     seo_description: 'Partez à Chefchaouen et aux cascades d’Akchour depuis Casablanca et Rabat.',
     cancellation_policy: 'Report sans frais jusqu’à 5 jours avant le départ.',
     images: [
@@ -803,7 +803,7 @@ export const DEMO_TESTIMONIALS = [
 
 export const DEMO_TEAM = [
   {
-    name: 'Équipe Direction AL TOUGHA',
+    name: 'Équipe Direction SMART ORGA',
     role: 'Fondateur & Organisateur',
     bio: "Passionné par le voyage et la découverte, le fondateur coordonne l'ensemble des circuits et veille à chaque détail pour garantir des séjours mémorables.",
     photo_url: '',
@@ -842,7 +842,7 @@ export const DEMO_TEAM = [
 
 export const DEMO_FAQS = [
   {
-    question: 'Comment réserver un séjour avec AL TOUGHA ?',
+    question: 'Comment réserver un séjour avec SMART ORGA ?',
     answer:
       'Pour réserver, consultez nos voyages et leurs programmes détaillés sur notre site. Une fois votre séjour et votre formule choisis, remplissez le formulaire de demande de réservation sur la page du séjour ou contactez-nous directement via WhatsApp. Notre équipe vous recontactera rapidement pour finaliser votre inscription.',
     sort_order: 1,
@@ -856,7 +856,7 @@ export const DEMO_FAQS = [
     is_published: true,
   },
   {
-    question: 'Puis-je voyager seul(e) avec AL TOUGHA ?',
+    question: 'Puis-je voyager seul(e) avec SMART ORGA ?',
     answer:
       'Oui, tout à fait ! De nombreux voyageurs rejoignent nos départs en solo. Nos accompagnateurs favorisent une ambiance conviviale et bienveillante dès le départ.',
     sort_order: 3,
@@ -865,7 +865,7 @@ export const DEMO_FAQS = [
   {
     question: 'Une demande de réservation en ligne confirme-t-elle immédiatement ma place ?',
     answer:
-      'La demande en ligne est une pré-réservation gratuite sans paiement immédiat. Un conseiller AL TOUGHA vérifie la disponibilité de la date et de la formule puis valide définitivement votre place avec vous.',
+      'La demande en ligne est une pré-réservation gratuite sans paiement immédiat. Un conseiller SMART ORGA vérifie la disponibilité de la date et de la formule puis valide définitivement votre place avec vous.',
     sort_order: 4,
     is_published: true,
   },
