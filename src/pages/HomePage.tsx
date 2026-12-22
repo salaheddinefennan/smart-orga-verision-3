@@ -61,6 +61,8 @@ export function HomePage({
     siteSettings,
     homepageSettings,
     homepageSections,
+    customSections = [],
+    customSectionsTableReady = false,
     categories,
     testimonials,
     team,
@@ -110,7 +112,28 @@ export function HomePage({
 
   const orderedSections = [
     ...(homepageSections.length > 0 ? homepageSections : DEFAULT_HOMEPAGE_SECTIONS),
-  ].sort((a, b) => a.sort_order - b.sort_order);
+  ].sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+
+  const publishedTripMap = new Map<number, TripSummary>();
+  for (const t of allPublishedTrips) {
+    publishedTripMap.set(t.id, t);
+  }
+
+  const activeCustomSections = customSectionsTableReady
+    ? [...customSections]
+        .filter((s) => s.is_active)
+        .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+        .map((s) => {
+          const hydratedTrips =
+            Array.isArray(s.trips) && s.trips.length > 0
+              ? s.trips.filter((t) => t.status === 'published')
+              : (s.trip_ids ?? [])
+                  .map((tid) => publishedTripMap.get(tid))
+                  .filter((t): t is TripSummary => Boolean(t));
+          return { ...s, resolvedTrips: hydratedTrips };
+        })
+        .filter((s) => s.resolvedTrips.length > 0)
+    : [];
 
   const safeStats =
     Array.isArray(homepageSettings.stats) && homepageSettings.stats.length > 0
@@ -1212,7 +1235,64 @@ export function HomePage({
 
   return (
     <main>
-      {orderedSections.filter((s) => s.is_visible).map((s) => renderSection(s.section_key))}
+      {/* 1. Section Hero (toujours en tête) */}
+      {renderSection('hero')}
+
+      {/* 2. Section permanente dorée « Voyages à la une » (toujours en 1re position voyages) */}
+      {renderSection('featured')}
+
+      {/* 3. Sections personnalisées dynamiques actives & non vides */}
+      {activeCustomSections.map((sec, idx) => (
+        <section
+          key={`custom-section-${sec.id}`}
+          className={idx % 2 === 0 ? 'bg-white py-14 sm:py-16' : 'bg-[#F8FAFC] py-14 sm:py-16 border-y border-slate-100'}
+        >
+          <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-7">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-1.5 max-w-2xl">
+                <div className="w-8 h-0.5 bg-[#2B70A8] mb-2" />
+                <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">
+                  {sec.title}
+                </h2>
+                {sec.description && (
+                  <p className="text-sm text-slate-500">{sec.description}</p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('/sejours')}
+                className="self-start sm:self-auto px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <span>{FR_LOCALE.labels.seeAllTrips}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {sec.resolvedTrips.map((trip) => (
+                <StandardTripCard key={trip.id} trip={trip} onOpenTrip={onOpenTrip} />
+              ))}
+            </div>
+          </div>
+        </section>
+      ))}
+
+      {/* 4. Blocs éditoriaux restants (avec repli automatique si migration 004 non encore appliquée) */}
+      {orderedSections
+        .filter((s) => {
+          if (!s.is_visible) return false;
+          if (s.section_key === 'hero' || s.section_key === 'featured') return false;
+          if (
+            customSectionsTableReady &&
+            ['weekly', 'category_showcase', 'special_offers'].includes(s.section_key)
+          ) {
+            return false;
+          }
+          return true;
+        })
+        .map((s) => renderSection(s.section_key))}
+
       <ReviewModal isOpen={reviewModalOpen} onClose={() => setReviewModalOpen(false)} />
     </main>
   );

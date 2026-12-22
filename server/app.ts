@@ -18,6 +18,7 @@ import {
   createAdminTeamMember,
   createAdminTestimonial,
   createCategory,
+  createCustomSection,
   createPublicBooking,
   createPublicTestimonial,
   deleteAdminBooking,
@@ -26,6 +27,7 @@ import {
   deleteAdminTeamMember,
   deleteAdminTestimonial,
   deleteCategory,
+  deleteCustomSection,
   deleteTripRecord,
   getAdminOverview,
   getBootstrapData,
@@ -33,6 +35,7 @@ import {
   getTripDetailWithSimilar,
   listAdminBookings,
   listAdminCategories,
+  listAdminCustomSections,
   listAdminFaqs,
   listAdminInstagram,
   listAdminTeam,
@@ -41,12 +44,16 @@ import {
   listPublicTrips,
   listPublishedSlugsForSitemap,
   patchTripFlags,
+  reorderCustomSections,
   saveTripRecord,
+  toggleCustomSection,
   updateAdminBooking,
   updateAdminFaq,
   updateAdminTeamMember,
   updateAdminTestimonial,
   updateCategory,
+  updateCustomSection,
+  updateCustomSectionTrips,
   updateHomepage,
   updateSiteSettings,
 } from './store.ts';
@@ -574,6 +581,154 @@ app.put('/api/admin/homepage', requireAdmin, async (req, res) => {
     res.status(500).json({
       error: "Impossible d'enregistrer les modifications de la page d'accueil.",
     });
+  }
+});
+
+// Sections personnalisées dynamiques de la page d'accueil
+app.get('/api/admin/custom-sections', requireAdmin, async (_req, res) => {
+  try {
+    const result = await listAdminCustomSections();
+    res.json(result);
+  } catch (error) {
+    console.error('List custom sections error:', error);
+    res.status(500).json({ error: 'Impossible de charger les sections personnalisées.' });
+  }
+});
+
+app.post('/api/admin/custom-sections', requireAdmin, async (req, res) => {
+  try {
+    const b = req.body as Record<string, unknown>;
+    const title = String(b.title ?? '').trim();
+    if (!title) {
+      res.status(400).json({ error: 'Le nom de la section est obligatoire.' });
+      return;
+    }
+    if (title.length > 120) {
+      res.status(400).json({ error: 'Le nom de la section ne doit pas dépasser 120 caractères.' });
+      return;
+    }
+    const section = await createCustomSection(b);
+    res.status(201).json({ section });
+  } catch (error) {
+    console.error('Create custom section error:', error);
+    res.status(500).json({ error: 'Impossible de créer la section personnalisée.' });
+  }
+});
+
+// IMPORTANT : enregistré avant /:id pour éviter toute capture par :id
+app.put('/api/admin/custom-sections/reorder', requireAdmin, async (req, res) => {
+  try {
+    const b = req.body as Record<string, unknown>;
+    if (!Array.isArray(b.ordered_ids) || b.ordered_ids.length === 0) {
+      res.status(400).json({ error: 'La liste ordered_ids est obligatoire.' });
+      return;
+    }
+    const ok = await reorderCustomSections(b.ordered_ids);
+    if (!ok) {
+      res.status(400).json({ error: 'Aucun identifiant de section valide fourni.' });
+      return;
+    }
+    const result = await listAdminCustomSections();
+    res.json({ ok: true, sections: result.sections });
+  } catch (error) {
+    console.error('Reorder custom sections error:', error);
+    res.status(500).json({ error: "Impossible de réorganiser l'ordre des sections." });
+  }
+});
+
+app.put('/api/admin/custom-sections/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de section invalide.' });
+      return;
+    }
+    const b = req.body as Record<string, unknown>;
+    const title = String(b.title ?? '').trim();
+    if (!title) {
+      res.status(400).json({ error: 'Le nom de la section est obligatoire.' });
+      return;
+    }
+    if (title.length > 120) {
+      res.status(400).json({ error: 'Le nom de la section ne doit pas dépasser 120 caractères.' });
+      return;
+    }
+    const section = await updateCustomSection(id, b);
+    if (!section) {
+      res.status(404).json({ error: 'Section personnalisée introuvable.' });
+      return;
+    }
+    res.json({ section });
+  } catch (error) {
+    console.error('Update custom section error:', error);
+    res.status(500).json({ error: 'Impossible de modifier la section personnalisée.' });
+  }
+});
+
+app.patch('/api/admin/custom-sections/:id/trips', requireAdmin, async (req, res) => {
+  try {
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de section invalide.' });
+      return;
+    }
+    const b = req.body as Record<string, unknown>;
+    if (!Array.isArray(b.trip_ids)) {
+      res.status(400).json({ error: 'La liste trip_ids doit être un tableau.' });
+      return;
+    }
+    const section = await updateCustomSectionTrips(id, b.trip_ids);
+    if (!section) {
+      res.status(404).json({ error: 'Section personnalisée introuvable.' });
+      return;
+    }
+    res.json({ section });
+  } catch (error) {
+    console.error('Update custom section trips error:', error);
+    res.status(500).json({ error: 'Impossible de mettre à jour les voyages de la section.' });
+  }
+});
+
+app.patch('/api/admin/custom-sections/:id/toggle', requireAdmin, async (req, res) => {
+  try {
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de section invalide.' });
+      return;
+    }
+    const b = req.body as Record<string, unknown>;
+    if (typeof b.is_active !== 'boolean') {
+      res.status(400).json({ error: 'Le champ is_active (booléen) est obligatoire.' });
+      return;
+    }
+    const section = await toggleCustomSection(id, b.is_active);
+    if (!section) {
+      res.status(404).json({ error: 'Section personnalisée introuvable.' });
+      return;
+    }
+    res.json({ section });
+  } catch (error) {
+    console.error('Toggle custom section error:', error);
+    res.status(500).json({ error: 'Impossible de modifier le statut de la section.' });
+  }
+});
+
+app.delete('/api/admin/custom-sections/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de section invalide.' });
+      return;
+    }
+    const deleted = await deleteCustomSection(id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Section personnalisée introuvable.' });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Delete custom section error:', error);
+    res.status(500).json({ error: 'Impossible de supprimer la section personnalisée.' });
   }
 });
 

@@ -880,4 +880,105 @@ function seedInitialData(): void {
       insertIg.run(...p);
     }
   }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS custom_homepage_sections (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL CHECK (length(trim(title)) >= 1),
+      description TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_custom_sections_active_order
+      ON custom_homepage_sections (is_active, sort_order, id);
+
+    CREATE TABLE IF NOT EXISTS custom_homepage_section_trips (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      section_id INTEGER NOT NULL REFERENCES custom_homepage_sections(id) ON DELETE CASCADE,
+      trip_id INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      UNIQUE (section_id, trip_id)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_custom_section_trips_section_order
+      ON custom_homepage_section_trips (section_id, sort_order, id);
+
+    CREATE INDEX IF NOT EXISTS idx_custom_section_trips_trip
+      ON custom_homepage_section_trips (trip_id);
+  `);
+
+  const customSectionsExists = db
+    .prepare('SELECT COUNT(*) as c FROM custom_homepage_sections')
+    .get() as { c: number };
+  if (customSectionsExists.c === 0) {
+    const hs = db
+      .prepare(
+        'SELECT weekly_title, weekly_subtitle, category_showcase_id, special_offers_title, special_offers_subtitle FROM homepage_settings WHERE id = 1'
+      )
+      .get() as
+      | {
+          weekly_title?: string;
+          weekly_subtitle?: string;
+          category_showcase_id?: number | null;
+          special_offers_title?: string;
+          special_offers_subtitle?: string;
+        }
+      | undefined;
+
+    const insertSec = db.prepare(
+      'INSERT INTO custom_homepage_sections (title, description, sort_order, is_active) VALUES (?, ?, ?, 1)'
+    );
+    const insertLink = db.prepare(
+      'INSERT OR IGNORE INTO custom_homepage_section_trips (section_id, trip_id, sort_order) VALUES (?, ?, ?)'
+    );
+
+    // 1. Voyages de la Semaine
+    const weeklyTitle = String(hs?.weekly_title ?? '').trim() || 'Voyages de la Semaine';
+    const weeklyDesc = String(hs?.weekly_subtitle ?? '');
+    const weeklyRes = insertSec.run(weeklyTitle, weeklyDesc, 1);
+    const weeklyId = Number(weeklyRes.lastInsertRowid);
+    const weeklyTrips = db
+      .prepare("SELECT id FROM trips WHERE status = 'published' AND is_weekly = 1 ORDER BY sort_order ASC, id DESC")
+      .all() as Array<{ id: number }>;
+    weeklyTrips.forEach((t, idx) => insertLink.run(weeklyId, t.id, idx + 1));
+
+    // 2. Catégorie mise en avant (ex : Désert & Aventure)
+    let showcaseCat: { id: number; title: string; description: string } | undefined;
+    if (hs?.category_showcase_id != null) {
+      showcaseCat = db
+        .prepare('SELECT id, title, description FROM trip_categories WHERE id = ? AND is_active = 1 LIMIT 1')
+        .get(hs.category_showcase_id) as { id: number; title: string; description: string } | undefined;
+    }
+    if (!showcaseCat) {
+      showcaseCat = db
+        .prepare('SELECT id, title, description FROM trip_categories WHERE is_active = 1 ORDER BY sort_order ASC, id ASC LIMIT 1 OFFSET 1')
+        .get() as { id: number; title: string; description: string } | undefined;
+    }
+    if (!showcaseCat) {
+      showcaseCat = db
+        .prepare('SELECT id, title, description FROM trip_categories WHERE is_active = 1 ORDER BY sort_order ASC, id ASC LIMIT 1')
+        .get() as { id: number; title: string; description: string } | undefined;
+    }
+    if (showcaseCat) {
+      const scRes = insertSec.run(showcaseCat.title, String(showcaseCat.description ?? ''), 2);
+      const scId = Number(scRes.lastInsertRowid);
+      const scTrips = db
+        .prepare("SELECT id FROM trips WHERE status = 'published' AND category_id = ? ORDER BY sort_order ASC, id DESC")
+        .all(showcaseCat.id) as Array<{ id: number }>;
+      scTrips.forEach((t, idx) => insertLink.run(scId, t.id, idx + 1));
+    }
+
+    // 3. Offres Spéciales & Bons Plans
+    const offersTitle = String(hs?.special_offers_title ?? '').trim() || 'Offres Spéciales & Bons Plans';
+    const offersDesc = String(hs?.special_offers_subtitle ?? '');
+    const offersRes = insertSec.run(offersTitle, offersDesc, 3);
+    const offersId = Number(offersRes.lastInsertRowid);
+    const offersTrips = db
+      .prepare("SELECT id FROM trips WHERE status = 'published' AND is_special_offer = 1 ORDER BY sort_order ASC, id DESC")
+      .all() as Array<{ id: number }>;
+    offersTrips.forEach((t, idx) => insertLink.run(offersId, t.id, idx + 1));
+  }
 }

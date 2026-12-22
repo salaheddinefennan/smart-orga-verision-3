@@ -271,10 +271,24 @@ export interface BookingRecord {
   updated_at: string;
 }
 
+export interface CustomHomepageSection {
+  id: number;
+  title: string;
+  description: string;
+  sort_order: number;
+  is_active: boolean;
+  trip_ids: number[];
+  trips?: TripSummary[];
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface BootstrapData {
   siteSettings: SiteSettings;
   homepageSettings: HomepageSettings;
   homepageSections: HomepageSectionConfig[];
+  customSections?: CustomHomepageSection[];
+  customSectionsTableReady?: boolean;
   categories: TripCategory[];
   testimonials: Testimonial[];
   team: TeamMember[];

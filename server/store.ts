@@ -38,6 +38,34 @@ function sanitizeOrSearchTerm(val: string): string {
   return val.replace(/[\\%_,()]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
+function isMissingRelationError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: unknown; message?: unknown; details?: unknown };
+  const code = String(e.code ?? '');
+  const text = `${String(e.message ?? '')} ${String(e.details ?? '')}`.toLowerCase();
+  return (
+    code === 'PGRST205' ||
+    code === '42P01' ||
+    text.includes('does not exist') ||
+    text.includes('could not find the table') ||
+    text.includes('schema cache')
+  );
+}
+
+function normalizeUniquePositiveIds(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<number>();
+  const out: number[] = [];
+  for (const item of raw) {
+    const n = Number(item);
+    if (Number.isInteger(n) && n > 0 && !seen.has(n)) {
+      seen.add(n);
+      out.push(n);
+    }
+  }
+  return out;
+}
+
 function mapPgTripSummary(
   row: Record<string, unknown>,
   catMap: Map<number, { title: string; slug: string }>,
@@ -225,25 +253,47 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
   if (supabase) {
     await ensureDemoDataSeeded();
 
-    const [siteRes, homeRes, secRes, catRes, pubTripsRes, testRes, teamRes, faqRes, igRes] =
-      await Promise.all([
-        supabase.from('site_settings').select('*').eq('id', 1).maybeSingle(),
-        supabase.from('homepage_settings').select('*').eq('id', 1).maybeSingle(),
-        supabase.from('homepage_sections').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
-        supabase.from('trip_categories').select('*').eq('is_active', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
-        includeTrips
-          ? supabase
-              .from('trips')
-              .select('*')
-              .eq('status', 'published')
-              .order('sort_order', { ascending: true })
-              .order('id', { ascending: false })
-          : supabase.from('trips').select('id, category_id').eq('status', 'published'),
-        supabase.from('testimonials').select('*').eq('is_published', true).order('sort_order', { ascending: true }).order('id', { ascending: false }),
-        supabase.from('team_members').select('*').eq('is_active', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
-        supabase.from('faqs').select('*').eq('is_published', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
-        supabase.from('instagram_posts').select('*').eq('is_published', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
-      ]);
+    const [
+      siteRes,
+      homeRes,
+      secRes,
+      catRes,
+      pubTripsRes,
+      testRes,
+      teamRes,
+      faqRes,
+      igRes,
+      customSecRes,
+      customLinksRes,
+    ] = await Promise.all([
+      supabase.from('site_settings').select('*').eq('id', 1).maybeSingle(),
+      supabase.from('homepage_settings').select('*').eq('id', 1).maybeSingle(),
+      supabase.from('homepage_sections').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
+      supabase.from('trip_categories').select('*').eq('is_active', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+      includeTrips
+        ? supabase
+            .from('trips')
+            .select('*')
+            .eq('status', 'published')
+            .order('sort_order', { ascending: true })
+            .order('id', { ascending: false })
+        : supabase.from('trips').select('id, category_id').eq('status', 'published'),
+      supabase.from('testimonials').select('*').eq('is_published', true).order('sort_order', { ascending: true }).order('id', { ascending: false }),
+      supabase.from('team_members').select('*').eq('is_active', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+      supabase.from('faqs').select('*').eq('is_published', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+      supabase.from('instagram_posts').select('*').eq('is_published', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+      supabase
+        .from('custom_homepage_sections')
+        .select('*')
+        .eq('is_active', true)
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true }),
+      supabase
+        .from('custom_homepage_section_trips')
+        .select('section_id, trip_id, sort_order, id')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true }),
+    ]);
 
     const firstError =
       siteRes.error ||
@@ -257,6 +307,13 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
       igRes.error;
     if (firstError) {
       throw new Error(`Erreur Supabase lors du chargement initial : ${firstError.message}`);
+    }
+
+    const customMissing =
+      isMissingRelationError(customSecRes.error) || isMissingRelationError(customLinksRes.error);
+    if (!customMissing && (customSecRes.error || customLinksRes.error)) {
+      const cErr = customSecRes.error || customLinksRes.error;
+      throw new Error(`Erreur Supabase (sections personnalisées) : ${cErr?.message}`);
     }
 
     const publishedTrips = (pubTripsRes.data ?? []) as Array<Record<string, unknown>>;
@@ -274,8 +331,70 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
     }
 
     let initialTrips: TripSummaryRow[] | undefined;
+    const tripSummaryMap = new Map<number, TripSummaryRow>();
     if (includeTrips) {
       initialTrips = await hydratePgTripSummaries(publishedTrips.slice(0, 24), catMap);
+      for (const t of initialTrips) {
+        tripSummaryMap.set(Number(t.id), t);
+      }
+    }
+
+    const customSectionsTableReady = !customMissing;
+    let customSections: Array<{
+      id: number;
+      title: string;
+      description: string;
+      sort_order: number;
+      is_active: boolean;
+      trip_ids: number[];
+      trips: TripSummaryRow[];
+    }> = [];
+
+    if (customSectionsTableReady) {
+      const activeSecRows = (customSecRes.data ?? []) as Array<Record<string, unknown>>;
+      const activeSecIds = new Set(activeSecRows.map((s) => Number(s.id)));
+      const linksBySection = new Map<number, number[]>();
+      const publishedIdSet = new Set(publishedTrips.map((t) => Number(t.id)));
+      const missingTripIds = new Set<number>();
+
+      for (const link of (customLinksRes.data ?? []) as Array<Record<string, unknown>>) {
+        const secId = Number(link.section_id);
+        const tripId = Number(link.trip_id);
+        if (!activeSecIds.has(secId) || !publishedIdSet.has(tripId)) continue;
+        const arr = linksBySection.get(secId) ?? [];
+        if (!arr.includes(tripId)) arr.push(tripId);
+        linksBySection.set(secId, arr);
+        if (includeTrips && !tripSummaryMap.has(tripId)) {
+          missingTripIds.add(tripId);
+        }
+      }
+
+      if (includeTrips && missingTripIds.size > 0) {
+        const missingRawRows = publishedTrips.filter((t) => missingTripIds.has(Number(t.id)));
+        if (missingRawRows.length > 0) {
+          const extraHydrated = await hydratePgTripSummaries(missingRawRows, catMap);
+          for (const t of extraHydrated) {
+            tripSummaryMap.set(Number(t.id), t);
+          }
+        }
+      }
+
+      customSections = activeSecRows.map((s) => {
+        const id = Number(s.id);
+        const tripIds = linksBySection.get(id) ?? [];
+        const trips = includeTrips
+          ? tripIds.map((tid) => tripSummaryMap.get(tid)).filter((t): t is TripSummaryRow => Boolean(t))
+          : [];
+        return {
+          id,
+          title: String(s.title ?? ''),
+          description: String(s.description ?? ''),
+          sort_order: Number(s.sort_order ?? 0),
+          is_active: Boolean(s.is_active),
+          trip_ids: tripIds,
+          trips,
+        };
+      });
     }
 
     const siteSettings = sanitizePublicSiteSettings(
@@ -324,6 +443,8 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
       siteSettings,
       homepageSettings,
       homepageSections: dbSections.length > 0 ? dbSections : DEFAULT_HOMEPAGE_SECTIONS,
+      customSections,
+      customSectionsTableReady,
       categories: (catRes.data ?? []).map((c) => ({
         ...c,
         is_active: Boolean(c.is_active),
@@ -410,6 +531,7 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
     .get() as { total: number };
 
   let initialTrips: TripSummaryRow[] | undefined;
+  const tripSummaryMap = new Map<number, TripSummaryRow>();
   if (includeTrips) {
     const tripRows = db
       .prepare(
@@ -422,12 +544,78 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
       )
       .all() as Array<Record<string, unknown>>;
     initialTrips = tripRows.map(hydrateTripSummary);
+    for (const t of initialTrips) {
+      tripSummaryMap.set(Number(t.id), t);
+    }
   }
+
+  const activeCustomSecRows = db
+    .prepare('SELECT * FROM custom_homepage_sections WHERE is_active = 1 ORDER BY sort_order ASC, id ASC')
+    .all() as Array<Record<string, unknown>>;
+
+  const customLinkRows = db
+    .prepare(
+      `SELECT cst.section_id, cst.trip_id
+       FROM custom_homepage_section_trips cst
+       INNER JOIN custom_homepage_sections s ON s.id = cst.section_id AND s.is_active = 1
+       INNER JOIN trips t ON t.id = cst.trip_id AND t.status = 'published'
+       ORDER BY cst.sort_order ASC, cst.id ASC`
+    )
+    .all() as Array<{ section_id: number; trip_id: number }>;
+
+  const linksBySection = new Map<number, number[]>();
+  const missingTripIds = new Set<number>();
+  for (const link of customLinkRows) {
+    const secId = Number(link.section_id);
+    const tripId = Number(link.trip_id);
+    const arr = linksBySection.get(secId) ?? [];
+    if (!arr.includes(tripId)) arr.push(tripId);
+    linksBySection.set(secId, arr);
+    if (includeTrips && !tripSummaryMap.has(tripId)) {
+      missingTripIds.add(tripId);
+    }
+  }
+
+  if (includeTrips && missingTripIds.size > 0) {
+    const ids = Array.from(missingTripIds);
+    const placeholders = ids.map(() => '?').join(',');
+    const extraRows = db
+      .prepare(
+        `SELECT t.*, COALESCE(c.title, '') as category_title, COALESCE(c.slug, '') as category_slug
+         FROM trips t
+         LEFT JOIN trip_categories c ON c.id = t.category_id
+         WHERE t.status = 'published' AND t.id IN (${placeholders})`
+      )
+      .all(...ids) as Array<Record<string, unknown>>;
+    for (const row of extraRows) {
+      const hydrated = hydrateTripSummary(row);
+      tripSummaryMap.set(Number(hydrated.id), hydrated);
+    }
+  }
+
+  const customSections = activeCustomSecRows.map((s) => {
+    const id = Number(s.id);
+    const tripIds = linksBySection.get(id) ?? [];
+    const trips = includeTrips
+      ? tripIds.map((tid) => tripSummaryMap.get(tid)).filter((t): t is TripSummaryRow => Boolean(t))
+      : [];
+    return {
+      id,
+      title: String(s.title ?? ''),
+      description: String(s.description ?? ''),
+      sort_order: Number(s.sort_order ?? 0),
+      is_active: Boolean(s.is_active),
+      trip_ids: tripIds,
+      trips,
+    };
+  });
 
   return {
     siteSettings,
     homepageSettings,
     homepageSections,
+    customSections,
+    customSectionsTableReady: true,
     categories,
     testimonials,
     team,
@@ -2233,4 +2421,361 @@ export async function updateSiteSettings(b: Record<string, unknown>): Promise<vo
     String(b.privacy_content ?? '').trim(),
     String(b.cancellation_general_content ?? '').trim()
   );
+}
+
+// =============================================================================
+// CUSTOM HOMEPAGE SECTIONS ADMIN
+// =============================================================================
+export interface AdminCustomSectionRecord {
+  id: number;
+  title: string;
+  description: string;
+  sort_order: number;
+  is_active: boolean;
+  trip_ids: number[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export async function listAdminCustomSections(): Promise<{
+  sections: AdminCustomSectionRecord[];
+  tableReady: boolean;
+}> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const [secRes, linkRes] = await Promise.all([
+      supabase
+        .from('custom_homepage_sections')
+        .select('*')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true }),
+      supabase
+        .from('custom_homepage_section_trips')
+        .select('section_id, trip_id, sort_order, id')
+        .order('sort_order', { ascending: true })
+        .order('id', { ascending: true }),
+    ]);
+    if (isMissingRelationError(secRes.error) || isMissingRelationError(linkRes.error)) {
+      return { sections: [], tableReady: false };
+    }
+    if (secRes.error) throw secRes.error;
+    if (linkRes.error) throw linkRes.error;
+
+    const linksBySec = new Map<number, number[]>();
+    for (const row of (linkRes.data ?? []) as Array<Record<string, unknown>>) {
+      const sid = Number(row.section_id);
+      const tid = Number(row.trip_id);
+      const arr = linksBySec.get(sid) ?? [];
+      if (!arr.includes(tid)) arr.push(tid);
+      linksBySec.set(sid, arr);
+    }
+
+    const sections: AdminCustomSectionRecord[] = ((secRes.data ?? []) as Array<Record<string, unknown>>).map((s) => ({
+      id: Number(s.id),
+      title: String(s.title ?? ''),
+      description: String(s.description ?? ''),
+      sort_order: Number(s.sort_order ?? 0),
+      is_active: Boolean(s.is_active),
+      trip_ids: linksBySec.get(Number(s.id)) ?? [],
+      created_at: s.created_at ? String(s.created_at) : undefined,
+      updated_at: s.updated_at ? String(s.updated_at) : undefined,
+    }));
+    return { sections, tableReady: true };
+  }
+
+  const secRows = db
+    .prepare('SELECT * FROM custom_homepage_sections ORDER BY sort_order ASC, id ASC')
+    .all() as Array<Record<string, unknown>>;
+  const linkRows = db
+    .prepare('SELECT section_id, trip_id FROM custom_homepage_section_trips ORDER BY sort_order ASC, id ASC')
+    .all() as Array<{ section_id: number; trip_id: number }>;
+
+  const linksBySec = new Map<number, number[]>();
+  for (const l of linkRows) {
+    const sid = Number(l.section_id);
+    const tid = Number(l.trip_id);
+    const arr = linksBySec.get(sid) ?? [];
+    if (!arr.includes(tid)) arr.push(tid);
+    linksBySec.set(sid, arr);
+  }
+
+  const sections: AdminCustomSectionRecord[] = secRows.map((s) => ({
+    id: Number(s.id),
+    title: String(s.title ?? ''),
+    description: String(s.description ?? ''),
+    sort_order: Number(s.sort_order ?? 0),
+    is_active: Boolean(s.is_active),
+    trip_ids: linksBySec.get(Number(s.id)) ?? [],
+    created_at: s.created_at ? String(s.created_at) : undefined,
+    updated_at: s.updated_at ? String(s.updated_at) : undefined,
+  }));
+  return { sections, tableReady: true };
+}
+
+export async function getAdminCustomSectionById(id: number): Promise<AdminCustomSectionRecord | null> {
+  const { sections } = await listAdminCustomSections();
+  return sections.find((s) => s.id === id) ?? null;
+}
+
+async function replaceSectionTripsLinks(sectionId: number, rawTripIds: unknown): Promise<number[]> {
+  const requestedIds = normalizeUniquePositiveIds(rawTripIds);
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    let validIds: number[] = [];
+    if (requestedIds.length > 0) {
+      const { data: existingTrips, error: tErr } = await supabase
+        .from('trips')
+        .select('id')
+        .in('id', requestedIds);
+      if (tErr) throw tErr;
+      const existingSet = new Set((existingTrips ?? []).map((t) => Number(t.id)));
+      validIds = requestedIds.filter((tid) => existingSet.has(tid));
+    }
+
+    const { error: delErr } = await supabase
+      .from('custom_homepage_section_trips')
+      .delete()
+      .eq('section_id', sectionId);
+    if (delErr) throw delErr;
+
+    if (validIds.length > 0) {
+      const payload = validIds.map((tid, idx) => ({
+        section_id: sectionId,
+        trip_id: tid,
+        sort_order: idx + 1,
+      }));
+      const { error: insErr } = await supabase.from('custom_homepage_section_trips').insert(payload);
+      if (insErr) throw insErr;
+    }
+    return validIds;
+  }
+
+  let validIds: number[] = [];
+  if (requestedIds.length > 0) {
+    const placeholders = requestedIds.map(() => '?').join(',');
+    const existingRows = db
+      .prepare(`SELECT id FROM trips WHERE id IN (${placeholders})`)
+      .all(...requestedIds) as Array<{ id: number }>;
+    const existingSet = new Set(existingRows.map((r) => Number(r.id)));
+    validIds = requestedIds.filter((tid) => existingSet.has(tid));
+  }
+
+  db.exec('BEGIN');
+  try {
+    db.prepare('DELETE FROM custom_homepage_section_trips WHERE section_id = ?').run(sectionId);
+    const ins = db.prepare(
+      'INSERT INTO custom_homepage_section_trips (section_id, trip_id, sort_order) VALUES (?, ?, ?)'
+    );
+    validIds.forEach((tid, idx) => ins.run(sectionId, tid, idx + 1));
+    db.prepare("UPDATE custom_homepage_sections SET updated_at = datetime('now') WHERE id = ?").run(sectionId);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return validIds;
+}
+
+export async function createCustomSection(b: Record<string, unknown>): Promise<AdminCustomSectionRecord> {
+  const title = String(b.title ?? '').trim();
+  const description = String(b.description ?? '').trim();
+  const isActive = b.is_active !== false;
+  const supabase = getSupabaseAdmin();
+
+  if (supabase) {
+    const { data: maxRow, error: maxErr } = await supabase
+      .from('custom_homepage_sections')
+      .select('sort_order')
+      .order('sort_order', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (maxErr) throw maxErr;
+    const nextOrder = Number(maxRow?.sort_order ?? 0) + 1;
+
+    const { data, error } = await supabase
+      .from('custom_homepage_sections')
+      .insert({
+        title,
+        description,
+        sort_order: nextOrder,
+        is_active: isActive,
+      })
+      .select('*')
+      .single();
+    if (error) throw error;
+    const id = Number(data.id);
+    const tripIds = Array.isArray(b.trip_ids) ? await replaceSectionTripsLinks(id, b.trip_ids) : [];
+    return {
+      id,
+      title: String(data.title ?? ''),
+      description: String(data.description ?? ''),
+      sort_order: Number(data.sort_order ?? nextOrder),
+      is_active: Boolean(data.is_active),
+      trip_ids: tripIds,
+      created_at: data.created_at ? String(data.created_at) : undefined,
+      updated_at: data.updated_at ? String(data.updated_at) : undefined,
+    };
+  }
+
+  const maxRow = db
+    .prepare('SELECT COALESCE(MAX(sort_order), 0) as m FROM custom_homepage_sections')
+    .get() as { m: number };
+  const nextOrder = Number(maxRow.m ?? 0) + 1;
+  const res = db
+    .prepare('INSERT INTO custom_homepage_sections (title, description, sort_order, is_active) VALUES (?, ?, ?, ?)')
+    .run(title, description, nextOrder, isActive ? 1 : 0);
+  const id = Number(res.lastInsertRowid);
+  const tripIds = Array.isArray(b.trip_ids) ? await replaceSectionTripsLinks(id, b.trip_ids) : [];
+  return {
+    id,
+    title,
+    description,
+    sort_order: nextOrder,
+    is_active: isActive,
+    trip_ids: tripIds,
+  };
+}
+
+export async function updateCustomSection(
+  id: number,
+  b: Record<string, unknown>
+): Promise<AdminCustomSectionRecord | null> {
+  const title = String(b.title ?? '').trim();
+  const description = String(b.description ?? '').trim();
+  const hasIsActive = typeof b.is_active === 'boolean';
+  const supabase = getSupabaseAdmin();
+
+  if (supabase) {
+    const payload: Record<string, unknown> = { title, description };
+    if (hasIsActive) payload.is_active = b.is_active;
+    const { data, error } = await supabase
+      .from('custom_homepage_sections')
+      .update(payload)
+      .eq('id', id)
+      .select('id');
+    if (error) throw error;
+    if ((data ?? []).length === 0) return null;
+    if (Array.isArray(b.trip_ids)) {
+      await replaceSectionTripsLinks(id, b.trip_ids);
+    }
+    return getAdminCustomSectionById(id);
+  }
+
+  const existing = db
+    .prepare('SELECT id, is_active FROM custom_homepage_sections WHERE id = ?')
+    .get(id) as { id: number; is_active: number } | undefined;
+  if (!existing) return null;
+
+  const nextActive = hasIsActive ? (b.is_active ? 1 : 0) : existing.is_active;
+  db.prepare(
+    "UPDATE custom_homepage_sections SET title = ?, description = ?, is_active = ?, updated_at = datetime('now') WHERE id = ?"
+  ).run(title, description, nextActive, id);
+
+  if (Array.isArray(b.trip_ids)) {
+    await replaceSectionTripsLinks(id, b.trip_ids);
+  }
+  return getAdminCustomSectionById(id);
+}
+
+export async function updateCustomSectionTrips(
+  id: number,
+  tripIds: unknown
+): Promise<AdminCustomSectionRecord | null> {
+  const existing = await getAdminCustomSectionById(id);
+  if (!existing) return null;
+  await replaceSectionTripsLinks(id, tripIds);
+  return getAdminCustomSectionById(id);
+}
+
+export async function toggleCustomSection(
+  id: number,
+  isActive: boolean
+): Promise<AdminCustomSectionRecord | null> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('custom_homepage_sections')
+      .update({ is_active: isActive })
+      .eq('id', id)
+      .select('id');
+    if (error) throw error;
+    if ((data ?? []).length === 0) return null;
+    return getAdminCustomSectionById(id);
+  }
+
+  const r = db
+    .prepare("UPDATE custom_homepage_sections SET is_active = ?, updated_at = datetime('now') WHERE id = ?")
+    .run(isActive ? 1 : 0, id);
+  if (Number(r.changes ?? 0) === 0) return null;
+  return getAdminCustomSectionById(id);
+}
+
+export async function reorderCustomSections(rawOrderedIds: unknown): Promise<boolean> {
+  const orderedIds = normalizeUniquePositiveIds(rawOrderedIds);
+  if (orderedIds.length === 0) return false;
+
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data: allRows, error: listErr } = await supabase
+      .from('custom_homepage_sections')
+      .select('id')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true });
+    if (listErr) throw listErr;
+    const allIds = (allRows ?? []).map((r) => Number(r.id));
+    const validSet = new Set(allIds);
+    const finalOrder = [
+      ...orderedIds.filter((id) => validSet.has(id)),
+      ...allIds.filter((id) => !orderedIds.includes(id)),
+    ];
+    await Promise.all(
+      finalOrder.map(async (secId, idx) => {
+        const { error } = await supabase
+          .from('custom_homepage_sections')
+          .update({ sort_order: idx + 1 })
+          .eq('id', secId);
+        if (error) throw error;
+      })
+    );
+    return true;
+  }
+
+  const allRows = db
+    .prepare('SELECT id FROM custom_homepage_sections ORDER BY sort_order ASC, id ASC')
+    .all() as Array<{ id: number }>;
+  const allIds = allRows.map((r) => Number(r.id));
+  const validSet = new Set(allIds);
+  const finalOrder = [
+    ...orderedIds.filter((id) => validSet.has(id)),
+    ...allIds.filter((id) => !orderedIds.includes(id)),
+  ];
+
+  db.exec('BEGIN');
+  try {
+    const stmt = db.prepare(
+      "UPDATE custom_homepage_sections SET sort_order = ?, updated_at = datetime('now') WHERE id = ?"
+    );
+    finalOrder.forEach((secId, idx) => stmt.run(idx + 1, secId));
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+  return true;
+}
+
+export async function deleteCustomSection(id: number): Promise<boolean> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('custom_homepage_sections')
+      .delete()
+      .eq('id', id)
+      .select('id');
+    if (error) throw error;
+    return (data ?? []).length > 0;
+  }
+
+  const r = db.prepare('DELETE FROM custom_homepage_sections WHERE id = ?').run(id);
+  return Number(r.changes ?? 0) > 0;
 }

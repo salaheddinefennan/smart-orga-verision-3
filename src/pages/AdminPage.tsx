@@ -9,10 +9,12 @@ import {
   Eye,
   EyeOff,
   FolderTree,
+  GripVertical,
   HelpCircle,
   Home,
   ImagePlus,
   Instagram,
+  Layers,
   LayoutDashboard,
   Lock,
   LogOut,
@@ -24,6 +26,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { CustomSectionModal } from '../components/admin/CustomSectionModal';
 import { TripEditorModal } from '../components/admin/TripEditorModal';
 import { SafeImage } from '../components/SafeImage';
 import { FR_LOCALE } from '../i18n/fr';
@@ -32,6 +35,7 @@ import type {
   BookingRecord,
   BookingStatus,
   BootstrapData,
+  CustomHomepageSection,
   FaqItem,
   HomepageSectionConfig,
   HomepageSettings,
@@ -100,6 +104,17 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
   // Éditeur de voyage
   const [tripEditorOpen, setTripEditorOpen] = useState(false);
   const [editingTripId, setEditingTripId] = useState<number | null>(null);
+
+  // Sections personnalisées dynamiques de la page d'accueil
+  const [customSections, setCustomSections] = useState<CustomHomepageSection[]>([]);
+  const [customSectionsTableReady, setCustomSectionsTableReady] = useState(true);
+  const [customSectionModalOpen, setCustomSectionModalOpen] = useState(false);
+  const [editingCustomSection, setEditingCustomSection] = useState<CustomHomepageSection | null>(null);
+  const [customSectionInitialTab, setCustomSectionInitialTab] = useState<'info' | 'trips'>('info');
+  const [confirmDeleteSectionId, setConfirmDeleteSectionId] = useState<number | null>(null);
+  const [dragSectionId, setDragSectionId] = useState<number | null>(null);
+  const [dragOverSectionId, setDragOverSectionId] = useState<number | null>(null);
+  const [reorderingSections, setReorderingSections] = useState(false);
 
   // Formulaires locaux
   const [homeDraft, setHomeDraft] = useState<HomepageSettings>(bootstrap.homepageSettings);
@@ -266,6 +281,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
           fetch('/api/admin/team', { headers }),
           fetch('/api/admin/faqs', { headers }),
           fetch('/api/admin/instagram', { headers }),
+          fetch('/api/admin/custom-sections', { headers }),
         ]);
 
         if (responses.some((r) => r.status === 401)) {
@@ -287,7 +303,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
           return;
         }
 
-        const [ov, tr, cat, bk, ts, tm, fq, ig] = await Promise.all(responses.map((r) => r.json()));
+        const [ov, tr, cat, bk, ts, tm, fq, ig, cs] = await Promise.all(responses.map((r) => r.json()));
 
         if (ov.kpis) setKpis(ov.kpis);
         setRecentBookings(ov.recentBookings ?? []);
@@ -306,6 +322,8 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
         setTeam(tm.team ?? []);
         setFaqs(fq.faqs ?? []);
         setInstagram(ig.posts ?? []);
+        setCustomSections(cs.sections ?? []);
+        setCustomSectionsTableReady(cs.tableReady !== false);
       } catch {
         showToast('Erreur réseau lors du chargement des données.', 'error');
       }
@@ -1040,27 +1058,29 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      Catégorie mise en avant (Carrousel)
-                    </label>
-                    <select
-                      value={homeDraft.category_showcase_id ?? ''}
-                      onChange={(e) =>
-                        setHomeDraft({
-                          ...homeDraft,
-                          category_showcase_id: e.target.value ? Number(e.target.value) : null,
-                        })
-                      }
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
-                    >
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.title}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  {!customSectionsTableReady && (
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-700 mb-1">
+                        Catégorie mise en avant (Carrousel historique)
+                      </label>
+                      <select
+                        value={homeDraft.category_showcase_id ?? ''}
+                        onChange={(e) =>
+                          setHomeDraft({
+                            ...homeDraft,
+                            category_showcase_id: e.target.value ? Number(e.target.value) : null,
+                          })
+                        }
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
+                      >
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1077,33 +1097,372 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                 </div>
               </div>
 
+              {/* SECTIONS PERSONNALISÉES DE VOYAGES */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <Layers className="w-5 h-5 text-[#2B70A8]" />
+                      <h2 className="font-display font-bold text-base text-slate-900">
+                        Sections personnalisées de voyages
+                      </h2>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      Créez autant de sections que souhaité, nommez-les librement, associez vos voyages et réorganisez leur ordre d&apos;affichage sous la section dorée permanente{' '}
+                      <strong className="text-amber-700">« Voyages à la une »</strong>.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!customSectionsTableReady}
+                    onClick={() => {
+                      setEditingCustomSection(null);
+                      setCustomSectionInitialTab('info');
+                      setCustomSectionModalOpen(true);
+                    }}
+                    className="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-[#2B70A8] hover:bg-[#215987] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Nouvelle section</span>
+                  </button>
+                </div>
+
+                {/* Bandeau rappel section permanente dorée */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-xl bg-[#FAF6EE] border border-amber-200/80">
+                  <div className="flex items-center gap-2.5">
+                    <Star className="w-4 h-4 text-amber-600 shrink-0" />
+                    <div className="text-xs text-slate-700">
+                      <span className="font-bold text-amber-800">Voyages à la une</span> — section dorée permanente en 1<sup>re</sup> position après le Hero. Alimentée par les voyages marqués « À la une » dans l&apos;onglet Voyages.
+                    </div>
+                  </div>
+                  <span className="self-start sm:self-auto text-[11px] font-bold text-amber-800 bg-amber-100/80 px-2.5 py-1 rounded-lg whitespace-nowrap shrink-0">
+                    Permanente · Position #1
+                  </span>
+                </div>
+
+                {!customSectionsTableReady && (
+                  <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 space-y-1">
+                    <p className="font-bold">Migration SQL requise dans Supabase</p>
+                    <p>
+                      Les tables <code>custom_homepage_sections</code> et{' '}
+                      <code>custom_homepage_section_trips</code> ne sont pas encore présentes dans votre base Supabase. Exécutez la migration{' '}
+                      <code>supabase/migrations/004_custom_homepage_sections.sql</code> dans l&apos;éditeur SQL Supabase pour activer cette gestion.
+                    </p>
+                  </div>
+                )}
+
+                {customSectionsTableReady && (
+                  <>
+                    {customSections.length > 0 ? (
+                      <div className="space-y-2.5">
+                        {customSections.map((sec, idx) => {
+                          const persistOrder = async (nextList: CustomHomepageSection[]) => {
+                            const prevList = customSections;
+                            const normalized = nextList.map((item, i) => ({
+                              ...item,
+                              sort_order: i + 1,
+                            }));
+                            setCustomSections(normalized);
+                            setReorderingSections(true);
+                            const ok = await adminRequest('/api/admin/custom-sections/reorder', {
+                              method: 'PUT',
+                              headers: {
+                                'Content-Type': 'application/json',
+                                Authorization: `Bearer ${adminToken}`,
+                              },
+                              body: JSON.stringify({
+                                ordered_ids: normalized.map((item) => item.id),
+                              }),
+                            });
+                            setReorderingSections(false);
+                            if (!ok) {
+                              setCustomSections(prevList);
+                              return;
+                            }
+                            await onRefreshBootstrap();
+                            showToast('Ordre des sections mis à jour');
+                          };
+
+                          const moveCustomSection = (dir: -1 | 1) => {
+                            const target = idx + dir;
+                            if (target < 0 || target >= customSections.length) return;
+                            const next = [...customSections];
+                            const [moved] = next.splice(idx, 1);
+                            next.splice(target, 0, moved);
+                            void persistOrder(next);
+                          };
+
+                          const isDragging = dragSectionId === sec.id;
+                          const isDragOver = dragOverSectionId === sec.id && dragSectionId !== sec.id;
+
+                          return (
+                            <div
+                              key={sec.id}
+                              draggable={!reorderingSections}
+                              onDragStart={(e) => {
+                                setDragSectionId(sec.id);
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', String(sec.id));
+                              }}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                if (dragSectionId !== null && dragSectionId !== sec.id) {
+                                  setDragOverSectionId(sec.id);
+                                }
+                              }}
+                              onDragLeave={() => {
+                                if (dragOverSectionId === sec.id) setDragOverSectionId(null);
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                const fromId = dragSectionId ?? Number(e.dataTransfer.getData('text/plain'));
+                                setDragSectionId(null);
+                                setDragOverSectionId(null);
+                                if (!fromId || fromId === sec.id) return;
+                                const fromIdx = customSections.findIndex((item) => item.id === fromId);
+                                const toIdx = customSections.findIndex((item) => item.id === sec.id);
+                                if (fromIdx < 0 || toIdx < 0) return;
+                                const next = [...customSections];
+                                const [moved] = next.splice(fromIdx, 1);
+                                next.splice(toIdx, 0, moved);
+                                void persistOrder(next);
+                              }}
+                              onDragEnd={() => {
+                                setDragSectionId(null);
+                                setDragOverSectionId(null);
+                              }}
+                              className={`flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-xl border transition-all ${
+                                isDragOver
+                                  ? 'border-[#2B70A8] bg-sky-50/70 ring-2 ring-[#2B70A8]/20'
+                                  : sec.is_active
+                                  ? 'border-slate-200 bg-white'
+                                  : 'border-slate-200 bg-slate-50/80 opacity-80'
+                              } ${isDragging ? 'opacity-50' : ''}`}
+                            >
+                              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                                <span
+                                  className="cursor-grab active:cursor-grabbing text-slate-400 hover:text-slate-600 p-1 shrink-0"
+                                  title="Glisser-déposer pour réorganiser"
+                                >
+                                  <GripVertical className="w-4 h-4" />
+                                </span>
+                                <span className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
+                                  #{idx + 1}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="font-display font-bold text-sm text-slate-900 truncate">
+                                      {sec.title}
+                                    </h3>
+                                    <span
+                                      className={`text-[10.5px] font-semibold px-2 py-0.5 rounded-md ${
+                                        sec.is_active
+                                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/70'
+                                          : 'bg-slate-200/70 text-slate-600 border border-slate-300/70'
+                                      }`}
+                                    >
+                                      {sec.is_active ? 'Active' : 'Inactive'}
+                                    </span>
+                                    <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+                                      {sec.trip_ids.length} voyage{sec.trip_ids.length > 1 ? 's' : ''}
+                                    </span>
+                                    {sec.is_active && sec.trip_ids.length === 0 && (
+                                      <span className="text-[10.5px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/70">
+                                        Masquée car vide
+                                      </span>
+                                    )}
+                                  </div>
+                                  {sec.description && (
+                                    <p className="text-xs text-slate-500 truncate mt-0.5 max-w-xl">
+                                      {sec.description}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-8 lg:pl-0">
+                                <button
+                                  type="button"
+                                  disabled={idx === 0 || reorderingSections}
+                                  onClick={() => moveCustomSection(-1)}
+                                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-30"
+                                  title="Monter"
+                                >
+                                  <ArrowUp className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === customSections.length - 1 || reorderingSections}
+                                  onClick={() => moveCustomSection(1)}
+                                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-30"
+                                  title="Descendre"
+                                >
+                                  <ArrowDown className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    const ok = await adminRequest(
+                                      `/api/admin/custom-sections/${sec.id}/toggle`,
+                                      {
+                                        method: 'PATCH',
+                                        headers: {
+                                          'Content-Type': 'application/json',
+                                          Authorization: `Bearer ${adminToken}`,
+                                        },
+                                        body: JSON.stringify({ is_active: !sec.is_active }),
+                                      }
+                                    );
+                                    if (!ok) return;
+                                    await loadAdminData(adminToken);
+                                    await onRefreshBootstrap();
+                                    showToast(sec.is_active ? 'Section désactivée' : 'Section activée');
+                                  }}
+                                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600"
+                                  title={sec.is_active ? 'Désactiver' : 'Activer'}
+                                >
+                                  {sec.is_active ? (
+                                    <Eye className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <EyeOff className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingCustomSection(sec);
+                                    setCustomSectionInitialTab('info');
+                                    setCustomSectionModalOpen(true);
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                  <span>Modifier</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingCustomSection(sec);
+                                    setCustomSectionInitialTab('trips');
+                                    setCustomSectionModalOpen(true);
+                                  }}
+                                  className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-[#2B70A8] inline-flex items-center gap-1"
+                                >
+                                  <Compass className="w-3.5 h-3.5" />
+                                  <span>Gérer les voyages</span>
+                                </button>
+
+                                {confirmDeleteSectionId === sec.id ? (
+                                  <div className="inline-flex items-center gap-1 ml-1 bg-red-50 border border-red-200 rounded-lg px-2 py-1">
+                                    <span className="text-[11px] font-semibold text-red-700 mr-1">
+                                      Supprimer ?
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        const ok = await adminRequest(
+                                          `/api/admin/custom-sections/${sec.id}`,
+                                          {
+                                            method: 'DELETE',
+                                            headers: { Authorization: `Bearer ${adminToken}` },
+                                          }
+                                        );
+                                        setConfirmDeleteSectionId(null);
+                                        if (!ok) return;
+                                        await loadAdminData(adminToken);
+                                        await onRefreshBootstrap();
+                                        showToast('Section supprimée (les voyages restent intacts)');
+                                      }}
+                                      className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold"
+                                    >
+                                      Oui
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteSectionId(null)}
+                                      className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold"
+                                    >
+                                      Non
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteSectionId(sec.id)}
+                                    className="px-2.5 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-xs font-semibold text-red-600 inline-flex items-center gap-1"
+                                    title="Supprimer cette section (ne supprime jamais les voyages)"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                    <span>Supprimer</span>
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-8 text-center space-y-2">
+                        <Layers className="w-7 h-7 text-slate-400 mx-auto" />
+                        <p className="text-sm font-semibold text-slate-700">
+                          Aucune section personnalisée configurée
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          La page d&apos;accueil continue d&apos;afficher normalement « Voyages à la une » et vos blocs éditoriaux.
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+
               <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
                 <h2 className="font-display font-bold text-base text-slate-900">
-                  Visibilité et ordre des sections
+                  Visibilité et ordre des blocs éditoriaux
                 </h2>
                 <div className="space-y-2">
                   {[...sectionsDraft]
+                    .filter((sec) => {
+                      if (customSectionsTableReady) {
+                        return !['weekly', 'category_showcase', 'special_offers'].includes(
+                          sec.section_key
+                        );
+                      }
+                      return true;
+                    })
                     .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
                     .map((sec, idx, arr) => {
+                      const isLocked = sec.section_key === 'hero' || sec.section_key === 'featured';
                       const moveSection = (dir: -1 | 1) => {
                         const targetIdx = idx + dir;
                         if (targetIdx < 0 || targetIdx >= arr.length) return;
                         const reordered = [...arr];
                         const [moved] = reordered.splice(idx, 1);
                         reordered.splice(targetIdx, 0, moved);
+                        const orderMap = new Map<number, number>();
+                        reordered.forEach((item, i) => orderMap.set(item.id, i + 1));
                         setSectionsDraft(
-                          reordered.map((item, i) => ({ ...item, sort_order: i + 1 }))
+                          sectionsDraft.map((item) =>
+                            orderMap.has(item.id)
+                              ? { ...item, sort_order: orderMap.get(item.id)! }
+                              : item
+                          )
                         );
                       };
                       return (
                         <div
                           key={sec.id}
-                          className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/40"
+                          className={`flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border ${
+                            sec.section_key === 'featured'
+                              ? 'border-amber-200 bg-[#FAF6EE]'
+                              : 'border-slate-200 bg-slate-50/40'
+                          }`}
                         >
                           <div className="flex items-center gap-3">
                             <input
                               type="checkbox"
-                              checked={sec.is_visible}
+                              checked={isLocked ? true : sec.is_visible}
+                              disabled={isLocked}
                               onChange={(e) =>
                                 setSectionsDraft(
                                   sectionsDraft.map((s) =>
@@ -1113,25 +1472,37 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                               }
                             />
                             <span className="text-sm font-medium text-slate-800">{sec.label}</span>
+                            {sec.section_key === 'featured' && (
+                              <span className="text-[10.5px] font-bold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-md">
+                                Permanente (1re position)
+                              </span>
+                            )}
+                            {sec.section_key === 'hero' && (
+                              <span className="text-[10.5px] font-semibold text-slate-600 bg-slate-200/70 px-2 py-0.5 rounded-md">
+                                Permanente
+                              </span>
+                            )}
                           </div>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              disabled={idx === 0}
-                              onClick={() => moveSection(-1)}
-                              className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30"
-                            >
-                              <ArrowUp className="w-4 h-4" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === arr.length - 1}
-                              onClick={() => moveSection(1)}
-                              className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30"
-                            >
-                              <ArrowDown className="w-4 h-4" />
-                            </button>
-                          </div>
+                          {!isLocked && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => moveSection(-1)}
+                                className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30"
+                              >
+                                <ArrowUp className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === arr.length - 1}
+                                onClick={() => moveSection(1)}
+                                className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30"
+                              >
+                                <ArrowDown className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
                         </div>
                       );
                     })}
@@ -2001,6 +2372,22 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
           await onRefreshBootstrap();
           showToast('Voyage enregistré');
         }}
+      />
+
+      <CustomSectionModal
+        isOpen={customSectionModalOpen}
+        section={editingCustomSection}
+        initialTab={customSectionInitialTab}
+        allTrips={trips}
+        adminToken={adminToken}
+        onClose={() => setCustomSectionModalOpen(false)}
+        onSaved={async (message) => {
+          await loadAdminData(adminToken);
+          await onRefreshBootstrap();
+          showToast(message);
+        }}
+        onError={(message) => showToast(message, 'error')}
+        onUnauthorized={clearExpiredSession}
       />
     </div>
   );
