@@ -10,6 +10,8 @@ interface SafeImageProps {
   fallbackTitle?: string;
 }
 
+const LOCAL_BUNDLED_JPG_RE = /^\/src\/assets\/images\/([a-zA-Z0-9_-]+)\.jpg$/;
+
 export function SafeImage({
   src,
   alt,
@@ -39,12 +41,35 @@ export function SafeImage({
     );
   }
 
+  // Sert automatiquement la variante WebP optimisée pour les images locales intégrées,
+  // tout en conservant le JPG d'origine comme repli pour les lignes Supabase existantes.
+  const localMatch = src.match(LOCAL_BUNDLED_JPG_RE);
+  if (localMatch) {
+    const webpSrc = `/src/assets/images/${localMatch[1]}.webp`;
+    return (
+      <picture className="contents">
+        <source srcSet={webpSrc} type="image/webp" />
+        <img
+          src={src}
+          alt={alt}
+          loading={loading}
+          fetchPriority={fetchPriority}
+          decoding={loading === 'eager' ? 'sync' : 'async'}
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+          className={className}
+        />
+      </picture>
+    );
+  }
+
   return (
     <img
       src={src}
       alt={alt}
       loading={loading}
       fetchPriority={fetchPriority}
+      decoding={loading === 'eager' ? 'sync' : 'async'}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}

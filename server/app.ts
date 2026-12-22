@@ -29,8 +29,8 @@ import {
   deleteTripRecord,
   getAdminOverview,
   getBootstrapData,
-  getSimilarTrips,
   getTripDetail,
+  getTripDetailWithSimilar,
   listAdminBookings,
   listAdminCategories,
   listAdminFaqs,
@@ -147,9 +147,10 @@ app.get('/sitemap.xml', async (req, res) => {
 // =============================================================================
 // ROUTES PUBLIQUES
 // =============================================================================
-app.get('/api/bootstrap', async (_req, res) => {
+app.get('/api/bootstrap', async (req, res) => {
   try {
-    const data = await getBootstrapData();
+    const includeTrips = req.query.includeTrips === '1' || req.query.includeTrips === 'true';
+    const data = await getBootstrapData({ includeTrips });
     res.json(data);
   } catch (error) {
     console.error('Bootstrap error:', error);
@@ -181,13 +182,12 @@ app.get('/api/trips', async (req, res) => {
 
 app.get('/api/trips/:slug', async (req, res) => {
   try {
-    const trip = await getTripDetail(req.params.slug, false);
-    if (!trip) {
+    const result = await getTripDetailWithSimilar(req.params.slug);
+    if (!result) {
       res.status(404).json({ error: 'Voyage introuvable ou non publié.' });
       return;
     }
-    const similarTrips = await getSimilarTrips(trip.id, trip.category_id ?? null);
-    res.json({ trip, similarTrips });
+    res.json(result);
   } catch (error) {
     console.error('Trip detail error:', error);
     res.status(500).json({ error: 'Impossible de charger la fiche du voyage.' });
@@ -533,7 +533,11 @@ app.put('/api/admin/categories/:id', requireAdmin, async (req, res) => {
       res.status(400).json({ error: 'Le nom de la catégorie est requis.' });
       return;
     }
-    await updateCategory(id, b);
+    const ok = await updateCategory(id, b);
+    if (!ok) {
+      res.status(404).json({ error: 'Catégorie introuvable.' });
+      return;
+    }
     res.json({ ok: true });
   } catch (error) {
     console.error('Update category error:', error);
@@ -637,7 +641,12 @@ app.get('/api/admin/testimonials', requireAdmin, async (_req, res) => {
 
 app.post('/api/admin/testimonials', requireAdmin, async (req, res) => {
   try {
-    const id = await createAdminTestimonial(req.body as Record<string, unknown>);
+    const b = req.body as Record<string, unknown>;
+    if (!String(b.author_name ?? '').trim() || !String(b.comment ?? '').trim()) {
+      res.status(400).json({ error: 'Le nom du client et le commentaire sont obligatoires.' });
+      return;
+    }
+    const id = await createAdminTestimonial(b);
     res.status(201).json({ id });
   } catch (error) {
     console.error('Create testimonial error:', error);
@@ -652,7 +661,16 @@ app.put('/api/admin/testimonials/:id', requireAdmin, async (req, res) => {
       res.status(400).json({ error: 'Identifiant de témoignage invalide.' });
       return;
     }
-    await updateAdminTestimonial(id, req.body as Record<string, unknown>);
+    const b = req.body as Record<string, unknown>;
+    if (!String(b.author_name ?? '').trim() || !String(b.comment ?? '').trim()) {
+      res.status(400).json({ error: 'Le nom du client et le commentaire sont obligatoires.' });
+      return;
+    }
+    const ok = await updateAdminTestimonial(id, b);
+    if (!ok) {
+      res.status(404).json({ error: 'Témoignage introuvable.' });
+      return;
+    }
     res.json({ ok: true });
   } catch (error) {
     console.error('Update testimonial error:', error);
@@ -687,7 +705,12 @@ app.get('/api/admin/team', requireAdmin, async (_req, res) => {
 
 app.post('/api/admin/team', requireAdmin, async (req, res) => {
   try {
-    const id = await createAdminTeamMember(req.body as Record<string, unknown>);
+    const b = req.body as Record<string, unknown>;
+    if (!String(b.name ?? '').trim() || !String(b.role ?? '').trim()) {
+      res.status(400).json({ error: 'Le nom et la fonction du membre sont obligatoires.' });
+      return;
+    }
+    const id = await createAdminTeamMember(b);
     res.status(201).json({ id });
   } catch (error) {
     console.error('Create team error:', error);
@@ -702,7 +725,16 @@ app.put('/api/admin/team/:id', requireAdmin, async (req, res) => {
       res.status(400).json({ error: 'Identifiant de membre invalide.' });
       return;
     }
-    await updateAdminTeamMember(id, req.body as Record<string, unknown>);
+    const b = req.body as Record<string, unknown>;
+    if (!String(b.name ?? '').trim() || !String(b.role ?? '').trim()) {
+      res.status(400).json({ error: 'Le nom et la fonction du membre sont obligatoires.' });
+      return;
+    }
+    const ok = await updateAdminTeamMember(id, b);
+    if (!ok) {
+      res.status(404).json({ error: 'Membre introuvable.' });
+      return;
+    }
     res.json({ ok: true });
   } catch (error) {
     console.error('Update team error:', error);
@@ -737,7 +769,12 @@ app.get('/api/admin/faqs', requireAdmin, async (_req, res) => {
 
 app.post('/api/admin/faqs', requireAdmin, async (req, res) => {
   try {
-    const id = await createAdminFaq(req.body as Record<string, unknown>);
+    const b = req.body as Record<string, unknown>;
+    if (!String(b.question ?? '').trim() || !String(b.answer ?? '').trim()) {
+      res.status(400).json({ error: 'La question et la réponse sont obligatoires.' });
+      return;
+    }
+    const id = await createAdminFaq(b);
     res.status(201).json({ id });
   } catch (error) {
     console.error('Create faq error:', error);
@@ -752,7 +789,16 @@ app.put('/api/admin/faqs/:id', requireAdmin, async (req, res) => {
       res.status(400).json({ error: 'Identifiant de question invalide.' });
       return;
     }
-    await updateAdminFaq(id, req.body as Record<string, unknown>);
+    const b = req.body as Record<string, unknown>;
+    if (!String(b.question ?? '').trim() || !String(b.answer ?? '').trim()) {
+      res.status(400).json({ error: 'La question et la réponse sont obligatoires.' });
+      return;
+    }
+    const ok = await updateAdminFaq(id, b);
+    if (!ok) {
+      res.status(404).json({ error: 'Question FAQ introuvable.' });
+      return;
+    }
     res.json({ ok: true });
   } catch (error) {
     console.error('Update faq error:', error);
@@ -787,7 +833,12 @@ app.get('/api/admin/instagram', requireAdmin, async (_req, res) => {
 
 app.post('/api/admin/instagram', requireAdmin, async (req, res) => {
   try {
-    const id = await createAdminInstagram(req.body as Record<string, unknown>);
+    const b = req.body as Record<string, unknown>;
+    if (!String(b.image_url ?? '').trim()) {
+      res.status(400).json({ error: "L'URL de l'image est obligatoire." });
+      return;
+    }
+    const id = await createAdminInstagram(b);
     res.status(201).json({ id });
   } catch (error) {
     console.error('Create instagram error:', error);

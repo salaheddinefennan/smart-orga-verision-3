@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -73,7 +73,8 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
   const [adminEmail, setAdminEmail] = useState('');
 
   const [activeSection, setActiveSection] = useState<AdminSection>('overview');
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   // Données Admin
   const [kpis, setKpis] = useState({
@@ -90,6 +91,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
   const [categories, setCategories] = useState<TripCategory[]>([]);
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
   const [bookingFilter, setBookingFilter] = useState('');
+  const [internalNotesDraft, setInternalNotesDraft] = useState<Record<number, string>>({});
   const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [faqs, setFaqs] = useState<FaqItem[]>([]);
@@ -117,14 +119,44 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
   const [newTestTrip, setNewTestTrip] = useState('');
   const [newTestComment, setNewTestComment] = useState('');
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(''), 3200);
-  };
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ message, type });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, type === 'error' ? 4500 : 3200);
+  }, []);
+
+  const clearExpiredSession = useCallback(async () => {
+    if (authMode === 'supabase') {
+      const sb = getSupabaseBrowserClient();
+      if (sb) {
+        await sb.auth.signOut().catch(() => {});
+      }
+    }
+    setAdminToken('');
+    setAdminEmail('');
+  }, [authMode]);
 
   const adminRequest = async (url: string, init: RequestInit): Promise<boolean> => {
     try {
       const res = await fetch(url, init);
+      if (res.status === 401) {
+        await clearExpiredSession();
+        showToast('Session expirée. Veuillez vous reconnecter.', 'error');
+        return false;
+      }
       if (!res.ok) {
         let errMsg = "Erreur lors de l'enregistrement.";
         try {
@@ -133,12 +165,12 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
         } catch {
           // Ignore parse error
         }
-        showToast(errMsg);
+        showToast(errMsg, 'error');
         return false;
       }
       return true;
     } catch {
-      showToast('Erreur réseau lors de la communication avec le serveur.');
+      showToast('Erreur réseau lors de la communication avec le serveur.', 'error');
       return false;
     }
   };
@@ -221,45 +253,65 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
     };
   }, []);
 
-  const loadAdminData = useCallback(async (token: string) => {
-    const headers = { Authorization: `Bearer ${token}` };
-    const [ovRes, trRes, catRes, bkRes, tsRes, tmRes, fqRes, igRes] = await Promise.all([
-      fetch('/api/admin/overview', { headers }),
-      fetch('/api/admin/trips', { headers }),
-      fetch('/api/admin/categories', { headers }),
-      fetch('/api/admin/bookings', { headers }),
-      fetch('/api/admin/testimonials', { headers }),
-      fetch('/api/admin/team', { headers }),
-      fetch('/api/admin/faqs', { headers }),
-      fetch('/api/admin/instagram', { headers }),
-    ]);
+  const loadAdminData = useCallback(
+    async (token: string) => {
+      const headers = { Authorization: `Bearer ${token}` };
+      try {
+        const responses = await Promise.all([
+          fetch('/api/admin/overview', { headers }),
+          fetch('/api/admin/trips', { headers }),
+          fetch('/api/admin/categories', { headers }),
+          fetch('/api/admin/bookings', { headers }),
+          fetch('/api/admin/testimonials', { headers }),
+          fetch('/api/admin/team', { headers }),
+          fetch('/api/admin/faqs', { headers }),
+          fetch('/api/admin/instagram', { headers }),
+        ]);
 
-    if (ovRes.status === 401) {
-      setAdminToken('');
-      return;
-    }
+        if (responses.some((r) => r.status === 401)) {
+          await clearExpiredSession();
+          showToast('Session expirée. Veuillez vous reconnecter.', 'error');
+          return;
+        }
 
-    const [ov, tr, cat, bk, ts, tm, fq, ig] = await Promise.all([
-      ovRes.json(),
-      trRes.json(),
-      catRes.json(),
-      bkRes.json(),
-      tsRes.json(),
-      tmRes.json(),
-      fqRes.json(),
-      igRes.json(),
-    ]);
+        const failedRes = responses.find((r) => !r.ok);
+        if (failedRes) {
+          let errMsg = 'Impossible de charger les données du tableau de bord.';
+          try {
+            const errJson = (await failedRes.json()) as { error?: string };
+            if (errJson?.error) errMsg = errJson.error;
+          } catch {
+            // Ignore parse error
+          }
+          showToast(errMsg, 'error');
+          return;
+        }
 
-    setKpis(ov.kpis);
-    setRecentBookings(ov.recentBookings ?? []);
-    setTrips(tr.trips ?? []);
-    setCategories(cat.categories ?? []);
-    setBookings(bk.bookings ?? []);
-    setTestimonials(ts.testimonials ?? []);
-    setTeam(tm.team ?? []);
-    setFaqs(fq.faqs ?? []);
-    setInstagram(ig.posts ?? []);
-  }, []);
+        const [ov, tr, cat, bk, ts, tm, fq, ig] = await Promise.all(responses.map((r) => r.json()));
+
+        if (ov.kpis) setKpis(ov.kpis);
+        setRecentBookings(ov.recentBookings ?? []);
+        setTrips(tr.trips ?? []);
+        setCategories(cat.categories ?? []);
+        const nextBookings = (bk.bookings ?? []) as BookingRecord[];
+        setBookings(nextBookings);
+        setInternalNotesDraft((prev) => {
+          const updated: Record<number, string> = {};
+          for (const item of nextBookings) {
+            updated[item.id] = prev[item.id] ?? item.internal_notes ?? '';
+          }
+          return updated;
+        });
+        setTestimonials(ts.testimonials ?? []);
+        setTeam(tm.team ?? []);
+        setFaqs(fq.faqs ?? []);
+        setInstagram(ig.posts ?? []);
+      } catch {
+        showToast('Erreur réseau lors du chargement des données.', 'error');
+      }
+    },
+    [clearExpiredSession, showToast]
+  );
 
   useEffect(() => {
     if (adminToken) {
@@ -349,16 +401,34 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
   };
 
   const uploadSingleImage = async (file: File): Promise<string | null> => {
-    const fd = new FormData();
-    fd.append('files', file);
-    const res = await fetch('/api/admin/upload', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${adminToken}` },
-      body: fd,
-    });
-    const data = await res.json();
-    if (!res.ok || !data.images?.[0]) return null;
-    return data.images[0].url_card as string;
+    try {
+      const fd = new FormData();
+      fd.append('files', file);
+      const res = await fetch('/api/admin/upload', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: fd,
+      });
+      if (res.status === 401) {
+        await clearExpiredSession();
+        showToast('Session expirée. Veuillez vous reconnecter.', 'error');
+        return null;
+      }
+      let data: { error?: string; images?: Array<{ url_card?: string }> } = {};
+      try {
+        data = await res.json();
+      } catch {
+        // Ignore parse error
+      }
+      if (!res.ok || !data.images?.[0]?.url_card) {
+        showToast(data.error || `Échec du téléversement de « ${file.name} ».`, 'error');
+        return null;
+      }
+      return data.images[0].url_card;
+    } catch {
+      showToast(`Erreur réseau lors du téléversement de « ${file.name} ».`, 'error');
+      return null;
+    }
   };
 
   if (!authChecked) {
@@ -564,8 +634,15 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
           </h1>
           <div className="flex items-center gap-3">
             {toast && (
-              <span className="px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-[#109E61]">
-                {toast}
+              <span
+                role="status"
+                className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
+                  toast.type === 'error'
+                    ? 'bg-red-50 border-red-200 text-red-700'
+                    : 'bg-emerald-50 border-emerald-200 text-[#109E61]'
+                }`}
+              >
+                {toast.message}
               </span>
             )}
             <button
@@ -714,6 +791,11 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                               if (!ok) return;
                               await loadAdminData(adminToken);
                               await onRefreshBootstrap();
+                              showToast(
+                                t.status === 'published'
+                                  ? 'Voyage passé en brouillon'
+                                  : 'Voyage publié'
+                              );
                             }}
                             className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
                               t.status === 'published'
@@ -748,6 +830,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                                     if (!ok) return;
                                     await loadAdminData(adminToken);
                                     await onRefreshBootstrap();
+                                    showToast('Mise en avant mise à jour');
                                   }}
                                   className={`px-2 py-0.5 rounded border font-semibold ${
                                     active
@@ -820,7 +903,10 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                 <button
                   type="button"
                   onClick={async () => {
-                    if (!newCategoryTitle.trim()) return;
+                    if (!newCategoryTitle.trim()) {
+                      showToast('Veuillez saisir le titre de la catégorie.', 'error');
+                      return;
+                    }
                     const ok = await adminRequest('/api/admin/categories', {
                       method: 'POST',
                       headers: {
@@ -860,7 +946,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                         <button
                           type="button"
                           onClick={async () => {
-                            await fetch(`/api/admin/categories/${cat.id}`, {
+                            const ok = await adminRequest(`/api/admin/categories/${cat.id}`, {
                               method: 'PUT',
                               headers: {
                                 'Content-Type': 'application/json',
@@ -868,8 +954,10 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                               },
                               body: JSON.stringify({ ...cat, is_active: !cat.is_active }),
                             });
+                            if (!ok) return;
                             await loadAdminData(adminToken);
                             await onRefreshBootstrap();
+                            showToast(cat.is_active ? 'Catégorie masquée' : 'Catégorie activée');
                           }}
                           className="p-1.5 rounded-lg border border-slate-200 text-slate-600"
                           title={cat.is_active ? 'Désactiver' : 'Activer'}
@@ -883,12 +971,14 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                         <button
                           type="button"
                           onClick={async () => {
-                            await fetch(`/api/admin/categories/${cat.id}`, {
+                            const ok = await adminRequest(`/api/admin/categories/${cat.id}`, {
                               method: 'DELETE',
                               headers: { Authorization: `Bearer ${adminToken}` },
                             });
+                            if (!ok) return;
                             await loadAdminData(adminToken);
                             await onRefreshBootstrap();
+                            showToast('Catégorie supprimée');
                           }}
                           className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
                         >
@@ -906,10 +996,11 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                         className="sr-only"
                         onChange={async (e: ChangeEvent<HTMLInputElement>) => {
                           const file = e.target.files?.[0];
+                          e.target.value = '';
                           if (!file) return;
                           const url = await uploadSingleImage(file);
                           if (!url) return;
-                          await fetch(`/api/admin/categories/${cat.id}`, {
+                          const ok = await adminRequest(`/api/admin/categories/${cat.id}`, {
                             method: 'PUT',
                             headers: {
                               'Content-Type': 'application/json',
@@ -917,6 +1008,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                             },
                             body: JSON.stringify({ ...cat, image_url: url }),
                           });
+                          if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
                           showToast('Image mise à jour');
@@ -1017,64 +1109,58 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                 </h2>
                 <div className="space-y-2">
                   {[...sectionsDraft]
-                    .sort((a, b) => a.sort_order - b.sort_order)
-                    .map((sec, idx, arr) => (
-                      <div
-                        key={sec.id}
-                        className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/40"
-                      >
-                        <div className="flex items-center gap-3">
-                          <input
-                            type="checkbox"
-                            checked={sec.is_visible}
-                            onChange={(e) =>
-                              setSectionsDraft(
-                                sectionsDraft.map((s) =>
-                                  s.id === sec.id ? { ...s, is_visible: e.target.checked } : s
+                    .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id)
+                    .map((sec, idx, arr) => {
+                      const moveSection = (dir: -1 | 1) => {
+                        const targetIdx = idx + dir;
+                        if (targetIdx < 0 || targetIdx >= arr.length) return;
+                        const reordered = [...arr];
+                        const [moved] = reordered.splice(idx, 1);
+                        reordered.splice(targetIdx, 0, moved);
+                        setSectionsDraft(
+                          reordered.map((item, i) => ({ ...item, sort_order: i + 1 }))
+                        );
+                      };
+                      return (
+                        <div
+                          key={sec.id}
+                          className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/40"
+                        >
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="checkbox"
+                              checked={sec.is_visible}
+                              onChange={(e) =>
+                                setSectionsDraft(
+                                  sectionsDraft.map((s) =>
+                                    s.id === sec.id ? { ...s, is_visible: e.target.checked } : s
+                                  )
                                 )
-                              )
-                            }
-                          />
-                          <span className="text-sm font-medium text-slate-800">{sec.label}</span>
+                              }
+                            />
+                            <span className="text-sm font-medium text-slate-800">{sec.label}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => moveSection(-1)}
+                              className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30"
+                            >
+                              <ArrowUp className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === arr.length - 1}
+                              onClick={() => moveSection(1)}
+                              className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30"
+                            >
+                              <ArrowDown className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => {
-                              const prevItem = arr[idx - 1];
-                              setSectionsDraft(
-                                sectionsDraft.map((s) => {
-                                  if (s.id === sec.id) return { ...s, sort_order: prevItem.sort_order };
-                                  if (s.id === prevItem.id) return { ...s, sort_order: sec.sort_order };
-                                  return s;
-                                })
-                              );
-                            }}
-                            className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30"
-                          >
-                            <ArrowUp className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === arr.length - 1}
-                            onClick={() => {
-                              const nextItem = arr[idx + 1];
-                              setSectionsDraft(
-                                sectionsDraft.map((s) => {
-                                  if (s.id === sec.id) return { ...s, sort_order: nextItem.sort_order };
-                                  if (s.id === nextItem.id) return { ...s, sort_order: sec.sort_order };
-                                  return s;
-                                })
-                              );
-                            }}
-                            className="p-1.5 rounded hover:bg-slate-200 disabled:opacity-30"
-                          >
-                            <ArrowDown className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                 </div>
 
                 <button
@@ -1174,7 +1260,8 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                             <select
                               value={b.status}
                               onChange={async (e) => {
-                                await fetch(`/api/admin/bookings/${b.id}`, {
+                                const noteValue = internalNotesDraft[b.id] ?? b.internal_notes ?? '';
+                                const ok = await adminRequest(`/api/admin/bookings/${b.id}`, {
                                   method: 'PATCH',
                                   headers: {
                                     'Content-Type': 'application/json',
@@ -1182,9 +1269,10 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                                   },
                                   body: JSON.stringify({
                                     status: e.target.value,
-                                    internal_notes: b.internal_notes,
+                                    internal_notes: noteValue,
                                   }),
                                 });
+                                if (!ok) return;
                                 await loadAdminData(adminToken);
                                 showToast('Statut mis à jour');
                               }}
@@ -1214,17 +1302,63 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                             <button
                               type="button"
                               onClick={async () => {
-                                await fetch(`/api/admin/bookings/${b.id}`, {
+                                const ok = await adminRequest(`/api/admin/bookings/${b.id}`, {
                                   method: 'DELETE',
                                   headers: { Authorization: `Bearer ${adminToken}` },
                                 });
+                                if (!ok) return;
                                 await loadAdminData(adminToken);
+                                showToast('Réservation supprimée');
                               }}
                               className="p-2 rounded-lg text-red-500 hover:bg-red-50"
+                              title="Supprimer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
                           </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row gap-2 sm:items-end">
+                          <div className="flex-1">
+                            <label className="block text-[11px] font-semibold text-slate-500 mb-1">
+                              Note interne (visible uniquement par l&apos;équipe)
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={internalNotesDraft[b.id] ?? b.internal_notes ?? ''}
+                              onChange={(e) =>
+                                setInternalNotesDraft((prev) => ({
+                                  ...prev,
+                                  [b.id]: e.target.value,
+                                }))
+                              }
+                              placeholder="Ex. Client rappelé, acompte en attente..."
+                              className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const noteValue = internalNotesDraft[b.id] ?? b.internal_notes ?? '';
+                              const ok = await adminRequest(`/api/admin/bookings/${b.id}`, {
+                                method: 'PATCH',
+                                headers: {
+                                  'Content-Type': 'application/json',
+                                  Authorization: `Bearer ${adminToken}`,
+                                },
+                                body: JSON.stringify({
+                                  status: b.status,
+                                  internal_notes: noteValue,
+                                }),
+                              });
+                              if (!ok) return;
+                              await loadAdminData(adminToken);
+                              showToast('Note interne enregistrée');
+                            }}
+                            className="px-3.5 py-2 rounded-lg bg-[#EAF3FA] text-[#2B70A8] hover:bg-[#d8eaf7] text-xs font-semibold whitespace-nowrap"
+                          >
+                            Enregistrer la note
+                          </button>
                         </div>
                       </div>
                     );
@@ -1271,7 +1405,10 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                 <button
                   type="button"
                   onClick={async () => {
-                    if (!newTestAuthor.trim() || !newTestComment.trim()) return;
+                    if (!newTestAuthor.trim() || !newTestComment.trim()) {
+                      showToast('Veuillez saisir le nom du client et le commentaire.', 'error');
+                      return;
+                    }
                     const ok = await adminRequest('/api/admin/testimonials', {
                       method: 'POST',
                       headers: {
@@ -1341,6 +1478,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                           if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
+                          showToast(t.is_published ? 'Avis masqué' : 'Avis publié');
                         }}
                         className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
                           t.is_published
@@ -1360,6 +1498,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                           if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
+                          showToast('Avis supprimé');
                         }}
                         className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
                       >
@@ -1399,8 +1538,11 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                   <button
                     type="button"
                     onClick={async () => {
-                      if (!newTeamName.trim() || !newTeamRole.trim()) return;
-                      await fetch('/api/admin/team', {
+                      if (!newTeamName.trim() || !newTeamRole.trim()) {
+                        showToast('Veuillez saisir le nom et la fonction du membre.', 'error');
+                        return;
+                      }
+                      const ok = await adminRequest('/api/admin/team', {
                         method: 'POST',
                         headers: {
                           'Content-Type': 'application/json',
@@ -1413,11 +1555,13 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                           sort_order: team.length + 1,
                         }),
                       });
+                      if (!ok) return;
                       setNewTeamName('');
                       setNewTeamRole('');
                       setNewTeamBio('');
                       await loadAdminData(adminToken);
                       await onRefreshBootstrap();
+                      showToast('Membre ajouté');
                     }}
                     className="px-4 py-2 rounded-xl bg-[#2B70A8] text-white text-xs font-semibold"
                   >
@@ -1447,12 +1591,14 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       <button
                         type="button"
                         onClick={async () => {
-                          await fetch(`/api/admin/team/${m.id}`, {
+                          const ok = await adminRequest(`/api/admin/team/${m.id}`, {
                             method: 'DELETE',
                             headers: { Authorization: `Bearer ${adminToken}` },
                           });
+                          if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
+                          showToast('Membre supprimé');
                         }}
                         className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
                       >
@@ -1487,7 +1633,10 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                   <button
                     type="button"
                     onClick={async () => {
-                      if (!newFaqQ.trim() || !newFaqA.trim()) return;
+                      if (!newFaqQ.trim() || !newFaqA.trim()) {
+                        showToast('Veuillez saisir la question et la réponse.', 'error');
+                        return;
+                      }
                       const ok = await adminRequest('/api/admin/faqs', {
                         method: 'POST',
                         headers: {
@@ -1540,6 +1689,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                           if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
+                          showToast('Question supprimée');
                         }}
                         className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
                       >
@@ -1566,10 +1716,11 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       className="sr-only"
                       onChange={async (e: ChangeEvent<HTMLInputElement>) => {
                         const file = e.target.files?.[0];
+                        e.target.value = '';
                         if (!file) return;
                         const url = await uploadSingleImage(file);
                         if (!url) return;
-                        await fetch('/api/admin/instagram', {
+                        const ok = await adminRequest('/api/admin/instagram', {
                           method: 'POST',
                           headers: {
                             'Content-Type': 'application/json',
@@ -1577,8 +1728,10 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                           },
                           body: JSON.stringify({ image_url: url, caption: 'Souvenir AL TOUGHA' }),
                         });
+                        if (!ok) return;
                         await loadAdminData(adminToken);
                         await onRefreshBootstrap();
+                        showToast('Photo Instagram ajoutée');
                       }}
                     />
                   </label>
@@ -1591,12 +1744,14 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       <button
                         type="button"
                         onClick={async () => {
-                          await fetch(`/api/admin/instagram/${p.id}`, {
+                          const ok = await adminRequest(`/api/admin/instagram/${p.id}`, {
                             method: 'DELETE',
                             headers: { Authorization: `Bearer ${adminToken}` },
                           });
+                          if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
+                          showToast('Photo Instagram supprimée');
                         }}
                         className="absolute top-1.5 right-1.5 p-1.5 rounded-full bg-red-600 text-white opacity-90"
                       >
@@ -1640,9 +1795,13 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       className="sr-only"
                       onChange={async (e: ChangeEvent<HTMLInputElement>) => {
                         const file = e.target.files?.[0];
+                        e.target.value = '';
                         if (!file) return;
                         const url = await uploadSingleImage(file);
-                        if (url) setSiteDraft({ ...siteDraft, logo_url: url });
+                        if (url) {
+                          setSiteDraft({ ...siteDraft, logo_url: url });
+                          showToast('Logo téléversé — pensez à enregistrer les paramètres');
+                        }
                       }}
                     />
                   </label>

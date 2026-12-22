@@ -28,24 +28,32 @@ export default function App() {
 
   const loadData = useCallback(async () => {
     try {
-      const [bootRes, tripsRes] = await Promise.all([
-        fetch('/api/bootstrap', { cache: 'no-store' }),
-        fetch('/api/trips?limit=24', { cache: 'no-store' }),
-      ]);
-      if (!bootRes.ok || !tripsRes.ok) {
-        const failedRes = !bootRes.ok ? bootRes : tripsRes;
+      const bootRes = await fetch('/api/bootstrap?includeTrips=1', { cache: 'no-store' });
+      if (!bootRes.ok) {
         let serverMsg = 'Impossible de charger les données.';
         try {
-          const errJson = (await failedRes.json()) as { error?: string };
+          const errJson = (await bootRes.json()) as { error?: string };
           if (errJson?.error) serverMsg = errJson.error;
         } catch {
           // Garde le message par défaut si la réponse n'est pas en JSON
         }
         throw new Error(serverMsg);
       }
-      const [bootJson, tripsJson] = await Promise.all([bootRes.json(), tripsRes.json()]);
-      setBootstrap(bootJson);
-      setPublishedTrips(tripsJson.trips ?? []);
+      const bootJson = (await bootRes.json()) as BootstrapData & {
+        initialTrips?: TripSummary[];
+      };
+      if (Array.isArray(bootJson.initialTrips)) {
+        const { initialTrips, ...rest } = bootJson;
+        setBootstrap(rest);
+        setPublishedTrips(initialTrips);
+      } else {
+        setBootstrap(bootJson);
+        const tripsRes = await fetch('/api/trips?limit=24', { cache: 'no-store' });
+        if (tripsRes.ok) {
+          const tripsJson = await tripsRes.json();
+          setPublishedTrips(tripsJson.trips ?? []);
+        }
+      }
       setLoadError('');
     } catch (err) {
       setLoadError(
@@ -144,9 +152,50 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-3 text-slate-500">
-        <div className="w-8 h-8 border-2 border-[#2B70A8] border-t-transparent rounded-full animate-spin" />
-        <p className="text-sm font-medium">Chargement d&apos;AL TOUGHA...</p>
+      <div className="min-h-screen bg-white text-slate-900 flex flex-col">
+        <div className="border-b border-slate-100">
+          <div className="max-w-[1240px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+            <span className="font-display font-extrabold text-lg tracking-tight text-slate-900">
+              AL TOUGHA
+            </span>
+            <div className="hidden md:flex items-center gap-6">
+              <div className="h-3 w-14 rounded bg-slate-100 animate-pulse" />
+              <div className="h-3 w-20 rounded bg-slate-100 animate-pulse" />
+              <div className="h-3 w-20 rounded bg-slate-100 animate-pulse" />
+              <div className="h-3 w-16 rounded bg-slate-100 animate-pulse" />
+            </div>
+            <div className="h-8 w-20 rounded-lg bg-slate-100 animate-pulse" />
+          </div>
+        </div>
+        <div className="max-w-[1240px] w-full mx-auto px-4 sm:px-6 py-10 sm:py-14 grid lg:grid-cols-12 gap-8 items-center">
+          <div className="lg:col-span-7 space-y-5">
+            <div className="h-6 w-48 rounded-full bg-[#EAF3FA] animate-pulse" />
+            <div className="space-y-3">
+              <div className="h-10 w-11/12 rounded-xl bg-slate-100 animate-pulse" />
+              <div className="h-10 w-3/4 rounded-xl bg-slate-100 animate-pulse" />
+            </div>
+            <div className="h-4 w-5/6 rounded bg-slate-100 animate-pulse" />
+            <div className="flex gap-3 pt-2">
+              <div className="h-11 w-40 rounded-xl bg-[#2B70A8]/20 animate-pulse" />
+              <div className="h-11 w-36 rounded-xl bg-slate-100 animate-pulse" />
+            </div>
+          </div>
+          <div className="lg:col-span-5">
+            <div className="aspect-[4/3] w-full rounded-3xl bg-slate-100 animate-pulse" />
+          </div>
+        </div>
+        <div className="max-w-[1240px] w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="rounded-2xl border border-slate-100 overflow-hidden bg-white">
+              <div className="aspect-[16/10] bg-slate-100 animate-pulse" />
+              <div className="p-4 space-y-3">
+                <div className="h-4 w-3/4 rounded bg-slate-100 animate-pulse" />
+                <div className="h-3 w-1/2 rounded bg-slate-100 animate-pulse" />
+                <div className="h-6 w-1/3 rounded bg-slate-100 animate-pulse" />
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }

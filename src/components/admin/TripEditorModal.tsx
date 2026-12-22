@@ -121,9 +121,18 @@ export function TripEditorModal({
         const res = await fetch(`/api/admin/trips/${tripId}`, {
           headers: { Authorization: `Bearer ${adminToken}` },
         });
-        const data = await res.json();
-        if (!active || !res.ok) return;
-        const t = data.trip as TripDetail;
+        let data: { error?: string; trip?: TripDetail } = {};
+        try {
+          data = await res.json();
+        } catch {
+          // Ignore parse error
+        }
+        if (!active) return;
+        if (!res.ok || !data.trip) {
+          setErrorMsg(data.error || 'Impossible de charger les données de ce voyage.');
+          return;
+        }
+        const t = data.trip;
         setForm({
           category_id: t.category_id ?? '',
           title: t.title,
@@ -158,6 +167,8 @@ export function TripEditorModal({
         setInclusions(t.inclusions.map((x) => x.label));
         setExclusions(t.exclusions.map((x) => x.label));
         setSections(t.sections);
+      } catch {
+        if (active) setErrorMsg('Erreur réseau lors du chargement du voyage.');
       } finally {
         if (active) setLoading(false);
       }
@@ -176,22 +187,34 @@ export function TripEditorModal({
     setUploading(true);
     setErrorMsg('');
     try {
+      const CHUNK_SIZE = 10;
       const collected: TripImage[] = [];
-      for (const file of files) {
+      for (let i = 0; i < files.length; i += CHUNK_SIZE) {
+        const chunk = files.slice(i, i + CHUNK_SIZE);
         const fd = new FormData();
-        fd.append('files', file);
+        for (const file of chunk) {
+          fd.append('files', file);
+        }
         const res = await fetch('/api/admin/upload', {
           method: 'POST',
           headers: { Authorization: `Bearer ${adminToken}` },
           body: fd,
         });
-        const data = await res.json();
+        let data: { error?: string; images?: TripImage[] } = {};
+        try {
+          data = await res.json();
+        } catch {
+          // Ignore parse error
+        }
         if (!res.ok) {
-          setErrorMsg(data.error || `Échec du téléversement de ${file.name}.`);
+          setErrorMsg(
+            data.error ||
+              `Échec du téléversement du lot (${chunk.map((f) => f.name).join(', ')}).`
+          );
           break;
         }
         if (Array.isArray(data.images)) {
-          collected.push(...(data.images as TripImage[]));
+          collected.push(...data.images);
         }
       }
       if (collected.length > 0) {
@@ -224,15 +247,48 @@ export function TripEditorModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+
+    const titleTrimmed = form.title.trim();
+    const destinationTrimmed = form.destination.trim();
+    if (!titleTrimmed || !destinationTrimmed) {
+      setTab('general');
+      setErrorMsg('Le nom du voyage et la destination sont obligatoires.');
+      return;
+    }
+
+    const basePriceNum = Number(form.base_price);
+    if (!Number.isFinite(basePriceNum) || basePriceNum < 0) {
+      setTab('general');
+      setErrorMsg('Le prix de base doit être un nombre positif ou nul.');
+      return;
+    }
+
+    let oldPriceNum: number | null = null;
+    if (form.old_price !== '') {
+      oldPriceNum = Number(form.old_price);
+      if (!Number.isFinite(oldPriceNum) || oldPriceNum < 0) {
+        setTab('general');
+        setErrorMsg("L'ancien prix barré doit être un nombre positif ou nul.");
+        return;
+      }
+    }
+
+    const invalidPackage = packages.find((p) => !p.name.trim() || !Number.isFinite(Number(p.price)) || Number(p.price) < 0);
+    if (invalidPackage) {
+      setTab('packages');
+      setErrorMsg('Chaque formule doit avoir un nom et un prix positif ou nul.');
+      return;
+    }
+
     setSaving(true);
 
     const payload = {
       category_id: form.category_id ? Number(form.category_id) : null,
-      title: form.title,
-      slug: form.slug,
+      title: titleTrimmed,
+      slug: form.slug.trim(),
       short_description: form.short_description,
       full_description: form.full_description,
-      destination: form.destination,
+      destination: destinationTrimmed,
       region: form.region,
       itinerary_steps: form.itinerary_steps_text
         .split(',')
@@ -242,8 +298,8 @@ export function TripEditorModal({
       participants_range: form.participants_range,
       departure_cities: form.departure_cities,
       promo_banner_text: form.promo_banner_text,
-      base_price: Number(form.base_price) || 0,
-      old_price: form.old_price !== '' ? Number(form.old_price) : null,
+      base_price: basePriceNum,
+      old_price: oldPriceNum,
       offer_valid_until: form.offer_valid_until,
       status: form.status,
       is_featured: form.is_featured,
@@ -273,15 +329,20 @@ export function TripEditorModal({
         },
         body: JSON.stringify(payload),
       });
-      const data = await res.json();
+      let data: { error?: string } = {};
+      try {
+        data = await res.json();
+      } catch {
+        // Ignore parse error
+      }
       if (!res.ok) {
-        setErrorMsg(data.error || 'Impossible d\'enregistrer le voyage.');
+        setErrorMsg(data.error || "Impossible d'enregistrer le voyage.");
       } else {
         onSaved();
         onClose();
       }
     } catch {
-      setErrorMsg('Erreur lors de l\'enregistrement.');
+      setErrorMsg("Erreur réseau lors de l'enregistrement.");
     } finally {
       setSaving(false);
     }
