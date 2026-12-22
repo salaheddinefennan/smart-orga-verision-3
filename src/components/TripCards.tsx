@@ -22,12 +22,17 @@ interface CardNavProps {
 }
 
 export function FeaturedTripCompactCard({ trip, onOpenTrip }: CardNavProps) {
+  const discount =
+    trip.old_price && trip.old_price > trip.base_price
+      ? trip.old_price - trip.base_price
+      : 0;
+
   return (
     <article
       onClick={() => onOpenTrip(trip.slug)}
-      className="group cursor-pointer bg-white rounded-xl border border-amber-200/60 shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col"
+      className="group cursor-pointer h-full bg-white rounded-xl border border-amber-200/70 shadow-[0_2px_8px_rgba(15,23,42,0.04)] hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col"
     >
-      <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
+      <div className="relative aspect-[16/10] overflow-hidden bg-slate-100 shrink-0">
         <SafeImage
           src={trip.primary_image_card || trip.primary_image_large}
           alt={trip.title}
@@ -36,34 +41,48 @@ export function FeaturedTripCompactCard({ trip, onOpenTrip }: CardNavProps) {
         <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-slate-900/80 text-white text-[10px] font-bold tracking-wide uppercase">
           {FR_LOCALE.labels.featured}
         </span>
+        {discount > 0 && (
+          <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-[#109E61] text-white text-[10px] font-bold tabular-nums">
+            -{formatMad(discount)} MAD
+          </span>
+        )}
       </div>
 
-      <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+      <div className="p-4 lg:p-3.5 flex-1 flex flex-col justify-between gap-2.5">
         <div>
-          <h3 className="font-display font-bold text-[14.5px] leading-snug text-slate-900 line-clamp-2 group-hover:text-[#2B70A8] transition-colors">
+          <h3 className="font-display font-bold text-[14.5px] lg:text-[13.5px] leading-snug text-slate-900 line-clamp-2 group-hover:text-[#2B70A8] transition-colors">
             {trip.title}
           </h3>
-          <div className="mt-2.5 space-y-1 text-[12px] text-slate-500">
+          <div className="mt-2 space-y-1 text-[12px] lg:text-[11.5px] text-slate-500">
             <div className="flex items-center gap-1.5 truncate">
-              <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <Calendar className="w-3.5 h-3.5 text-amber-600/80 shrink-0" />
               <span className="truncate">{trip.primary_departure_label}</span>
             </div>
             <div className="flex items-center gap-1.5 truncate">
               <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span className="truncate">{trip.duration_label}</span>
             </div>
-            <div className="flex items-center gap-1.5 truncate">
-              <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="truncate">{trip.departure_cities}</span>
-            </div>
+            {trip.departure_cities && (
+              <div className="flex items-center gap-1.5 truncate">
+                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span className="truncate">{trip.departure_cities}</span>
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="pt-1 flex items-baseline gap-1">
-          <span className="font-display font-extrabold text-[17px] text-slate-900 tabular-nums">
-            {formatMad(trip.base_price)}
-          </span>
-          <span className="text-[11px] font-semibold text-slate-500">MAD</span>
+        <div className="pt-1.5 border-t border-slate-100/80 flex items-baseline justify-between gap-2">
+          <div className="flex items-baseline gap-1">
+            <span className="font-display font-extrabold text-[17px] lg:text-[16px] text-slate-900 tabular-nums">
+              {formatMad(trip.base_price)}
+            </span>
+            <span className="text-[11px] font-semibold text-slate-500">MAD</span>
+          </div>
+          {trip.old_price && trip.old_price > trip.base_price && (
+            <span className="text-[11px] text-slate-400 line-through tabular-nums">
+              {formatMad(trip.old_price)} MAD
+            </span>
+          )}
         </div>
       </div>
     </article>
@@ -84,31 +103,31 @@ export function StandardTripCard({ trip, onOpenTrip }: CardNavProps) {
   return (
     <article
       onClick={() => onOpenTrip(trip.slug)}
-      className="group cursor-pointer bg-white rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition-all duration-200 overflow-hidden flex flex-col"
+      className="group cursor-pointer h-full bg-white rounded-2xl border border-slate-200/85 shadow-[0_2px_12px_rgba(15,23,42,0.045)] hover:shadow-lg transition-all duration-200 overflow-hidden flex flex-col"
     >
-      <div className="relative aspect-[16/10] overflow-hidden bg-slate-100">
+      <div className="relative aspect-[16/10] lg:aspect-[4/3] overflow-hidden bg-slate-100 shrink-0">
         <SafeImage
           src={trip.primary_image_card || trip.primary_image_large}
           alt={trip.title}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-black/15 pointer-events-none" />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/15 pointer-events-none" />
 
         {trip.category_title && (
-          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-slate-900/75 backdrop-blur-xs text-white text-[11px] font-semibold">
+          <span className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-slate-900/75 backdrop-blur-xs text-white text-[10.5px] font-semibold">
             {trip.category_title}
           </span>
         )}
 
         {trip.is_popular && (
-          <span className="absolute top-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/95 text-slate-800 text-[11px] font-semibold shadow-xs">
+          <span className="absolute top-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white/95 text-slate-800 text-[10.5px] font-semibold shadow-xs">
             <Sparkles className="w-3 h-3 text-amber-500" />
             <span>{FR_LOCALE.labels.popular}</span>
           </span>
         )}
 
         {discount > 0 && (
-          <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-md bg-[#109E61] text-white text-[11.5px] font-bold tabular-nums">
+          <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-md bg-[#109E61] text-white text-[11px] font-bold tabular-nums">
             -{formatMad(discount)} MAD
           </span>
         )}
@@ -119,34 +138,44 @@ export function StandardTripCard({ trip, onOpenTrip }: CardNavProps) {
         </span>
       </div>
 
-      <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
+      <div className="p-4 lg:p-4.5 flex-1 flex flex-col justify-between gap-4">
         <div>
           <div className="flex items-center gap-1.5 text-[11.5px] text-slate-500 truncate mb-1.5">
             <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
             <span className="truncate">{routePreview}</span>
           </div>
 
-          <h3 className="font-display font-bold text-[15.5px] leading-snug text-slate-900 line-clamp-2 group-hover:text-[#2B70A8] transition-colors">
+          <h3 className="font-display font-bold text-[15.5px] lg:text-[16px] leading-[1.35] text-slate-900 line-clamp-2 min-h-[2.7em] group-hover:text-[#2B70A8] transition-colors">
             {trip.title}
           </h3>
 
-          <div className="mt-2.5 flex items-center gap-1.5 text-[12px] text-slate-500">
-            <Calendar className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span className="truncate">{trip.primary_departure_label}</span>
+          <div className="mt-2.5 space-y-1.5">
+            <div className="flex items-center gap-1.5 text-[12px] text-slate-600">
+              <Calendar className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+              <span className="truncate">{trip.primary_departure_label}</span>
+            </div>
+            {trip.departure_cities && (
+              <div className="flex items-center gap-1.5 text-[11.5px] text-slate-500 truncate">
+                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span className="truncate">Départ : {trip.departure_cities}</span>
+              </div>
+            )}
           </div>
         </div>
 
         <div className="pt-3 border-t border-slate-100">
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1">
-            <span>{FR_LOCALE.labels.perPersonAllInclusive}</span>
+          <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+            <span className="truncate">{FR_LOCALE.labels.perPersonAllInclusive}</span>
             {trip.old_price && trip.old_price > trip.base_price && (
-              <span className="line-through tabular-nums">{formatMad(trip.old_price)} MAD</span>
+              <span className="line-through tabular-nums shrink-0 ml-2">
+                {formatMad(trip.old_price)} MAD
+              </span>
             )}
           </div>
 
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-baseline gap-1">
-              <span className="font-display font-extrabold text-[19px] text-slate-900 tabular-nums">
+            <div className="flex items-baseline gap-1 shrink-0">
+              <span className="font-display font-extrabold text-[19px] lg:text-[20px] text-slate-900 tabular-nums">
                 {formatMad(trip.base_price)}
               </span>
               <span className="text-[11px] font-bold text-slate-600">MAD</span>
@@ -345,7 +374,7 @@ export function DiscoveryBannerCard({ imageUrl, onExplore }: DiscoveryBannerCard
   return (
     <div
       onClick={onExplore}
-      className="group cursor-pointer relative rounded-2xl overflow-hidden min-h-[360px] flex flex-col justify-between p-6 text-white shadow-sm hover:shadow-md transition-all"
+      className="group cursor-pointer relative h-full rounded-2xl overflow-hidden min-h-[340px] lg:min-h-[395px] flex flex-col justify-between p-6 text-white shadow-sm hover:shadow-md transition-all"
     >
       <SafeImage
         src={imageUrl || '/src/assets/images/trip_ouarzazate_kasbah_1797548137995.jpg'}

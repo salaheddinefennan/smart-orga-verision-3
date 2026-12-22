@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Calendar, Globe, MapPin, Menu, MessageCircle, X } from 'lucide-react';
+import { Calendar, Globe, Menu, MessageCircle, X } from 'lucide-react';
 import { FR_LOCALE } from '../i18n/fr';
 import type { SiteSettings } from '../types/travel';
 import { buildWhatsAppUrl } from '../utils/format';
@@ -34,17 +34,13 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-100">
-      {/* Barre supérieure d'informations */}
-      <div className="border-b border-slate-100 bg-slate-50/70 text-[12px] text-slate-600">
+      {/* Barre supérieure d'informations (conservée sur mobile/tablette) */}
+      <div className="lg:hidden border-b border-slate-100 bg-slate-50/70 text-[12px] text-slate-600">
         <div className="max-w-[1240px] mx-auto px-4 sm:px-6 h-9 flex items-center justify-between gap-4">
           <div className="flex items-center gap-5 min-w-0">
             <span className="inline-flex items-center gap-1.5 truncate">
               <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span className="truncate">{siteSettings.top_bar_departures}</span>
-            </span>
-            <span className="hidden lg:inline-flex items-center gap-1.5 truncate">
-              <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="truncate">{siteSettings.top_bar_destinations}</span>
             </span>
           </div>
 
@@ -77,35 +73,40 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
       </div>
 
       {/* Navigation principale */}
-      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 h-[68px] flex items-center justify-between gap-6">
+      <div className="max-w-[1240px] lg:max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 h-[68px] lg:h-[76px] flex items-center justify-between gap-6">
         {/* Emplacement logo officiel SMART ORGA */}
-        <button
-          type="button"
-          onClick={() => handleLink('/')}
-          className="flex items-center gap-2.5 shrink-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2B70A8] rounded-lg py-1"
-          aria-label={`Accueil ${agencyName}`}
-        >
-          {siteSettings.logo_url ? (
-            <img
-              src={siteSettings.logo_url}
-              alt={agencyName}
-              className="h-10 w-auto max-w-[170px] object-contain"
-              referrerPolicy="no-referrer"
-            />
-          ) : (
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-lg bg-[#2B70A8] text-white flex items-center justify-center font-display font-extrabold text-sm tracking-tight shadow-xs">
-                SO
+        <div className="flex items-center shrink-0 lg:w-[220px]">
+          <button
+            type="button"
+            onClick={() => handleLink('/')}
+            className="flex items-center gap-2.5 shrink-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2670A3] rounded-lg py-1"
+            aria-label={`Accueil ${agencyName}`}
+          >
+            {siteSettings.logo_url ? (
+              <img
+                src={siteSettings.logo_url}
+                alt={agencyName}
+                className="h-10 lg:h-11 w-auto max-w-[175px] object-contain"
+                referrerPolicy="no-referrer"
+              />
+            ) : (
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-lg bg-[#2670A3] text-white flex items-center justify-center font-display font-extrabold text-sm tracking-tight shadow-xs">
+                  SO
+                </div>
+                <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-slate-900 whitespace-nowrap">
+                  {agencyName}
+                </span>
               </div>
-              <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-slate-900 whitespace-nowrap">
-                {agencyName}
-              </span>
-            </div>
-          )}
-        </button>
+            )}
+          </button>
+        </div>
 
-        {/* Liens desktop */}
-        <nav className="hidden md:flex items-center gap-7" aria-label="Navigation principale">
+        {/* Liens desktop centrés horizontalement */}
+        <nav
+          className="hidden md:flex flex-1 items-center justify-center gap-6 lg:gap-9"
+          aria-label="Navigation principale"
+        >
           {navItems.map((item) => {
             const active =
               item.path === '/'
@@ -116,10 +117,10 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
                 key={item.path}
                 type="button"
                 onClick={() => handleLink(item.path)}
-                className={`text-[14px] font-medium whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
+                className={`text-[14px] lg:text-[14.5px] font-medium whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
                   active
-                    ? 'text-[#2B70A8] border-[#2B70A8]'
-                    : 'text-slate-600 border-transparent hover:text-slate-900'
+                    ? 'text-[#2670A3] border-[#2670A3] lg:border-transparent lg:font-semibold'
+                    : 'text-slate-600 lg:text-slate-700 border-transparent hover:text-[#2670A3]'
                 }`}
               >
                 {item.label}
@@ -129,12 +130,12 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
         </nav>
 
         {/* Zone droite : Sélecteur FR (prêt pour i18n) + Menu mobile */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center justify-end gap-3 shrink-0 lg:w-[220px]">
           <div
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-800 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 lg:px-3.5 lg:py-2 rounded-lg lg:rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] whitespace-nowrap"
             title="Langue active : Français"
           >
-            <Globe className="w-3.5 h-3.5 text-[#2B70A8]" />
+            <Globe className="w-3.5 h-3.5 text-[#2670A3]" />
             <span>FR</span>
           </div>
 

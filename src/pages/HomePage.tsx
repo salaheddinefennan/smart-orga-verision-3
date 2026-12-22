@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   Award,
@@ -22,6 +22,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { HorizontalSectionRow } from '../components/HorizontalSectionRow';
 import { ReviewModal } from '../components/ReviewModal';
 import { SafeImage } from '../components/SafeImage';
 import {
@@ -77,8 +78,6 @@ export function HomePage({
   const [openFaqId, setOpenFaqId] = useState<number | null>(faqs[0]?.id ?? null);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
 
-  const showcaseScrollRef = useRef<HTMLDivElement | null>(null);
-
   useEffect(() => {
     setRecentTrips(getRecentlyViewedTrips());
   }, []);
@@ -87,8 +86,8 @@ export function HomePage({
   const heroSlides = (featuredTrips.length > 0 ? featuredTrips : allPublishedTrips).slice(0, 3);
   const currentHeroSlide = heroSlides[heroSlideIndex % Math.max(1, heroSlides.length)];
 
-  const weeklyTrips = allPublishedTrips.filter((t) => t.is_weekly).slice(0, 3);
-  const specialOfferTrips = allPublishedTrips.filter((t) => t.is_special_offer).slice(0, 3);
+  const weeklyTrips = allPublishedTrips.filter((t) => t.is_weekly);
+  const specialOfferTrips = allPublishedTrips.filter((t) => t.is_special_offer);
 
   const showcaseCategory =
     categories.find((c) => c.id === homepageSettings.category_showcase_id) ?? categories[1] ?? categories[0];
@@ -152,21 +151,27 @@ export function HomePage({
     switch (sectionKey) {
       case 'hero':
         return (
-          <section key="hero" className="bg-white pt-8 pb-14 sm:pt-12 sm:pb-16">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <section
+            key="hero"
+            className="bg-gradient-to-b from-[#F8FAFD] via-white to-white pt-8 pb-14 sm:pt-12 sm:pb-16 lg:pt-14 lg:pb-16"
+          >
+            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 xl:gap-10 items-center">
               {/* Colonne gauche */}
-              <div className="lg:col-span-7 space-y-6">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#EAF3FA] text-[#2B70A8] text-[11px] font-bold tracking-wider uppercase">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#2B70A8]" />
+              <div className="lg:col-span-7 space-y-6 lg:space-y-6">
+                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#F1F6FA] border border-[#CFE0EE] text-[#26679A] text-[11px] sm:text-[11.5px] font-bold tracking-[0.06em] uppercase">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#26679A]" />
                   <span>{homepageSettings.hero_badge}</span>
                 </div>
 
-                <h1 className="font-display font-extrabold text-[clamp(2.15rem,4.2vw,3.5rem)] leading-[1.1] tracking-tight text-slate-900 [text-wrap:balance]">
-                  Voyagez en groupe et créez des souvenirs{' '}
-                  <span className="text-[#2B70A8]">avec Smart Orga</span>, pensés pour vous.
+                <h1 className="font-display font-extrabold text-[clamp(2.2rem,4.35vw,3.8rem)] leading-[1.08] tracking-[-0.025em] text-[#0B172A] max-w-[650px]">
+                  Voyagez en groupe{' '}
+                  <br className="hidden lg:inline" />
+                  <span className="text-[#2670A3]">et créez des souvenirs</span>{' '}
+                  <br className="hidden lg:inline" />
+                  avec Smart Orga
                 </h1>
 
-                <p className="text-[15.5px] sm:text-base text-slate-600 leading-relaxed max-w-xl">
+                <p className="text-[15.5px] sm:text-[16px] text-slate-600 leading-[1.68] max-w-[530px]">
                   {homepageSettings.hero_description}
                 </p>
 
@@ -174,7 +179,7 @@ export function HomePage({
                   <button
                     type="button"
                     onClick={() => onNavigate('/sejours')}
-                    className="px-6 py-3 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold inline-flex items-center gap-2 shadow-sm transition-colors whitespace-nowrap"
+                    className="px-6 py-3.5 rounded-xl bg-[#2670A3] hover:bg-[#1F5C87] text-white text-[14.5px] font-semibold inline-flex items-center gap-2.5 shadow-sm transition-colors whitespace-nowrap"
                   >
                     <span>{homepageSettings.hero_primary_cta_label}</span>
                     <ArrowRight className="w-4 h-4" />
@@ -183,7 +188,7 @@ export function HomePage({
                   <button
                     type="button"
                     onClick={() => onNavigate('/sejours?popular=1')}
-                    className="px-5 py-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+                    className="px-6 py-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-[14.5px] font-semibold inline-flex items-center gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors whitespace-nowrap"
                   >
                     <Sparkles className="w-4 h-4 text-amber-500" />
                     <span>{homepageSettings.hero_secondary_cta_label}</span>
@@ -191,28 +196,30 @@ export function HomePage({
                 </div>
 
                 {/* Chiffres clés */}
-                <div className="grid grid-cols-3 gap-4 pt-2 max-w-lg">
+                <div className="border-t border-slate-100 pt-5 mt-1 grid grid-cols-3 gap-4 sm:gap-6 max-w-[560px]">
                   {safeStats.map((st, idx) => {
                     const iconStyles =
                       st.tone === 'emerald'
-                        ? 'bg-emerald-50 text-[#109E61]'
+                        ? 'bg-[#ECFDF5] text-[#109E61]'
                         : st.tone === 'amber'
-                          ? 'bg-amber-50 text-amber-600'
-                          : 'bg-[#EAF3FA] text-[#2B70A8]';
+                          ? 'bg-[#FFFBEB] text-[#D97706]'
+                          : 'bg-[#EFF6FB] text-[#2670A3]';
                     const IconComp =
                       st.tone === 'emerald' ? Award : st.tone === 'amber' ? Compass : Users;
                     return (
-                      <div key={idx} className="flex items-center gap-2.5">
+                      <div key={idx} className="flex items-center gap-3">
                         <div
-                          className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${iconStyles}`}
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconStyles}`}
                         >
                           <IconComp className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <div className="font-display font-extrabold text-sm sm:text-base text-slate-900 tabular-nums leading-tight">
+                          <div className="font-display font-extrabold text-[15px] sm:text-[17px] text-[#0B172A] tabular-nums leading-tight">
                             {st.value}
                           </div>
-                          <div className="text-[11px] text-slate-500 truncate">{st.label}</div>
+                          <div className="text-[11.5px] sm:text-[12px] text-slate-500 truncate mt-0.5">
+                            {st.label}
+                          </div>
                         </div>
                       </div>
                     );
@@ -220,8 +227,8 @@ export function HomePage({
                 </div>
 
                 {/* Raccourcis catégories */}
-                <div className="pt-2 space-y-2.5">
-                  <p className="text-[11px] font-bold tracking-wider uppercase text-slate-400">
+                <div className="pt-1 space-y-2.5 max-w-[600px]">
+                  <p className="text-[11px] font-bold tracking-[0.06em] uppercase text-slate-400">
                     Explorer par univers :
                   </p>
                   <div className="flex flex-wrap gap-2">
@@ -231,7 +238,7 @@ export function HomePage({
                             key={cat.id}
                             type="button"
                             onClick={() => onNavigate(`/sejours?category=${cat.slug}`)}
-                            className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:border-[#2B70A8] hover:text-[#2B70A8] text-xs font-medium text-slate-700 transition-colors whitespace-nowrap"
+                            className="px-3.5 py-1.5 rounded-lg border border-slate-200/90 bg-white hover:border-[#2670A3] hover:text-[#2670A3] text-[12.5px] font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors whitespace-nowrap"
                           >
                             {cat.title}
                           </button>
@@ -246,7 +253,7 @@ export function HomePage({
                             key={dest.label}
                             type="button"
                             onClick={() => onNavigate(dest.path)}
-                            className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:border-[#2B70A8] hover:text-[#2B70A8] text-xs font-medium text-slate-700 transition-colors whitespace-nowrap"
+                            className="px-3.5 py-1.5 rounded-lg border border-slate-200/90 bg-white hover:border-[#2670A3] hover:text-[#2670A3] text-[12.5px] font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors whitespace-nowrap"
                           >
                             {dest.label}
                           </button>
@@ -256,11 +263,11 @@ export function HomePage({
               </div>
 
               {/* Colonne droite : Grande carte voyage mis en avant (toujours affichée) */}
-              <div className="lg:col-span-5">
+              <div className="lg:col-span-5 flex lg:justify-end">
                 {currentHeroSlide ? (
                   <div
                     onClick={() => onOpenTrip(currentHeroSlide.slug)}
-                    className="group cursor-pointer relative rounded-2xl overflow-hidden shadow-xl aspect-[4/4.4] bg-slate-900"
+                    className="group cursor-pointer relative w-full lg:max-w-[490px] rounded-[24px] overflow-hidden shadow-[0_24px_48px_-12px_rgba(15,23,42,0.22)] aspect-[4/4.35] bg-slate-900"
                   >
                     <SafeImage
                       src={currentHeroSlide.primary_image_large || currentHeroSlide.primary_image_card}
@@ -269,12 +276,12 @@ export function HomePage({
                       fetchPriority="high"
                       className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-900/35 to-black/15" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-900/40 via-45% to-transparent" />
 
-                    {/* Indicateurs carrousel */}
+                    {/* Indicateurs carrousel en haut à droite */}
                     {heroSlides.length > 1 && (
                       <div
-                        className="absolute top-4 right-4 z-10 flex items-center gap-1.5 bg-black/30 backdrop-blur-xs px-2.5 py-1.5 rounded-full"
+                        className="absolute top-4 right-4 z-10 flex items-center gap-1.5 bg-slate-900/45 backdrop-blur-xs px-2.5 py-1.5 rounded-full"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {heroSlides.map((slide, idx) => (
@@ -286,30 +293,60 @@ export function HomePage({
                             className={`h-1.5 rounded-full transition-all ${
                               idx === heroSlideIndex % heroSlides.length
                                 ? 'w-5 bg-white'
-                                : 'w-1.5 bg-white/50 hover:bg-white/80'
+                                : 'w-1.5 bg-white/55 hover:bg-white/85'
                             }`}
                           />
                         ))}
                       </div>
                     )}
 
+                    {/* Flèches gauche / droite du carrousel */}
+                    {heroSlides.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setHeroSlideIndex(
+                              (prev) => (prev - 1 + heroSlides.length) % heroSlides.length
+                            );
+                          }}
+                          aria-label="Voyage précédent"
+                          className="absolute left-3.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/30 hover:bg-white/50 backdrop-blur-xs text-white flex items-center justify-center transition-colors"
+                        >
+                          <ChevronLeft className="w-5 h-5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setHeroSlideIndex((prev) => (prev + 1) % heroSlides.length);
+                          }}
+                          aria-label="Voyage suivant"
+                          className="absolute right-3.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/30 hover:bg-white/50 backdrop-blur-xs text-white flex items-center justify-center transition-colors"
+                        >
+                          <ChevronRight className="w-5 h-5" />
+                        </button>
+                      </>
+                    )}
+
                     {/* Contenu bas */}
-                    <div className="absolute inset-x-0 bottom-0 p-6 text-white space-y-3">
+                    <div className="absolute inset-x-0 bottom-0 p-6 sm:p-7 text-white space-y-2.5">
                       {currentHeroSlide.category_title && (
-                        <span className="inline-block px-2.5 py-1 rounded-md bg-[#2B70A8] text-white text-[10.5px] font-bold uppercase tracking-wider">
+                        <span className="inline-block px-3 py-1 rounded-full bg-[#2670A3] text-white text-[10.5px] font-bold uppercase tracking-wider">
                           {currentHeroSlide.category_title}
                         </span>
                       )}
 
-                      <h2 className="font-display font-extrabold text-xl sm:text-2xl leading-snug text-white line-clamp-2">
+                      <h2 className="font-display font-extrabold text-[22px] sm:text-[25px] leading-[1.2] text-white line-clamp-2">
                         {currentHeroSlide.title}
                       </h2>
 
-                      <p className="text-xs sm:text-[13px] text-slate-200 line-clamp-2 leading-relaxed">
+                      <p className="text-[13px] sm:text-[13.5px] text-slate-100/90 line-clamp-2 leading-relaxed">
                         {currentHeroSlide.short_description}
                       </p>
 
-                      <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-4 text-xs sm:text-sm">
+                      <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-4 text-xs sm:text-[13.5px]">
                         <span className="font-semibold text-white tabular-nums">
                           {currentHeroSlide.duration_label} · {formatMad(currentHeroSlide.base_price)} MAD
                         </span>
@@ -323,7 +360,7 @@ export function HomePage({
                 ) : (
                   <div
                     onClick={() => onNavigate('/voyage-prive')}
-                    className="group cursor-pointer relative rounded-2xl overflow-hidden shadow-xl aspect-[4/4.4] bg-slate-900"
+                    className="group cursor-pointer relative w-full lg:max-w-[490px] rounded-[24px] overflow-hidden shadow-[0_24px_48px_-12px_rgba(15,23,42,0.22)] aspect-[4/4.35] bg-slate-900"
                   >
                     <SafeImage
                       src={DEMO_HERO_FALLBACK_IMAGE}
@@ -332,18 +369,18 @@ export function HomePage({
                       fetchPriority="high"
                       className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-900/35 to-black/15" />
-                    <div className="absolute inset-x-0 bottom-0 p-6 text-white space-y-3">
-                      <span className="inline-block px-2.5 py-1 rounded-md bg-[#2B70A8] text-white text-[10.5px] font-bold uppercase tracking-wider">
+                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-900/40 via-45% to-transparent" />
+                    <div className="absolute inset-x-0 bottom-0 p-6 sm:p-7 text-white space-y-2.5">
+                      <span className="inline-block px-3 py-1 rounded-full bg-[#2670A3] text-white text-[10.5px] font-bold uppercase tracking-wider">
                         {agencyName}
                       </span>
-                      <h2 className="font-display font-extrabold text-xl sm:text-2xl leading-snug text-white">
+                      <h2 className="font-display font-extrabold text-[22px] sm:text-[25px] leading-[1.2] text-white">
                         Vivez l&apos;aventure authentique au Maroc
                       </h2>
-                      <p className="text-xs sm:text-[13px] text-slate-200 leading-relaxed">
+                      <p className="text-[13px] sm:text-[13.5px] text-slate-100/90 leading-relaxed">
                         Nos prochains départs organisés sont en préparation. Contactez-nous pour un itinéraire sur-mesure.
                       </p>
-                      <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-4 text-xs sm:text-sm">
+                      <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-4 text-xs sm:text-[13.5px]">
                         <span className="font-semibold text-white">Départs sur-mesure</span>
                         <span className="inline-flex items-center gap-1.5 font-semibold text-white group-hover:translate-x-0.5 transition-transform">
                           <span>Demander un devis</span>
@@ -360,245 +397,169 @@ export function HomePage({
 
       case 'featured':
         return (
-          <section key="featured" className="bg-[#FAF6EE] py-14 sm:py-16 border-y border-amber-100/70">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-7">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div className="space-y-1.5 max-w-2xl">
-                  <p className="text-[11px] font-bold tracking-wider uppercase text-amber-700">
-                    {homepageSettings.featured_kicker}
-                  </p>
-                  <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">
-                    {homepageSettings.featured_title}
-                  </h2>
-                  <p className="text-sm text-slate-600">{homepageSettings.featured_subtitle}</p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/sejours?featured=1')}
-                  className="self-start sm:self-auto px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-800 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+          <HorizontalSectionRow
+            key="featured"
+            kicker={homepageSettings.featured_kicker}
+            kickerClassName="text-amber-700"
+            title={homepageSettings.featured_title}
+            subtitle={homepageSettings.featured_subtitle}
+            accentBar={false}
+            ctaLabel={FR_LOCALE.labels.seeAllTrips}
+            onCtaClick={() => onNavigate('/sejours?featured=1')}
+            bgClassName="bg-[#FAF5EB] py-12 sm:py-14 lg:py-10 border-y border-amber-100/80"
+          >
+            {featuredTrips.length > 0 ? (
+              featuredTrips.map((trip) => (
+                <div
+                  key={trip.id}
+                  className={`w-[78%] sm:w-[46%] shrink-0 snap-start ${
+                    featuredTrips.length > 5
+                      ? 'lg:w-[calc((100%-80px)/5.18)]'
+                      : 'lg:w-[calc((100%-80px)/5)]'
+                  }`}
                 >
-                  <span>{FR_LOCALE.labels.seeAllTrips}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                  <FeaturedTripCompactCard trip={trip} onOpenTrip={onOpenTrip} />
+                </div>
+              ))
+            ) : (
+              <div className="w-full rounded-2xl border border-amber-200/70 bg-white p-8 text-center space-y-3">
+                <Compass className="w-8 h-8 text-amber-600/80 mx-auto" />
+                <h3 className="font-display font-bold text-base text-slate-900">
+                  Nouvelle sélection à venir
+                </h3>
+                <p className="text-sm text-slate-500 max-w-md mx-auto">
+                  Nos séjours à la une sont en cours de mise à jour. Découvrez notre catalogue ou demandez un voyage sur-mesure.
+                </p>
               </div>
-
-              {featuredTrips.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                  {featuredTrips.slice(0, 4).map((trip) => (
-                    <FeaturedTripCompactCard key={trip.id} trip={trip} onOpenTrip={onOpenTrip} />
-                  ))}
-                </div>
-              ) : (
-                <div className="rounded-2xl border border-amber-200/70 bg-white p-8 text-center space-y-3">
-                  <Compass className="w-8 h-8 text-amber-600/80 mx-auto" />
-                  <h3 className="font-display font-bold text-base text-slate-900">
-                    Nouvelle sélection à venir
-                  </h3>
-                  <p className="text-sm text-slate-500 max-w-md mx-auto">
-                    Nos séjours à la une sont en cours de mise à jour. Découvrez notre catalogue ou demandez un voyage sur-mesure.
-                  </p>
-                </div>
-              )}
-            </div>
-          </section>
+            )}
+          </HorizontalSectionRow>
         );
 
       case 'weekly':
         return (
-          <section key="weekly" className="bg-white py-14 sm:py-16">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-7">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="w-8 h-0.5 bg-[#2B70A8] mb-2" />
-                  <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">
-                    {homepageSettings.weekly_title}
-                  </h2>
-                  <p className="text-sm text-slate-500">{homepageSettings.weekly_subtitle}</p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/sejours?weekly=1')}
-                  className="self-start sm:self-auto px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+          <HorizontalSectionRow
+            key="weekly"
+            title={homepageSettings.weekly_title}
+            subtitle={homepageSettings.weekly_subtitle}
+            ctaLabel={FR_LOCALE.labels.seeAllTrips}
+            onCtaClick={() => onNavigate('/sejours?weekly=1')}
+            bgClassName="bg-white py-12 sm:py-14 lg:py-11"
+          >
+            {weeklyTrips.length > 0 ? (
+              weeklyTrips.map((trip) => (
+                <div
+                  key={trip.id}
+                  className="w-[82%] sm:w-[46%] lg:w-[calc((100%-80px)/4.22)] shrink-0 snap-start"
                 >
-                  <span>{FR_LOCALE.labels.seeAllTrips}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                  <StandardTripCard trip={trip} onOpenTrip={onOpenTrip} />
+                </div>
+              ))
+            ) : (
+              <div className="w-full lg:flex-1 min-w-[280px] rounded-2xl border border-slate-200/80 bg-slate-50/70 p-8 flex flex-col items-center justify-center text-center space-y-2.5">
+                <Compass className="w-8 h-8 text-[#2B70A8]/70" />
+                <h3 className="font-display font-bold text-base text-slate-900">
+                  Prochains départs en préparation
+                </h3>
+                <p className="text-sm text-slate-500 max-w-md">
+                  Aucun départ hebdomadaire n&apos;est publié pour le moment. Revenez bientôt ou contactez notre équipe.
+                </p>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {weeklyTrips.length > 0 ? (
-                  weeklyTrips.map((trip) => (
-                    <StandardTripCard key={trip.id} trip={trip} onOpenTrip={onOpenTrip} />
-                  ))
-                ) : (
-                  <div className="sm:col-span-1 lg:col-span-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-8 flex flex-col items-center justify-center text-center space-y-2.5">
-                    <Compass className="w-8 h-8 text-[#2B70A8]/70" />
-                    <h3 className="font-display font-bold text-base text-slate-900">
-                      Prochains départs en préparation
-                    </h3>
-                    <p className="text-sm text-slate-500 max-w-md">
-                      Aucun départ hebdomadaire n&apos;est publié pour le moment. Revenez bientôt ou contactez notre équipe.
-                    </p>
-                  </div>
-                )}
-                <DiscoveryBannerCard
-                  imageUrl={weeklyTrips[0]?.primary_image_card || DEMO_HERO_FALLBACK_IMAGE}
-                  onExplore={() => onNavigate('/sejours')}
-                />
-              </div>
+            )}
+            <div className="w-[82%] sm:w-[46%] lg:w-[calc((100%-80px)/4.22)] shrink-0 snap-start">
+              <DiscoveryBannerCard
+                imageUrl={weeklyTrips[0]?.primary_image_card || DEMO_HERO_FALLBACK_IMAGE}
+                onExplore={() => onNavigate('/sejours')}
+              />
             </div>
-          </section>
+          </HorizontalSectionRow>
         );
 
       case 'category_showcase':
         return (
-          <section key="category_showcase" className="bg-white py-10 sm:py-12">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-7">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="w-8 h-0.5 bg-[#2B70A8] mb-2" />
-                  <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">
-                    {showcaseCategory ? showcaseCategory.title : 'Désert, Sahara & Grand Sud'}
-                  </h2>
-                  <p className="text-sm text-slate-500">
-                    {showcaseCategory?.description || 'Merzouga, Ouarzazate, Dakhla et nuits étoilées.'}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-2 self-start sm:self-auto">
-                  {displayShowcaseTrips.length > 0 && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          showcaseScrollRef.current?.scrollBy({ left: -340, behavior: 'smooth' })
-                        }
-                        className="w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600"
-                        aria-label="Défiler à gauche"
-                      >
-                        <ChevronLeft className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          showcaseScrollRef.current?.scrollBy({ left: 340, behavior: 'smooth' })
-                        }
-                        className="w-9 h-9 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600"
-                        aria-label="Défiler à droite"
-                      >
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onNavigate(
-                        showcaseCategory ? `/sejours?category=${showcaseCategory.slug}` : '/sejours'
-                      )
-                    }
-                    className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap"
-                  >
-                    <span>{FR_LOCALE.labels.exploreAllTrips}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {displayShowcaseTrips.length > 0 ? (
+          <HorizontalSectionRow
+            key="category_showcase"
+            title={showcaseCategory ? showcaseCategory.title : 'Désert, Sahara & Grand Sud'}
+            subtitle={showcaseCategory?.description || 'Merzouga, Ouarzazate, Dakhla et nuits étoilées.'}
+            ctaLabel={FR_LOCALE.labels.exploreAllTrips}
+            onCtaClick={() =>
+              onNavigate(
+                showcaseCategory ? `/sejours?category=${showcaseCategory.slug}` : '/sejours'
+              )
+            }
+            bgClassName="bg-[#F7F9FC] py-12 sm:py-14 lg:py-11 border-y border-slate-100"
+          >
+            {displayShowcaseTrips.length > 0 ? (
+              displayShowcaseTrips.map((trip) => (
                 <div
-                  ref={showcaseScrollRef}
-                  className="flex gap-5 overflow-x-auto no-scrollbar pb-2 snap-x"
+                  key={trip.id}
+                  className="w-[82%] sm:w-[46%] lg:w-[calc((100%-80px)/4.22)] shrink-0 snap-start"
                 >
-                  {displayShowcaseTrips.map((trip) => (
-                    <div key={trip.id} className="min-w-[290px] sm:min-w-[300px] lg:w-[292px] shrink-0 snap-start flex">
-                      <div className="w-full flex">
-                        <StandardTripCard trip={trip} onOpenTrip={onOpenTrip} />
-                      </div>
-                    </div>
-                  ))}
-                  <div className="min-w-[270px] sm:min-w-[285px] shrink-0 snap-start">
-                    <DiscoveryBannerCard
-                      imageUrl={showcaseCategory?.image_url || DEMO_HERO_FALLBACK_IMAGE}
-                      onExplore={() => onNavigate('/sejours')}
-                    />
-                  </div>
+                  <StandardTripCard trip={trip} onOpenTrip={onOpenTrip} />
                 </div>
-              ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-4 gap-5">
-                  <div className="lg:col-span-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-8 flex flex-col items-center justify-center text-center space-y-2.5">
-                    <Compass className="w-8 h-8 text-[#2B70A8]/70" />
-                    <h3 className="font-display font-bold text-base text-slate-900">
-                      Itinéraires en cours de publication
-                    </h3>
-                    <p className="text-sm text-slate-500 max-w-md">
-                      Nos séjours pour cette destination seront affichés ici dès leur publication depuis le tableau de bord.
-                    </p>
-                  </div>
-                  <DiscoveryBannerCard
-                    imageUrl={showcaseCategory?.image_url || DEMO_HERO_FALLBACK_IMAGE}
-                    onExplore={() => onNavigate('/sejours')}
-                  />
-                </div>
-              )}
+              ))
+            ) : (
+              <div className="w-full lg:flex-1 min-w-[280px] rounded-2xl border border-slate-200/80 bg-slate-50/70 p-8 flex flex-col items-center justify-center text-center space-y-2.5">
+                <Compass className="w-8 h-8 text-[#2B70A8]/70" />
+                <h3 className="font-display font-bold text-base text-slate-900">
+                  Itinéraires en cours de publication
+                </h3>
+                <p className="text-sm text-slate-500 max-w-md">
+                  Nos séjours pour cette destination seront affichés ici dès leur publication depuis le tableau de bord.
+                </p>
+              </div>
+            )}
+            <div className="w-[82%] sm:w-[46%] lg:w-[calc((100%-80px)/4.22)] shrink-0 snap-start">
+              <DiscoveryBannerCard
+                imageUrl={showcaseCategory?.image_url || DEMO_HERO_FALLBACK_IMAGE}
+                onExplore={() => onNavigate('/sejours')}
+              />
             </div>
-          </section>
+          </HorizontalSectionRow>
         );
 
       case 'special_offers':
         return (
-          <section key="special_offers" className="bg-white py-14 sm:py-16">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-7">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div className="space-y-1.5">
-                  <div className="w-8 h-0.5 bg-[#2B70A8] mb-2" />
-                  <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">
-                    {homepageSettings.special_offers_title}
-                  </h2>
-                  <p className="text-sm text-slate-500">{homepageSettings.special_offers_subtitle}</p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/sejours?special=1')}
-                  className="self-start sm:self-auto px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+          <HorizontalSectionRow
+            key="special_offers"
+            title={homepageSettings.special_offers_title}
+            subtitle={homepageSettings.special_offers_subtitle}
+            ctaLabel={FR_LOCALE.labels.seeAllOffers}
+            onCtaClick={() => onNavigate('/sejours?special=1')}
+            bgClassName="bg-white py-12 sm:py-14 lg:py-11"
+          >
+            {specialOfferTrips.length > 0 ? (
+              specialOfferTrips.map((trip) => (
+                <div
+                  key={trip.id}
+                  className="w-[82%] sm:w-[46%] lg:w-[calc((100%-80px)/4.22)] shrink-0 snap-start"
                 >
-                  <span>{FR_LOCALE.labels.seeAllOffers}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
+                  <StandardTripCard trip={trip} onOpenTrip={onOpenTrip} />
+                </div>
+              ))
+            ) : (
+              <div className="w-full lg:flex-1 min-w-[280px] rounded-2xl border border-slate-200/80 bg-slate-50/70 p-8 flex flex-col items-center justify-center text-center space-y-2.5">
+                <Sparkles className="w-8 h-8 text-amber-500/80" />
+                <h3 className="font-display font-bold text-base text-slate-900">
+                  Aucune offre spéciale active actuellement
+                </h3>
+                <p className="text-sm text-slate-500 max-w-md">
+                  Consultez nos offres régulières ou contactez notre équipe pour bénéficier d&apos;un tarif groupe.
+                </p>
               </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {specialOfferTrips.length > 0 ? (
-                  specialOfferTrips.map((trip) => (
-                    <StandardTripCard key={trip.id} trip={trip} onOpenTrip={onOpenTrip} />
-                  ))
-                ) : (
-                  <div className="sm:col-span-1 lg:col-span-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-8 flex flex-col items-center justify-center text-center space-y-2.5">
-                    <Sparkles className="w-8 h-8 text-amber-500/80" />
-                    <h3 className="font-display font-bold text-base text-slate-900">
-                      Aucune offre spéciale active actuellement
-                    </h3>
-                    <p className="text-sm text-slate-500 max-w-md">
-                      Consultez nos offres régulières ou contactez notre équipe pour bénéficier d&apos;un tarif groupe.
-                    </p>
-                  </div>
-                )}
-                <DiscoveryBannerCard
-                  imageUrl={specialOfferTrips[0]?.primary_image_card || DEMO_HERO_FALLBACK_IMAGE}
-                  onExplore={() => onNavigate('/sejours')}
-                />
-              </div>
+            )}
+            <div className="w-[82%] sm:w-[46%] lg:w-[calc((100%-80px)/4.22)] shrink-0 snap-start">
+              <DiscoveryBannerCard
+                imageUrl={specialOfferTrips[0]?.primary_image_card || DEMO_HERO_FALLBACK_IMAGE}
+                onExplore={() => onNavigate('/sejours')}
+              />
             </div>
-          </section>
+          </HorizontalSectionRow>
         );
 
       case 'catalog_banner':
         return (
           <section key="catalog_banner" className="bg-white py-4">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6">
+            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
               <div className="rounded-2xl bg-[#F4F8FB] border border-sky-100 p-6 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
                 <div className="flex items-center gap-4">
                   <div className="w-12 h-12 rounded-xl bg-white border border-sky-100 shadow-xs flex items-center justify-center text-[#2B70A8] shrink-0">
@@ -632,7 +593,7 @@ export function HomePage({
         if (recentTrips.length === 0) return null;
         return (
           <section key="recently_viewed" className="bg-white py-10">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-5">
+            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-5">
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-start gap-2.5">
                   <History className="w-5 h-5 text-[#2B70A8] mt-0.5 shrink-0" />
@@ -690,7 +651,7 @@ export function HomePage({
       case 'private_trips':
         return (
           <section key="private_trips" className="bg-white py-12">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6">
+            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
               <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-7 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div className="space-y-3 max-w-2xl">
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-bold tracking-wider uppercase text-slate-700">
@@ -720,8 +681,8 @@ export function HomePage({
 
       case 'why_us':
         return (
-          <section key="why_us" className="bg-white py-14 sm:py-16">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10">
+          <section key="why_us" className="bg-white py-14 sm:py-16 lg:py-11">
+            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-10 lg:space-y-7">
               <div className="text-center max-w-2xl mx-auto space-y-2.5">
                 <p className="text-[11px] font-bold tracking-wider uppercase text-[#2B70A8]">
                   {homepageSettings.why_kicker}
@@ -780,8 +741,8 @@ export function HomePage({
       case 'team':
         if (team.length === 0) return null;
         return (
-          <section key="team" className="bg-white py-14 sm:py-16">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10">
+          <section key="team" className="bg-[#F7F9FC] py-14 sm:py-16 lg:py-11 border-y border-slate-100">
+            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-10 lg:space-y-7">
               <div className="text-center max-w-2xl mx-auto space-y-2">
                 <p className="text-[11px] font-bold tracking-wider uppercase text-[#2B70A8]">
                   {homepageSettings.team_kicker}
@@ -860,8 +821,8 @@ export function HomePage({
 
       case 'pillars':
         return (
-          <section key="pillars" className="bg-white py-14">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10">
+          <section key="pillars" className="bg-white py-14 lg:py-11">
+            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-10 lg:space-y-7">
               <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 text-center">
                 {homepageSettings.pillars_title}
               </h2>
@@ -907,8 +868,8 @@ export function HomePage({
 
       case 'testimonials':
         return (
-          <section key="testimonials" className="bg-slate-50/70 py-16 border-y border-slate-100">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-8">
+          <section key="testimonials" className="bg-[#F7F9FC] py-16 lg:py-12 border-y border-slate-100">
+            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-8 lg:space-y-6">
               <div className="text-center max-w-2xl mx-auto space-y-3">
                 <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-bold tracking-wider uppercase text-slate-700">
                   <MessageCircle className="w-3.5 h-3.5 text-[#2B70A8]" />
@@ -1058,8 +1019,8 @@ export function HomePage({
         const igHandle = siteSettings.instagram_handle || '@smart_orga';
         const igHref = siteSettings.instagram_url ? sanitizeHref(siteSettings.instagram_url) : '';
         return (
-          <section key="instagram" className="bg-white py-16">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-8 text-center">
+          <section key="instagram" className="bg-white py-16 lg:py-12">
+            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-8 lg:space-y-6 text-center">
               <div className="space-y-2 max-w-xl mx-auto">
                 <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase text-pink-600">
                   <Instagram className="w-3.5 h-3.5" />
@@ -1128,8 +1089,8 @@ export function HomePage({
 
       case 'faq':
         return (
-          <section key="faq" className="bg-slate-50/60 py-16 border-t border-slate-100">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10">
+          <section key="faq" className="bg-[#F7F9FC] py-16 lg:py-12 border-t border-slate-100">
+            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-10 lg:space-y-7">
               <div className="text-center max-w-xl mx-auto space-y-2">
                 <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase text-[#2B70A8]">
                   <HelpCircle className="w-3.5 h-3.5" />
@@ -1243,39 +1204,33 @@ export function HomePage({
 
       {/* 3. Sections personnalisées dynamiques actives & non vides */}
       {activeCustomSections.map((sec, idx) => (
-        <section
+        <HorizontalSectionRow
           key={`custom-section-${sec.id}`}
-          className={idx % 2 === 0 ? 'bg-white py-14 sm:py-16' : 'bg-[#F8FAFC] py-14 sm:py-16 border-y border-slate-100'}
+          title={sec.title}
+          subtitle={sec.description || undefined}
+          ctaLabel={FR_LOCALE.labels.seeAllTrips}
+          onCtaClick={() => onNavigate('/sejours')}
+          bgClassName={
+            idx % 2 === 0
+              ? 'bg-white py-12 sm:py-14 lg:py-11'
+              : 'bg-[#F7F9FC] py-12 sm:py-14 lg:py-11 border-y border-slate-100'
+          }
         >
-          <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-7">
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-              <div className="space-y-1.5 max-w-2xl">
-                <div className="w-8 h-0.5 bg-[#2B70A8] mb-2" />
-                <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900">
-                  {sec.title}
-                </h2>
-                {sec.description && (
-                  <p className="text-sm text-slate-500">{sec.description}</p>
-                )}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onNavigate('/sejours')}
-                className="self-start sm:self-auto px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs sm:text-sm font-semibold text-slate-700 inline-flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <span>{FR_LOCALE.labels.seeAllTrips}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+          {sec.resolvedTrips.map((trip) => (
+            <div
+              key={trip.id}
+              className="w-[82%] sm:w-[46%] lg:w-[calc((100%-80px)/4.22)] shrink-0 snap-start"
+            >
+              <StandardTripCard trip={trip} onOpenTrip={onOpenTrip} />
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-              {sec.resolvedTrips.map((trip) => (
-                <StandardTripCard key={trip.id} trip={trip} onOpenTrip={onOpenTrip} />
-              ))}
-            </div>
+          ))}
+          <div className="w-[82%] sm:w-[46%] lg:w-[calc((100%-80px)/4.22)] shrink-0 snap-start">
+            <DiscoveryBannerCard
+              imageUrl={sec.resolvedTrips[0]?.primary_image_card || DEMO_HERO_FALLBACK_IMAGE}
+              onExplore={() => onNavigate('/sejours')}
+            />
           </div>
-        </section>
+        </HorizontalSectionRow>
       ))}
 
       {/* 4. Blocs éditoriaux restants (avec repli automatique si migration 004 non encore appliquée) */}
