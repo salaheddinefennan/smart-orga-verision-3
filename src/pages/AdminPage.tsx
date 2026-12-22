@@ -27,6 +27,7 @@ import {
 import { TripEditorModal } from '../components/admin/TripEditorModal';
 import { SafeImage } from '../components/SafeImage';
 import { FR_LOCALE } from '../i18n/fr';
+import { getSupabaseBrowserClient } from '../lib/supabaseClient';
 import type {
   BookingRecord,
   BookingStatus,
@@ -61,11 +62,15 @@ type AdminSection =
 
 export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPageProps) {
   const [adminToken, setAdminToken] = useState<string>('');
+  const [authMode, setAuthMode] = useState<'supabase' | 'local'>('local');
   const [needsSetup, setNeedsSetup] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
+  const [emailInput, setEmailInput] = useState('');
   const [passcodeInput, setPasscodeInput] = useState('');
   const [passcodeConfirm, setPasscodeConfirm] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [adminEmail, setAdminEmail] = useState('');
 
   const [activeSection, setActiveSection] = useState<AdminSection>('overview');
   const [toast, setToast] = useState('');
@@ -124,13 +129,45 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
   }, [bootstrap]);
 
   useEffect(() => {
-    fetch('/api/auth/status')
-      .then((r) => r.json())
-      .then((data) => {
+    let active = true;
+    const checkStatus = async () => {
+      try {
+        const res = await fetch('/api/auth/status');
+        const data = await res.json();
+        if (!active) return;
+        const mode: 'supabase' | 'local' = data.mode === 'supabase' ? 'supabase' : 'local';
+        setAuthMode(mode);
         setNeedsSetup(Boolean(data.needsSetup));
-        setAuthChecked(true);
-      })
-      .catch(() => setAuthChecked(true));
+
+        if (mode === 'supabase') {
+          const sb = getSupabaseBrowserClient();
+          if (sb) {
+            const { data: sessionData } = await sb.auth.getSession();
+            const token = sessionData.session?.access_token ?? '';
+            if (token) {
+              const verifyRes = await fetch('/api/auth/status', {
+                headers: { Authorization: `Bearer ${token}` },
+              });
+              const verifyJson = await verifyRes.json();
+              if (active && verifyJson.authenticated) {
+                setAdminToken(token);
+                setAdminEmail(verifyJson.userEmail || sessionData.session?.user?.email || '');
+              } else if (active) {
+                await sb.auth.signOut();
+              }
+            }
+          }
+        }
+      } catch {
+        // Garde l'état local par défaut si l'API est temporairement indisponible
+      } finally {
+        if (active) setAuthChecked(true);
+      }
+    };
+    checkStatus();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const loadAdminData = useCallback(async (token: string) => {
@@ -182,31 +219,82 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
   const handleAuthSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setAuthError('');
-    if (needsSetup) {
-      if (passcodeInput.length < 8) {
-        setAuthError('Le mot de passe doit contenir au moins 8 caractères.');
-        return;
-      }
-      if (passcodeInput !== passcodeConfirm) {
-        setAuthError('Les deux mots de passe ne correspondent pas.');
-        return;
-      }
-    }
+    setAuthSubmitting(true);
 
-    const res = await fetch(needsSetup ? '/api/auth/setup' : '/api/auth/login', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ passcode: passcodeInput }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setAuthError(data.error || 'Authentification refusée.');
-      return;
+    try {
+      if (authMode === 'supabase') {
+        const sb = getSupabaseBrowserClient();
+        if (!sb) {
+          setAuthError(
+            'Configuration frontend Supabase incomplète (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).'
+          );
+          return;
+        }
+        const { data: signInData, error: signInError } = await sb.auth.signInWithPassword({
+          email: emailInput.trim(),
+          password: passcodeInput,
+        });
+        if (signInError || !signInData.session?.access_token) {
+          setAuthError('E-mail ou mot de passe incorrect.');
+          return;
+        }
+        const token = signInData.session.access_token;
+        const verifyRes = await fetch('/api/auth/status', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const verifyJson = await verifyRes.json();
+        if (!verifyJson.authenticated) {
+          await sb.auth.signOut();
+          setAuthError('Ce compte ne dispose pas des droits administrateur.');
+          return;
+        }
+        setAdminEmail(verifyJson.userEmail || signInData.user?.email || '');
+        setPasscodeInput('');
+        setAdminToken(token);
+        return;
+      }
+
+      if (needsSetup) {
+        if (passcodeInput.length < 8) {
+          setAuthError('Le mot de passe doit contenir au moins 8 caractères.');
+          return;
+        }
+        if (passcodeInput !== passcodeConfirm) {
+          setAuthError('Les deux mots de passe ne correspondent pas.');
+          return;
+        }
+      }
+
+      const res = await fetch(needsSetup ? '/api/auth/setup' : '/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ passcode: passcodeInput }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data.error || 'Authentification refusée.');
+        return;
+      }
+      setNeedsSetup(false);
+      setPasscodeInput('');
+      setPasscodeConfirm('');
+      setAdminToken(data.token);
+    } catch {
+      setAuthError('Erreur réseau lors de la connexion.');
+    } finally {
+      setAuthSubmitting(false);
     }
-    setNeedsSetup(false);
-    setPasscodeInput('');
-    setPasscodeConfirm('');
-    setAdminToken(data.token);
+  };
+
+  const handleLogout = async () => {
+    if (authMode === 'supabase') {
+      const sb = getSupabaseBrowserClient();
+      if (sb) {
+        await sb.auth.signOut();
+      }
+    }
+    setAdminToken('');
+    setAdminEmail('');
   };
 
   const uploadSingleImage = async (file: File): Promise<string | null> => {
@@ -249,20 +337,42 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
           </div>
 
           <form onSubmit={handleAuthSubmit} className="space-y-4">
+            {authMode === 'supabase' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Adresse e-mail administrateur
+                </label>
+                <input
+                  type="email"
+                  required
+                  autoComplete="email"
+                  value={emailInput}
+                  onChange={(e) => setEmailInput(e.target.value)}
+                  placeholder="admin@mondomaine.com"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                />
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                {needsSetup ? 'Nouveau mot de passe (min. 8 caractères)' : 'Mot de passe administrateur'}
+                {authMode === 'supabase'
+                  ? 'Mot de passe'
+                  : needsSetup
+                    ? 'Nouveau mot de passe (min. 8 caractères)'
+                    : 'Mot de passe administrateur'}
               </label>
               <input
                 type="password"
                 required
+                autoComplete={needsSetup ? 'new-password' : 'current-password'}
                 value={passcodeInput}
                 onChange={(e) => setPasscodeInput(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
               />
             </div>
 
-            {needsSetup && (
+            {authMode === 'local' && needsSetup && (
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Confirmer le mot de passe
@@ -285,9 +395,14 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
 
             <button
               type="submit"
-              className="w-full py-3 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold transition-colors"
+              disabled={authSubmitting}
+              className="w-full py-3 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold transition-colors disabled:opacity-60"
             >
-              {needsSetup ? 'Activer et accéder au tableau de bord' : 'Se connecter'}
+              {authSubmitting
+                ? 'Connexion...'
+                : authMode === 'local' && needsSetup
+                  ? 'Activer et accéder au tableau de bord'
+                  : 'Se connecter'}
             </button>
           </form>
 
@@ -373,10 +488,15 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
           </nav>
         </div>
 
-        <div className="hidden lg:block p-4 border-t border-slate-100">
+        <div className="hidden lg:block p-4 border-t border-slate-100 space-y-2">
+          {adminEmail && (
+            <p className="px-3 text-[11px] text-slate-400 truncate" title={adminEmail}>
+              {adminEmail}
+            </p>
+          )}
           <button
             type="button"
-            onClick={() => setAdminToken('')}
+            onClick={handleLogout}
             className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors"
           >
             <LogOut className="w-4 h-4" />

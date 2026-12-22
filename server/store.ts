@@ -1,0 +1,1798 @@
+import { db } from './db.ts';
+import {
+  getTripFullByIdOrSlug,
+  hydrateTripSummary,
+  saveTrip,
+  slugify,
+  type TripSummaryRow,
+  type TripWritePayload,
+} from './queries.ts';
+import { getSupabaseAdmin } from './supabase.ts';
+
+function parseSafeJson<T>(raw: unknown, fallback: T): T {
+  if (typeof raw !== 'string' || !raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function normalizeDateOrNull(val: unknown): string | null {
+  const s = typeof val === 'string' ? val.trim() : '';
+  return s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+}
+
+function mapPgTripSummary(
+  row: Record<string, unknown>,
+  catMap: Map<number, { title: string; slug: string }>,
+  imagesByTrip: Map<number, Array<{ url_thumb: string; url_card: string; url_large: string; is_primary: boolean }>>,
+  departuresByTrip: Map<number, string>,
+  highlightsByTrip: Map<number, string[]>
+): TripSummaryRow {
+  const tripId = Number(row.id);
+  const catId = row.category_id != null ? Number(row.category_id) : null;
+  const cat = catId != null ? catMap.get(catId) : undefined;
+  const imgs = imagesByTrip.get(tripId) ?? [];
+  const primary = imgs[0];
+  const steps = Array.isArray(row.itinerary_steps)
+    ? (row.itinerary_steps as string[])
+    : parseSafeJson<string[]>(String(row.itinerary_steps_json ?? '[]'), []);
+
+  return {
+    id: tripId,
+    category_id: catId,
+    category_title: cat?.title ?? '',
+    category_slug: cat?.slug ?? '',
+    title: String(row.title ?? ''),
+    slug: String(row.slug ?? ''),
+    short_description: String(row.short_description ?? ''),
+    destination: String(row.destination ?? ''),
+    region: String(row.region ?? ''),
+    itinerary_steps: steps,
+    duration_label: String(row.duration_label ?? ''),
+    participants_range: String(row.participants_range ?? ''),
+    departure_cities: String(row.departure_cities ?? ''),
+    promo_banner_text: String(row.promo_banner_text ?? ''),
+    base_price: Number(row.base_price ?? 0),
+    old_price: row.old_price != null ? Number(row.old_price) : null,
+    offer_valid_until: String(row.offer_valid_until ?? ''),
+    status: row.status === 'published' ? 'published' : 'draft',
+    is_featured: Boolean(row.is_featured),
+    is_weekly: Boolean(row.is_weekly),
+    is_special_offer: Boolean(row.is_special_offer),
+    is_popular: Boolean(row.is_popular),
+    sort_order: Number(row.sort_order ?? 0),
+    primary_image_thumb: primary?.url_thumb ?? '',
+    primary_image_card: primary?.url_card ?? '',
+    primary_image_large: primary?.url_large ?? '',
+    image_count: imgs.length,
+    primary_departure_label: departuresByTrip.get(tripId) ?? 'Départs programmés',
+    highlights_preview: (highlightsByTrip.get(tripId) ?? []).slice(0, 3),
+  };
+}
+
+async function hydratePgTripSummaries(rows: Array<Record<string, unknown>>): Promise<TripSummaryRow[]> {
+  const supabase = getSupabaseAdmin();
+  if (!supabase || rows.length === 0) return [];
+  const tripIds = rows.map((r) => Number(r.id));
+
+  const [catRes, imgRes, depRes, hiRes] = await Promise.all([
+    supabase.from('trip_categories').select('id, title, slug'),
+    supabase
+      .from('trip_images')
+      .select('trip_id, url_thumb, url_card, url_large, is_primary, sort_order, id')
+      .in('trip_id', tripIds)
+      .order('is_primary', { ascending: false })
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true }),
+    supabase
+      .from('trip_departures')
+      .select('trip_id, label, sort_order, id')
+      .in('trip_id', tripIds)
+      .eq('is_active', true)
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true }),
+    supabase
+      .from('trip_highlights')
+      .select('trip_id, label, sort_order, id')
+      .in('trip_id', tripIds)
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true }),
+  ]);
+
+  const catMap = new Map<number, { title: string; slug: string }>();
+  for (const c of catRes.data ?? []) {
+    catMap.set(Number(c.id), { title: String(c.title ?? ''), slug: String(c.slug ?? '') });
+  }
+
+  const imagesByTrip = new Map<
+    number,
+    Array<{ url_thumb: string; url_card: string; url_large: string; is_primary: boolean }>
+  >();
+  for (const im of imgRes.data ?? []) {
+    const tid = Number(im.trip_id);
+    const list = imagesByTrip.get(tid) ?? [];
+    list.push({
+      url_thumb: String(im.url_thumb),
+      url_card: String(im.url_card),
+      url_large: String(im.url_large),
+      is_primary: Boolean(im.is_primary),
+    });
+    imagesByTrip.set(tid, list);
+  }
+
+  const departuresByTrip = new Map<number, string>();
+  for (const d of depRes.data ?? []) {
+    const tid = Number(d.trip_id);
+    if (!departuresByTrip.has(tid)) departuresByTrip.set(tid, String(d.label));
+  }
+
+  const highlightsByTrip = new Map<number, string[]>();
+  for (const h of hiRes.data ?? []) {
+    const tid = Number(h.trip_id);
+    const list = highlightsByTrip.get(tid) ?? [];
+    list.push(String(h.label));
+    highlightsByTrip.set(tid, list);
+  }
+
+  return rows.map((r) => mapPgTripSummary(r, catMap, imagesByTrip, departuresByTrip, highlightsByTrip));
+}
+
+// =============================================================================
+// SITEMAP
+// =============================================================================
+export async function listPublishedSlugsForSitemap(): Promise<
+  Array<{ slug: string; updated_at: string }>
+> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('trips')
+      .select('slug, updated_at')
+      .eq('status', 'published')
+      .order('sort_order', { ascending: true });
+    if (error) throw error;
+    return (data ?? []).map((t) => ({
+      slug: String(t.slug),
+      updated_at: String(t.updated_at ?? ''),
+    }));
+  }
+
+  return db
+    .prepare("SELECT slug, updated_at FROM trips WHERE status = 'published' ORDER BY sort_order ASC")
+    .all() as Array<{ slug: string; updated_at: string }>;
+}
+
+// =============================================================================
+// BOOTSTRAP
+// =============================================================================
+export async function getBootstrapData() {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const [siteRes, homeRes, secRes, catRes, pubTripsRes, testRes, teamRes, faqRes, igRes] =
+      await Promise.all([
+        supabase.from('site_settings').select('*').eq('id', 1).maybeSingle(),
+        supabase.from('homepage_settings').select('*').eq('id', 1).maybeSingle(),
+        supabase.from('homepage_sections').select('*').order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        supabase.from('trip_categories').select('*').eq('is_active', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        supabase.from('trips').select('id, category_id').eq('status', 'published'),
+        supabase.from('testimonials').select('*').eq('is_published', true).order('sort_order', { ascending: true }).order('id', { ascending: false }),
+        supabase.from('team_members').select('*').eq('is_active', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        supabase.from('faqs').select('*').eq('is_published', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        supabase.from('instagram_posts').select('*').eq('is_published', true).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+      ]);
+
+    const publishedTrips = pubTripsRes.data ?? [];
+    const counts = new Map<number, number>();
+    for (const t of publishedTrips) {
+      if (t.category_id != null) {
+        const cid = Number(t.category_id);
+        counts.set(cid, (counts.get(cid) ?? 0) + 1);
+      }
+    }
+
+    const homeRow = (homeRes.data ?? {}) as Record<string, unknown>;
+    const homepageSettings = {
+      ...homeRow,
+      stats: Array.isArray(homeRow.stats_json) ? homeRow.stats_json : parseSafeJson(homeRow.stats_json, []),
+      why_items: Array.isArray(homeRow.why_items_json) ? homeRow.why_items_json : parseSafeJson(homeRow.why_items_json, []),
+      pillars: Array.isArray(homeRow.pillars_json) ? homeRow.pillars_json : parseSafeJson(homeRow.pillars_json, []),
+    };
+
+    return {
+      siteSettings: siteRes.data ?? {
+        id: 1,
+        agency_name: 'AL TOUGHA',
+        logo_url: '',
+        tagline: '',
+        top_bar_departures: '',
+        top_bar_destinations: '',
+        phone: '',
+        whatsapp: '',
+        email: '',
+        address: '',
+        instagram_url: '',
+        instagram_handle: '@al_tougha',
+        facebook_url: '',
+        tiktok_url: '',
+        footer_description: '',
+        terms_content: '',
+        privacy_content: '',
+        cancellation_general_content: '',
+      },
+      homepageSettings,
+      homepageSections: (secRes.data ?? []).map((s) => ({ ...s, is_visible: Boolean(s.is_visible) })),
+      categories: (catRes.data ?? []).map((c) => ({
+        ...c,
+        is_active: Boolean(c.is_active),
+        trip_count: counts.get(Number(c.id)) ?? 0,
+      })),
+      testimonials: (testRes.data ?? []).map((t) => ({
+        ...t,
+        is_verified: Boolean(t.is_verified),
+        is_published: Boolean(t.is_published),
+      })),
+      team: (teamRes.data ?? []).map((m) => ({ ...m, is_active: Boolean(m.is_active) })),
+      faqs: (faqRes.data ?? []).map((f) => ({ ...f, is_published: Boolean(f.is_published) })),
+      instagram: (igRes.data ?? []).map((p) => ({ ...p, is_published: Boolean(p.is_published) })),
+      totalPublishedTrips: publishedTrips.length,
+    };
+  }
+
+  const siteSettings = db.prepare('SELECT * FROM site_settings WHERE id = 1').get();
+  const homeRow = db.prepare('SELECT * FROM homepage_settings WHERE id = 1').get() as Record<string, unknown>;
+  const homepageSettings = {
+    ...homeRow,
+    stats: parseSafeJson(homeRow.stats_json, []),
+    why_items: parseSafeJson(homeRow.why_items_json, []),
+    pillars: parseSafeJson(homeRow.pillars_json, []),
+  };
+  const homepageSections = db
+    .prepare('SELECT * FROM homepage_sections ORDER BY sort_order ASC, id ASC')
+    .all()
+    .map((s: Record<string, unknown>) => ({ ...s, is_visible: Boolean(s.is_visible) }));
+
+  const categories = db
+    .prepare(`
+      SELECT c.*, (
+        SELECT COUNT(*) FROM trips t WHERE t.category_id = c.id AND t.status = 'published'
+      ) as trip_count
+      FROM trip_categories c
+      WHERE c.is_active = 1
+      ORDER BY c.sort_order ASC, c.id ASC
+    `)
+    .all()
+    .map((c: Record<string, unknown>) => ({ ...c, is_active: Boolean(c.is_active) }));
+
+  const testimonials = db
+    .prepare('SELECT * FROM testimonials WHERE is_published = 1 ORDER BY sort_order ASC, id DESC')
+    .all()
+    .map((t: Record<string, unknown>) => ({
+      ...t,
+      is_verified: Boolean(t.is_verified),
+      is_published: Boolean(t.is_published),
+    }));
+
+  const team = db
+    .prepare('SELECT * FROM team_members WHERE is_active = 1 ORDER BY sort_order ASC, id ASC')
+    .all()
+    .map((m: Record<string, unknown>) => ({ ...m, is_active: Boolean(m.is_active) }));
+
+  const faqs = db
+    .prepare('SELECT * FROM faqs WHERE is_published = 1 ORDER BY sort_order ASC, id ASC')
+    .all()
+    .map((f: Record<string, unknown>) => ({ ...f, is_published: Boolean(f.is_published) }));
+
+  const instagram = db
+    .prepare('SELECT * FROM instagram_posts WHERE is_published = 1 ORDER BY sort_order ASC, id ASC')
+    .all()
+    .map((p: Record<string, unknown>) => ({ ...p, is_published: Boolean(p.is_published) }));
+
+  const totalPublishedRow = db
+    .prepare("SELECT COUNT(*) as total FROM trips WHERE status = 'published'")
+    .get() as { total: number };
+
+  return {
+    siteSettings,
+    homepageSettings,
+    homepageSections,
+    categories,
+    testimonials,
+    team,
+    faqs,
+    instagram,
+    totalPublishedTrips: totalPublishedRow.total,
+  };
+}
+
+// =============================================================================
+// TRIPS PUBLIC
+// =============================================================================
+export interface TripsQueryOptions {
+  q: string;
+  category: string;
+  destination: string;
+  region: string;
+  featured: boolean;
+  weekly: boolean;
+  special: boolean;
+  popular: boolean;
+  sort: string;
+  page: number;
+  limit: number;
+}
+
+export async function listPublicTrips(opts: TripsQueryOptions) {
+  const supabase = getSupabaseAdmin();
+  const offset = (opts.page - 1) * opts.limit;
+
+  if (supabase) {
+    let query = supabase
+      .from('trips')
+      .select('*', { count: 'exact' })
+      .eq('status', 'published');
+
+    if (opts.q) {
+      const safe = opts.q.replace(/[%,()]/g, '');
+      if (safe) {
+        query = query.or(
+          `title.ilike.%${safe}%,destination.ilike.%${safe}%,short_description.ilike.%${safe}%,departure_cities.ilike.%${safe}%`
+        );
+      }
+    }
+    if (opts.category) {
+      if (/^\d+$/.test(opts.category)) {
+        query = query.eq('category_id', Number(opts.category));
+      } else {
+        const { data: cat } = await supabase
+          .from('trip_categories')
+          .select('id')
+          .eq('slug', opts.category)
+          .maybeSingle();
+        if (!cat) {
+          return { trips: [], total: 0, page: opts.page, limit: opts.limit, totalPages: 1, destinations: [] };
+        }
+        query = query.eq('category_id', Number(cat.id));
+      }
+    }
+    if (opts.destination) query = query.ilike('destination', `%${opts.destination}%`);
+    if (opts.region) query = query.ilike('region', `%${opts.region}%`);
+    if (opts.featured) query = query.eq('is_featured', true);
+    if (opts.weekly) query = query.eq('is_weekly', true);
+    if (opts.special) query = query.eq('is_special_offer', true);
+    if (opts.popular) query = query.eq('is_popular', true);
+
+    if (opts.sort === 'price_asc') {
+      query = query.order('base_price', { ascending: true }).order('sort_order', { ascending: true });
+    } else if (opts.sort === 'price_desc') {
+      query = query.order('base_price', { ascending: false }).order('sort_order', { ascending: true });
+    } else if (opts.sort === 'recent') {
+      query = query.order('id', { ascending: false });
+    } else {
+      query = query.order('sort_order', { ascending: true }).order('id', { ascending: false });
+    }
+
+    const [{ data: rows, count, error }, { data: destRows }] = await Promise.all([
+      query.range(offset, offset + opts.limit - 1),
+      supabase.from('trips').select('destination').eq('status', 'published'),
+    ]);
+    if (error) throw error;
+
+    const total = count ?? 0;
+    const trips = await hydratePgTripSummaries((rows ?? []) as Array<Record<string, unknown>>);
+    const destinations = Array.from(
+      new Set((destRows ?? []).map((r) => String(r.destination ?? '')).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b, 'fr'));
+
+    return {
+      trips,
+      total,
+      page: opts.page,
+      limit: opts.limit,
+      totalPages: Math.max(1, Math.ceil(total / opts.limit)),
+      destinations,
+    };
+  }
+
+  const conditions: string[] = ["t.status = 'published'"];
+  const params: Array<string | number> = [];
+
+  if (opts.q) {
+    conditions.push('(t.title LIKE ? OR t.destination LIKE ? OR t.short_description LIKE ? OR t.departure_cities LIKE ?)');
+    const like = `%${opts.q}%`;
+    params.push(like, like, like, like);
+  }
+  if (opts.category) {
+    if (/^\d+$/.test(opts.category)) {
+      conditions.push('t.category_id = ?');
+      params.push(Number(opts.category));
+    } else {
+      conditions.push('c.slug = ?');
+      params.push(opts.category);
+    }
+  }
+  if (opts.destination) {
+    conditions.push('t.destination LIKE ?');
+    params.push(`%${opts.destination}%`);
+  }
+  if (opts.region) {
+    conditions.push('t.region LIKE ?');
+    params.push(`%${opts.region}%`);
+  }
+  if (opts.featured) conditions.push('t.is_featured = 1');
+  if (opts.weekly) conditions.push('t.is_weekly = 1');
+  if (opts.special) conditions.push('t.is_special_offer = 1');
+  if (opts.popular) conditions.push('t.is_popular = 1');
+
+  const whereSql = conditions.join(' AND ');
+  const orderSql =
+    opts.sort === 'price_asc'
+      ? 't.base_price ASC, t.sort_order ASC'
+      : opts.sort === 'price_desc'
+        ? 't.base_price DESC, t.sort_order ASC'
+        : opts.sort === 'recent'
+          ? 't.id DESC'
+          : 't.sort_order ASC, t.id DESC';
+
+  const countRow = db
+    .prepare(
+      `SELECT COUNT(*) as total FROM trips t LEFT JOIN trip_categories c ON c.id = t.category_id WHERE ${whereSql}`
+    )
+    .get(...params) as { total: number };
+
+  const rows = db
+    .prepare(
+      `SELECT t.*, COALESCE(c.title, '') as category_title, COALESCE(c.slug, '') as category_slug
+       FROM trips t
+       LEFT JOIN trip_categories c ON c.id = t.category_id
+       WHERE ${whereSql}
+       ORDER BY ${orderSql}
+       LIMIT ? OFFSET ?`
+    )
+    .all(...params, opts.limit, offset) as Array<Record<string, unknown>>;
+
+  const destinations = db
+    .prepare("SELECT DISTINCT destination FROM trips WHERE status = 'published' ORDER BY destination ASC")
+    .all()
+    .map((r: Record<string, unknown>) => String(r.destination));
+
+  return {
+    trips: rows.map(hydrateTripSummary),
+    total: countRow.total,
+    page: opts.page,
+    limit: opts.limit,
+    totalPages: Math.max(1, Math.ceil(countRow.total / opts.limit)),
+    destinations,
+  };
+}
+
+export async function getTripDetail(idOrSlug: number | string, includeDrafts = false) {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    let q = supabase.from('trips').select('*');
+    if (typeof idOrSlug === 'number') {
+      q = q.eq('id', idOrSlug);
+    } else {
+      q = q.eq('slug', idOrSlug);
+    }
+    if (!includeDrafts) q = q.eq('status', 'published');
+    const { data: row, error } = await q.maybeSingle();
+    if (error || !row) return null;
+
+    const tripId = Number(row.id);
+    const [summaryList, imgRes, depRes, pkgRes, dayRes, hiRes, incRes, excRes, secRes] =
+      await Promise.all([
+        hydratePgTripSummaries([row as Record<string, unknown>]),
+        supabase.from('trip_images').select('*').eq('trip_id', tripId).order('is_primary', { ascending: false }).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        supabase.from('trip_departures').select('*').eq('trip_id', tripId).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        supabase.from('trip_packages').select('*').eq('trip_id', tripId).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        supabase.from('trip_itinerary_days').select('*').eq('trip_id', tripId).order('day_number', { ascending: true }).order('id', { ascending: true }),
+        supabase.from('trip_highlights').select('*').eq('trip_id', tripId).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        supabase.from('trip_inclusions').select('*').eq('trip_id', tripId).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        supabase.from('trip_exclusions').select('*').eq('trip_id', tripId).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+        supabase.from('trip_sections').select('*').eq('trip_id', tripId).order('sort_order', { ascending: true }).order('id', { ascending: true }),
+      ]);
+
+    const summary = summaryList[0];
+    return {
+      ...summary,
+      full_description: String(row.full_description ?? ''),
+      seo_title: String(row.seo_title ?? ''),
+      seo_description: String(row.seo_description ?? ''),
+      cancellation_policy: String(row.cancellation_policy ?? ''),
+      created_at: String(row.created_at ?? ''),
+      updated_at: String(row.updated_at ?? ''),
+      images: (imgRes.data ?? []).map((r) => ({
+        id: Number(r.id),
+        url_thumb: String(r.url_thumb),
+        url_card: String(r.url_card),
+        url_large: String(r.url_large),
+        alt_text: String(r.alt_text ?? ''),
+        is_primary: Boolean(r.is_primary),
+        sort_order: Number(r.sort_order ?? 0),
+      })),
+      departures: (depRes.data ?? []).map((r) => ({
+        id: Number(r.id),
+        departure_date: String(r.departure_date ?? ''),
+        label: String(r.label),
+        seats_info: String(r.seats_info ?? ''),
+        is_active: Boolean(r.is_active),
+        sort_order: Number(r.sort_order ?? 0),
+      })),
+      packages: (pkgRes.data ?? []).map((r) => ({
+        id: Number(r.id),
+        name: String(r.name),
+        description: String(r.description ?? ''),
+        price: Number(r.price),
+        old_price: r.old_price != null ? Number(r.old_price) : null,
+        included_services: String(r.included_services ?? ''),
+        conditions: String(r.conditions ?? ''),
+        is_default: Boolean(r.is_default),
+        sort_order: Number(r.sort_order ?? 0),
+      })),
+      itinerary_days: (dayRes.data ?? []).map((r) => ({
+        id: Number(r.id),
+        day_number: Number(r.day_number),
+        title: String(r.title),
+        description: String(r.description ?? ''),
+        activities: Array.isArray(r.activities) ? (r.activities as string[]) : [],
+        image_url: String(r.image_url ?? ''),
+      })),
+      highlights: (hiRes.data ?? []).map((r) => ({
+        id: Number(r.id),
+        label: String(r.label),
+        sort_order: Number(r.sort_order ?? 0),
+      })),
+      inclusions: (incRes.data ?? []).map((r) => ({
+        id: Number(r.id),
+        label: String(r.label),
+        sort_order: Number(r.sort_order ?? 0),
+      })),
+      exclusions: (excRes.data ?? []).map((r) => ({
+        id: Number(r.id),
+        label: String(r.label),
+        sort_order: Number(r.sort_order ?? 0),
+      })),
+      sections: (secRes.data ?? []).map((r) => ({
+        id: Number(r.id),
+        block_type: String(r.block_type),
+        title: String(r.title),
+        payload: (r.payload as Record<string, unknown>) ?? {},
+        is_visible: Boolean(r.is_visible),
+        sort_order: Number(r.sort_order ?? 0),
+      })),
+    };
+  }
+
+  return getTripFullByIdOrSlug(idOrSlug, includeDrafts);
+}
+
+export async function getSimilarTrips(tripId: number, categoryId: number | null) {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data: rows } = await supabase
+      .from('trips')
+      .select('*')
+      .eq('status', 'published')
+      .neq('id', tripId)
+      .order('sort_order', { ascending: true })
+      .limit(12);
+
+    const sorted = (rows ?? []).sort((a, b) => {
+      const aMatch = categoryId != null && Number(a.category_id) === categoryId ? 0 : 1;
+      const bMatch = categoryId != null && Number(b.category_id) === categoryId ? 0 : 1;
+      return aMatch - bMatch;
+    });
+    return hydratePgTripSummaries(sorted.slice(0, 3) as Array<Record<string, unknown>>);
+  }
+
+  const similarRows = db
+    .prepare(
+      `SELECT t.*, COALESCE(c.title, '') as category_title, COALESCE(c.slug, '') as category_slug
+       FROM trips t
+       LEFT JOIN trip_categories c ON c.id = t.category_id
+       WHERE t.status = 'published' AND t.id != ?
+       ORDER BY (CASE WHEN t.category_id = ? THEN 0 ELSE 1 END), t.sort_order ASC
+       LIMIT 3`
+    )
+    .all(tripId, categoryId ?? -1) as Array<Record<string, unknown>>;
+
+  return similarRows.map(hydrateTripSummary);
+}
+
+// =============================================================================
+// BOOKINGS & TESTIMONIALS PUBLIC
+// =============================================================================
+export async function createPublicBooking(input: {
+  source: 'web' | 'devis_prive';
+  tripIdRaw: number | null;
+  packageIdRaw: number | null;
+  customDestination: string;
+  budgetLabel: string;
+  departureLabel: string;
+  participantsCount: number;
+  customerName: string;
+  customerPhone: string;
+  customerEmail: string;
+  customerNotes: string;
+}): Promise<{
+  status: number;
+  body: Record<string, unknown>;
+}> {
+  const supabase = getSupabaseAdmin();
+  let tripTitleSnapshot = 'Demande de voyage privé sur-mesure';
+  let packageNameSnapshot = '';
+  let referencePriceSnapshot = 0;
+  let verifiedTripId: number | null = null;
+  let verifiedPackageId: number | null = null;
+
+  if (input.source === 'web') {
+    if (!input.tripIdRaw) {
+      return { status: 400, body: { error: 'Voyage sélectionné manquant.' } };
+    }
+
+    if (supabase) {
+      const { data: trip } = await supabase
+        .from('trips')
+        .select('id, title, base_price')
+        .eq('id', input.tripIdRaw)
+        .eq('status', 'published')
+        .maybeSingle();
+
+      if (!trip) {
+        return { status: 404, body: { error: "Le voyage demandé n'est plus disponible." } };
+      }
+
+      verifiedTripId = Number(trip.id);
+      tripTitleSnapshot = String(trip.title);
+      referencePriceSnapshot = Number(trip.base_price);
+
+      if (input.packageIdRaw) {
+        const { data: pkg } = await supabase
+          .from('trip_packages')
+          .select('id, name, price')
+          .eq('id', input.packageIdRaw)
+          .eq('trip_id', verifiedTripId)
+          .maybeSingle();
+        if (pkg) {
+          verifiedPackageId = Number(pkg.id);
+          packageNameSnapshot = String(pkg.name);
+          referencePriceSnapshot = Number(pkg.price);
+        }
+      }
+    } else {
+      const trip = db
+        .prepare("SELECT id, title, base_price FROM trips WHERE id = ? AND status = 'published'")
+        .get(input.tripIdRaw) as { id: number; title: string; base_price: number } | undefined;
+
+      if (!trip) {
+        return { status: 404, body: { error: "Le voyage demandé n'est plus disponible." } };
+      }
+
+      verifiedTripId = trip.id;
+      tripTitleSnapshot = trip.title;
+      referencePriceSnapshot = trip.base_price;
+
+      if (input.packageIdRaw) {
+        const pkg = db
+          .prepare('SELECT id, name, price FROM trip_packages WHERE id = ? AND trip_id = ?')
+          .get(input.packageIdRaw, trip.id) as { id: number; name: string; price: number } | undefined;
+        if (pkg) {
+          verifiedPackageId = pkg.id;
+          packageNameSnapshot = pkg.name;
+          referencePriceSnapshot = pkg.price;
+        }
+      }
+    }
+  } else {
+    tripTitleSnapshot = input.customDestination
+      ? `Voyage privé sur-mesure — ${input.customDestination}`
+      : 'Demande de voyage privé sur-mesure';
+    packageNameSnapshot = input.budgetLabel || 'Devis personnalisé';
+  }
+
+  let newId = 0;
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('bookings')
+      .insert({
+        trip_id: verifiedTripId,
+        package_id: verifiedPackageId,
+        trip_title_snapshot: tripTitleSnapshot,
+        package_name_snapshot: packageNameSnapshot,
+        reference_price_snapshot: referencePriceSnapshot,
+        departure_label: input.departureLabel,
+        participants_count: input.participantsCount,
+        customer_name: input.customerName,
+        customer_phone: input.customerPhone,
+        customer_email: input.customerEmail,
+        customer_notes: input.customerNotes,
+        internal_notes: '',
+        status: 'nouvelle',
+        source: input.source,
+      })
+      .select('id')
+      .single();
+    if (error) throw error;
+    newId = Number(data.id);
+  } else {
+    const insert = db
+      .prepare(`
+        INSERT INTO bookings (
+          trip_id, package_id, trip_title_snapshot, package_name_snapshot,
+          reference_price_snapshot, departure_label, participants_count,
+          customer_name, customer_phone, customer_email, customer_notes,
+          status, source
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'nouvelle', ?)
+      `)
+      .run(
+        verifiedTripId,
+        verifiedPackageId,
+        tripTitleSnapshot,
+        packageNameSnapshot,
+        referencePriceSnapshot,
+        input.departureLabel,
+        input.participantsCount,
+        input.customerName,
+        input.customerPhone,
+        input.customerEmail,
+        input.customerNotes,
+        input.source
+      );
+    newId = Number(insert.lastInsertRowid);
+  }
+
+  return {
+    status: 201,
+    body: {
+      id: newId,
+      message:
+        'Votre demande de réservation a bien été transmise à AL TOUGHA. Un conseiller vous contactera prochainement pour confirmer les disponibilités.',
+      snapshot: {
+        trip_title: tripTitleSnapshot,
+        package_name: packageNameSnapshot,
+        reference_price: referencePriceSnapshot,
+      },
+    },
+  };
+}
+
+export async function createPublicTestimonial(input: {
+  authorName: string;
+  authorCity: string;
+  tripTitle: string;
+  rating: number;
+  comment: string;
+  formattedDate: string;
+}) {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase.from('testimonials').insert({
+      author_name: input.authorName,
+      author_city: input.authorCity,
+      trip_title: input.tripTitle,
+      rating: input.rating,
+      comment: input.comment,
+      published_date: input.formattedDate,
+      is_verified: false,
+      is_published: false,
+      sort_order: 99,
+    });
+    if (error) throw error;
+    return;
+  }
+
+  db.prepare(
+    'INSERT INTO testimonials (author_name, author_city, trip_title, rating, comment, published_date, is_verified, is_published, sort_order) VALUES (?, ?, ?, ?, ?, ?, 0, 0, 99)'
+  ).run(input.authorName, input.authorCity, input.tripTitle, input.rating, input.comment, input.formattedDate);
+}
+
+// =============================================================================
+// ADMIN OVERVIEW & TRIPS
+// =============================================================================
+export async function getAdminOverview() {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const [tripsRes, bookingsRes, recentRes] = await Promise.all([
+      supabase.from('trips').select('status'),
+      supabase.from('bookings').select('status'),
+      supabase.from('bookings').select('*').order('id', { ascending: false }).limit(6),
+    ]);
+
+    const tList = tripsRes.data ?? [];
+    const bList = bookingsRes.data ?? [];
+    return {
+      kpis: {
+        totalTrips: tList.length,
+        publishedTrips: tList.filter((t) => t.status === 'published').length,
+        draftTrips: tList.filter((t) => t.status === 'draft').length,
+        totalBookings: bList.length,
+        newBookings: bList.filter((b) => b.status === 'nouvelle').length,
+        confirmedBookings: bList.filter((b) => b.status === 'confirmee').length,
+        pendingBookings: bList.filter((b) => b.status === 'en_cours').length,
+      },
+      recentBookings: recentRes.data ?? [],
+    };
+  }
+
+  const tripStats = db
+    .prepare(`
+      SELECT
+        COUNT(*) as totalTrips,
+        SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) as publishedTrips,
+        SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) as draftTrips
+      FROM trips
+    `)
+    .get() as Record<string, number>;
+
+  const bookingStats = db
+    .prepare(`
+      SELECT
+        COUNT(*) as totalBookings,
+        SUM(CASE WHEN status = 'nouvelle' THEN 1 ELSE 0 END) as newBookings,
+        SUM(CASE WHEN status = 'confirmee' THEN 1 ELSE 0 END) as confirmedBookings,
+        SUM(CASE WHEN status = 'en_cours' THEN 1 ELSE 0 END) as pendingBookings
+      FROM bookings
+    `)
+    .get() as Record<string, number>;
+
+  const recentBookings = db.prepare('SELECT * FROM bookings ORDER BY id DESC LIMIT 6').all();
+  return {
+    kpis: {
+      totalTrips: Number(tripStats.totalTrips ?? 0),
+      publishedTrips: Number(tripStats.publishedTrips ?? 0),
+      draftTrips: Number(tripStats.draftTrips ?? 0),
+      totalBookings: Number(bookingStats.totalBookings ?? 0),
+      newBookings: Number(bookingStats.newBookings ?? 0),
+      confirmedBookings: Number(bookingStats.confirmedBookings ?? 0),
+      pendingBookings: Number(bookingStats.pendingBookings ?? 0),
+    },
+    recentBookings,
+  };
+}
+
+export async function listAdminTrips() {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data: rows, error } = await supabase
+      .from('trips')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: false });
+    if (error) throw error;
+    return hydratePgTripSummaries((rows ?? []) as Array<Record<string, unknown>>);
+  }
+
+  const rows = db
+    .prepare(
+      `SELECT t.*, COALESCE(c.title, '') as category_title, COALESCE(c.slug, '') as category_slug
+       FROM trips t
+       LEFT JOIN trip_categories c ON c.id = t.category_id
+       ORDER BY t.sort_order ASC, t.id DESC`
+    )
+    .all() as Array<Record<string, unknown>>;
+  return rows.map(hydrateTripSummary);
+}
+
+export async function saveTripRecord(payload: TripWritePayload, existingId?: number): Promise<number> {
+  const supabase = getSupabaseAdmin();
+  if (!supabase) {
+    return saveTrip(payload, existingId);
+  }
+
+  const baseSlug = slugify(payload.slug?.trim() || payload.title);
+  let uniqueSlug = baseSlug;
+  let counter = 2;
+  while (true) {
+    const { data: clash } = await supabase
+      .from('trips')
+      .select('id')
+      .eq('slug', uniqueSlug)
+      .maybeSingle();
+    if (!clash || (existingId !== undefined && Number(clash.id) === existingId)) break;
+    uniqueSlug = `${baseSlug}-${counter++}`;
+  }
+
+  const tripRow = {
+    category_id: payload.category_id ?? null,
+    title: payload.title.trim(),
+    slug: uniqueSlug,
+    short_description: (payload.short_description ?? '').trim(),
+    full_description: (payload.full_description ?? '').trim(),
+    destination: payload.destination.trim(),
+    region: (payload.region ?? '').trim(),
+    itinerary_steps: payload.itinerary_steps ?? [],
+    duration_label: (payload.duration_label ?? '').trim(),
+    participants_range: (payload.participants_range ?? '').trim(),
+    departure_cities: (payload.departure_cities ?? '').trim(),
+    promo_banner_text: (payload.promo_banner_text ?? '').trim(),
+    base_price: Math.max(0, Math.round(Number(payload.base_price) || 0)),
+    old_price:
+      payload.old_price != null && Number(payload.old_price) > 0
+        ? Math.round(Number(payload.old_price))
+        : null,
+    offer_valid_until: normalizeDateOrNull(payload.offer_valid_until),
+    status: payload.status === 'published' ? 'published' : 'draft',
+    is_featured: Boolean(payload.is_featured),
+    is_weekly: Boolean(payload.is_weekly),
+    is_special_offer: Boolean(payload.is_special_offer),
+    is_popular: Boolean(payload.is_popular),
+    sort_order: Number(payload.sort_order ?? 0),
+    seo_title: (payload.seo_title ?? '').trim(),
+    seo_description: (payload.seo_description ?? '').trim(),
+    cancellation_policy: (payload.cancellation_policy ?? '').trim(),
+  };
+
+  let tripId = existingId;
+  if (tripId !== undefined) {
+    const { error } = await supabase.from('trips').update(tripRow).eq('id', tripId);
+    if (error) throw error;
+    await Promise.all([
+      supabase.from('trip_images').delete().eq('trip_id', tripId),
+      supabase.from('trip_departures').delete().eq('trip_id', tripId),
+      supabase.from('trip_packages').delete().eq('trip_id', tripId),
+      supabase.from('trip_itinerary_days').delete().eq('trip_id', tripId),
+      supabase.from('trip_highlights').delete().eq('trip_id', tripId),
+      supabase.from('trip_inclusions').delete().eq('trip_id', tripId),
+      supabase.from('trip_exclusions').delete().eq('trip_id', tripId),
+      supabase.from('trip_sections').delete().eq('trip_id', tripId),
+    ]);
+  } else {
+    const { data, error } = await supabase.from('trips').insert(tripRow).select('id').single();
+    if (error) throw error;
+    tripId = Number(data.id);
+  }
+
+  const images = payload.images ?? [];
+  const hasPrimaryImg = images.some((x) => x.is_primary);
+  const packages = (payload.packages ?? []).filter((p) => p.name.trim());
+  const hasDefaultPkg = packages.some((x) => x.is_default);
+  const allowedBlockTypes = new Set(['text', 'image_text', 'gallery', 'highlights', 'faq', 'info']);
+
+  const ops: Array<PromiseLike<{ error: unknown }>> = [];
+  if (images.length > 0) {
+    ops.push(
+      supabase.from('trip_images').insert(
+        images.map((img, idx) => ({
+          trip_id: tripId!,
+          url_thumb: img.url_thumb,
+          url_card: img.url_card || img.url_thumb,
+          url_large: img.url_large || img.url_card || img.url_thumb,
+          alt_text: img.alt_text ?? '',
+          is_primary: img.is_primary ? true : idx === 0 && !hasPrimaryImg,
+          sort_order: img.sort_order ?? idx,
+        }))
+      )
+    );
+  }
+  const departures = (payload.departures ?? []).filter((d) => d.label.trim());
+  if (departures.length > 0) {
+    ops.push(
+      supabase.from('trip_departures').insert(
+        departures.map((dep, idx) => ({
+          trip_id: tripId!,
+          departure_date: normalizeDateOrNull(dep.departure_date),
+          label: dep.label.trim(),
+          seats_info: dep.seats_info ?? '',
+          is_active: dep.is_active !== false,
+          sort_order: dep.sort_order ?? idx,
+        }))
+      )
+    );
+  }
+  if (packages.length > 0) {
+    ops.push(
+      supabase.from('trip_packages').insert(
+        packages.map((pkg, idx) => ({
+          trip_id: tripId!,
+          name: pkg.name.trim(),
+          description: pkg.description ?? '',
+          price: Math.max(0, Math.round(Number(pkg.price) || 0)),
+          old_price:
+            pkg.old_price != null && Number(pkg.old_price) > 0
+              ? Math.round(Number(pkg.old_price))
+              : null,
+          included_services: pkg.included_services ?? '',
+          conditions: pkg.conditions ?? '',
+          is_default: pkg.is_default ? true : idx === 0 && !hasDefaultPkg,
+          sort_order: pkg.sort_order ?? idx,
+        }))
+      )
+    );
+  }
+  const days = (payload.itinerary_days ?? []).filter((d) => d.title.trim());
+  if (days.length > 0) {
+    ops.push(
+      supabase.from('trip_itinerary_days').insert(
+        days.map((day, idx) => ({
+          trip_id: tripId!,
+          day_number: day.day_number || idx + 1,
+          title: day.title.trim(),
+          description: day.description ?? '',
+          activities: day.activities ?? [],
+          image_url: day.image_url ?? '',
+        }))
+      )
+    );
+  }
+  const highlights = (payload.highlights ?? []).filter((h) => h.label.trim());
+  if (highlights.length > 0) {
+    ops.push(
+      supabase.from('trip_highlights').insert(
+        highlights.map((h, idx) => ({
+          trip_id: tripId!,
+          label: h.label.trim(),
+          sort_order: h.sort_order ?? idx,
+        }))
+      )
+    );
+  }
+  const inclusions = (payload.inclusions ?? []).filter((h) => h.label.trim());
+  if (inclusions.length > 0) {
+    ops.push(
+      supabase.from('trip_inclusions').insert(
+        inclusions.map((h, idx) => ({
+          trip_id: tripId!,
+          label: h.label.trim(),
+          sort_order: h.sort_order ?? idx,
+        }))
+      )
+    );
+  }
+  const exclusions = (payload.exclusions ?? []).filter((h) => h.label.trim());
+  if (exclusions.length > 0) {
+    ops.push(
+      supabase.from('trip_exclusions').insert(
+        exclusions.map((h, idx) => ({
+          trip_id: tripId!,
+          label: h.label.trim(),
+          sort_order: h.sort_order ?? idx,
+        }))
+      )
+    );
+  }
+  const sections = (payload.sections ?? []).filter(
+    (s) => s.title.trim() && allowedBlockTypes.has(s.block_type)
+  );
+  if (sections.length > 0) {
+    ops.push(
+      supabase.from('trip_sections').insert(
+        sections.map((sec, idx) => ({
+          trip_id: tripId!,
+          block_type: sec.block_type,
+          title: sec.title.trim(),
+          payload: sec.payload ?? {},
+          is_visible: sec.is_visible !== false,
+          sort_order: sec.sort_order ?? idx,
+        }))
+      )
+    );
+  }
+
+  const results = await Promise.all(ops);
+  const failed = results.find((r) => r.error);
+  if (failed) throw failed.error;
+  return tripId;
+}
+
+export async function patchTripFlags(id: number, body: Record<string, unknown>): Promise<boolean> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data: current } = await supabase.from('trips').select('*').eq('id', id).maybeSingle();
+    if (!current) return false;
+    const updateData = {
+      status:
+        body.status === 'published' || body.status === 'draft' ? body.status : current.status,
+      is_featured: typeof body.is_featured === 'boolean' ? body.is_featured : current.is_featured,
+      is_weekly: typeof body.is_weekly === 'boolean' ? body.is_weekly : current.is_weekly,
+      is_special_offer:
+        typeof body.is_special_offer === 'boolean'
+          ? body.is_special_offer
+          : current.is_special_offer,
+      is_popular: typeof body.is_popular === 'boolean' ? body.is_popular : current.is_popular,
+      sort_order:
+        typeof body.sort_order === 'number' ? Math.round(body.sort_order) : current.sort_order,
+    };
+    const { error } = await supabase.from('trips').update(updateData).eq('id', id);
+    if (error) throw error;
+    return true;
+  }
+
+  const current = db.prepare('SELECT * FROM trips WHERE id = ?').get(id) as
+    | Record<string, unknown>
+    | undefined;
+  if (!current) return false;
+
+  const status =
+    body.status === 'published' || body.status === 'draft' ? body.status : String(current.status);
+  const is_featured =
+    typeof body.is_featured === 'boolean' ? (body.is_featured ? 1 : 0) : Number(current.is_featured);
+  const is_weekly =
+    typeof body.is_weekly === 'boolean' ? (body.is_weekly ? 1 : 0) : Number(current.is_weekly);
+  const is_special_offer =
+    typeof body.is_special_offer === 'boolean'
+      ? body.is_special_offer
+        ? 1
+        : 0
+      : Number(current.is_special_offer);
+  const is_popular =
+    typeof body.is_popular === 'boolean' ? (body.is_popular ? 1 : 0) : Number(current.is_popular);
+  const sort_order =
+    typeof body.sort_order === 'number' ? Math.round(body.sort_order) : Number(current.sort_order);
+
+  db.prepare(
+    `UPDATE trips SET status = ?, is_featured = ?, is_weekly = ?, is_special_offer = ?, is_popular = ?, sort_order = ?, updated_at = datetime('now') WHERE id = ?`
+  ).run(status, is_featured, is_weekly, is_special_offer, is_popular, sort_order, id);
+  return true;
+}
+
+export async function deleteTripRecord(id: number): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase.from('trips').delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  db.prepare('DELETE FROM trips WHERE id = ?').run(id);
+}
+
+// =============================================================================
+// CATEGORIES
+// =============================================================================
+export async function listAdminCategories() {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('trip_categories')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true });
+    if (error) throw error;
+    return (data ?? []).map((c) => ({ ...c, is_active: Boolean(c.is_active) }));
+  }
+  return db
+    .prepare('SELECT * FROM trip_categories ORDER BY sort_order ASC, id ASC')
+    .all()
+    .map((c: Record<string, unknown>) => ({ ...c, is_active: Boolean(c.is_active) }));
+}
+
+export async function createCategory(b: Record<string, unknown>): Promise<number> {
+  const title = String(b.title ?? '').trim();
+  const slug = slugify(String(b.slug ?? '') || title);
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('trip_categories')
+      .insert({
+        title,
+        slug,
+        description: String(b.description ?? '').trim(),
+        image_url: String(b.image_url ?? '').trim(),
+        sort_order: Number(b.sort_order ?? 0),
+        is_active: b.is_active !== false,
+      })
+      .select('id')
+      .single();
+    if (error) throw error;
+    return Number(data.id);
+  }
+  const r = db
+    .prepare(
+      'INSERT INTO trip_categories (title, slug, description, image_url, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?)'
+    )
+    .run(title, slug, String(b.description ?? '').trim(), String(b.image_url ?? '').trim(), Number(b.sort_order ?? 0), b.is_active === false ? 0 : 1);
+  return Number(r.lastInsertRowid);
+}
+
+export async function updateCategory(id: number, b: Record<string, unknown>): Promise<void> {
+  const title = String(b.title ?? '').trim();
+  const slug = slugify(String(b.slug ?? '') || title);
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase
+      .from('trip_categories')
+      .update({
+        title,
+        slug,
+        description: String(b.description ?? '').trim(),
+        image_url: String(b.image_url ?? '').trim(),
+        sort_order: Number(b.sort_order ?? 0),
+        is_active: b.is_active !== false,
+      })
+      .eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  db.prepare(
+    'UPDATE trip_categories SET title = ?, slug = ?, description = ?, image_url = ?, sort_order = ?, is_active = ? WHERE id = ?'
+  ).run(title, slug, String(b.description ?? '').trim(), String(b.image_url ?? '').trim(), Number(b.sort_order ?? 0), b.is_active === false ? 0 : 1, id);
+}
+
+export async function deleteCategory(id: number): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase.from('trip_categories').delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  db.prepare('DELETE FROM trip_categories WHERE id = ?').run(id);
+}
+
+// =============================================================================
+// HOMEPAGE
+// =============================================================================
+export async function updateHomepage(
+  settings: Record<string, unknown> | undefined,
+  sections: Array<Record<string, unknown>> | undefined
+): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    if (settings) {
+      const { error } = await supabase
+        .from('homepage_settings')
+        .upsert({
+          id: 1,
+          hero_badge: String(settings.hero_badge ?? ''),
+          hero_title_line1: String(settings.hero_title_line1 ?? ''),
+          hero_title_highlight: String(settings.hero_title_highlight ?? ''),
+          hero_title_line2: String(settings.hero_title_line2 ?? ''),
+          hero_description: String(settings.hero_description ?? ''),
+          hero_primary_cta_label: String(settings.hero_primary_cta_label ?? ''),
+          hero_secondary_cta_label: String(settings.hero_secondary_cta_label ?? ''),
+          stats_json: settings.stats ?? [],
+          featured_kicker: String(settings.featured_kicker ?? ''),
+          featured_title: String(settings.featured_title ?? ''),
+          featured_subtitle: String(settings.featured_subtitle ?? ''),
+          weekly_title: String(settings.weekly_title ?? ''),
+          weekly_subtitle: String(settings.weekly_subtitle ?? ''),
+          category_showcase_id: settings.category_showcase_id != null ? Number(settings.category_showcase_id) : null,
+          special_offers_title: String(settings.special_offers_title ?? ''),
+          special_offers_subtitle: String(settings.special_offers_subtitle ?? ''),
+          private_badge: String(settings.private_badge ?? ''),
+          private_title: String(settings.private_title ?? ''),
+          private_description: String(settings.private_description ?? ''),
+          private_cta_label: String(settings.private_cta_label ?? ''),
+          why_kicker: String(settings.why_kicker ?? ''),
+          why_title: String(settings.why_title ?? ''),
+          why_subtitle: String(settings.why_subtitle ?? ''),
+          why_items_json: settings.why_items ?? [],
+          team_kicker: String(settings.team_kicker ?? ''),
+          team_title: String(settings.team_title ?? ''),
+          team_subtitle: String(settings.team_subtitle ?? ''),
+          pillars_title: String(settings.pillars_title ?? ''),
+          pillars_json: settings.pillars ?? [],
+          testimonials_badge: String(settings.testimonials_badge ?? ''),
+          testimonials_title: String(settings.testimonials_title ?? ''),
+          testimonials_subtitle: String(settings.testimonials_subtitle ?? ''),
+          instagram_title: String(settings.instagram_title ?? ''),
+          instagram_subtitle: String(settings.instagram_subtitle ?? ''),
+          faq_kicker: String(settings.faq_kicker ?? ''),
+          faq_title: String(settings.faq_title ?? ''),
+          faq_subtitle: String(settings.faq_subtitle ?? ''),
+        });
+      if (error) throw error;
+    }
+    if (Array.isArray(sections)) {
+      for (const s of sections) {
+        const { error } = await supabase
+          .from('homepage_sections')
+          .update({ is_visible: Boolean(s.is_visible), sort_order: Number(s.sort_order ?? 0) })
+          .eq('id', Number(s.id));
+        if (error) throw error;
+      }
+    }
+    return;
+  }
+
+  if (settings) {
+    db.prepare(`
+      UPDATE homepage_settings SET
+        hero_badge = ?, hero_title_line1 = ?, hero_title_highlight = ?, hero_title_line2 = ?,
+        hero_description = ?, hero_primary_cta_label = ?, hero_secondary_cta_label = ?,
+        stats_json = ?, featured_kicker = ?, featured_title = ?, featured_subtitle = ?,
+        weekly_title = ?, weekly_subtitle = ?, category_showcase_id = ?,
+        special_offers_title = ?, special_offers_subtitle = ?,
+        private_badge = ?, private_title = ?, private_description = ?, private_cta_label = ?,
+        why_kicker = ?, why_title = ?, why_subtitle = ?, why_items_json = ?,
+        team_kicker = ?, team_title = ?, team_subtitle = ?,
+        pillars_title = ?, pillars_json = ?,
+        testimonials_badge = ?, testimonials_title = ?, testimonials_subtitle = ?,
+        instagram_title = ?, instagram_subtitle = ?,
+        faq_kicker = ?, faq_title = ?, faq_subtitle = ?,
+        updated_at = datetime('now')
+      WHERE id = 1
+    `).run(
+      String(settings.hero_badge ?? ''),
+      String(settings.hero_title_line1 ?? ''),
+      String(settings.hero_title_highlight ?? ''),
+      String(settings.hero_title_line2 ?? ''),
+      String(settings.hero_description ?? ''),
+      String(settings.hero_primary_cta_label ?? ''),
+      String(settings.hero_secondary_cta_label ?? ''),
+      JSON.stringify(settings.stats ?? []),
+      String(settings.featured_kicker ?? ''),
+      String(settings.featured_title ?? ''),
+      String(settings.featured_subtitle ?? ''),
+      String(settings.weekly_title ?? ''),
+      String(settings.weekly_subtitle ?? ''),
+      settings.category_showcase_id != null ? Number(settings.category_showcase_id) : null,
+      String(settings.special_offers_title ?? ''),
+      String(settings.special_offers_subtitle ?? ''),
+      String(settings.private_badge ?? ''),
+      String(settings.private_title ?? ''),
+      String(settings.private_description ?? ''),
+      String(settings.private_cta_label ?? ''),
+      String(settings.why_kicker ?? ''),
+      String(settings.why_title ?? ''),
+      String(settings.why_subtitle ?? ''),
+      JSON.stringify(settings.why_items ?? []),
+      String(settings.team_kicker ?? ''),
+      String(settings.team_title ?? ''),
+      String(settings.team_subtitle ?? ''),
+      String(settings.pillars_title ?? ''),
+      JSON.stringify(settings.pillars ?? []),
+      String(settings.testimonials_badge ?? ''),
+      String(settings.testimonials_title ?? ''),
+      String(settings.testimonials_subtitle ?? ''),
+      String(settings.instagram_title ?? ''),
+      String(settings.instagram_subtitle ?? ''),
+      String(settings.faq_kicker ?? ''),
+      String(settings.faq_title ?? ''),
+      String(settings.faq_subtitle ?? '')
+    );
+  }
+  if (Array.isArray(sections)) {
+    const stmt = db.prepare('UPDATE homepage_sections SET is_visible = ?, sort_order = ? WHERE id = ?');
+    for (const s of sections) {
+      stmt.run(s.is_visible ? 1 : 0, Number(s.sort_order ?? 0), Number(s.id));
+    }
+  }
+}
+
+// =============================================================================
+// BOOKINGS ADMIN
+// =============================================================================
+export async function listAdminBookings(status: string) {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    let q = supabase.from('bookings').select('*').order('id', { ascending: false });
+    if (status) q = q.eq('status', status);
+    const { data, error } = await q;
+    if (error) throw error;
+    return data ?? [];
+  }
+  return status
+    ? db.prepare('SELECT * FROM bookings WHERE status = ? ORDER BY id DESC').all(status)
+    : db.prepare('SELECT * FROM bookings ORDER BY id DESC').all();
+}
+
+export async function updateAdminBooking(id: number, status: string, internalNotes: string): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase
+      .from('bookings')
+      .update({ status, internal_notes: internalNotes })
+      .eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  db.prepare(
+    "UPDATE bookings SET status = ?, internal_notes = ?, updated_at = datetime('now') WHERE id = ?"
+  ).run(status, internalNotes, id);
+}
+
+export async function deleteAdminBooking(id: number): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase.from('bookings').delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  db.prepare('DELETE FROM bookings WHERE id = ?').run(id);
+}
+
+// =============================================================================
+// TESTIMONIALS ADMIN
+// =============================================================================
+export async function listAdminTestimonials() {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('testimonials')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: false });
+    if (error) throw error;
+    return (data ?? []).map((t) => ({
+      ...t,
+      is_verified: Boolean(t.is_verified),
+      is_published: Boolean(t.is_published),
+    }));
+  }
+  return db
+    .prepare('SELECT * FROM testimonials ORDER BY sort_order ASC, id DESC')
+    .all()
+    .map((t: Record<string, unknown>) => ({
+      ...t,
+      is_verified: Boolean(t.is_verified),
+      is_published: Boolean(t.is_published),
+    }));
+}
+
+export async function createAdminTestimonial(b: Record<string, unknown>): Promise<number> {
+  const pubDate =
+    String(b.published_date ?? '').trim() ||
+    new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('testimonials')
+      .insert({
+        author_name: String(b.author_name ?? '').trim(),
+        author_city: String(b.author_city ?? '').trim(),
+        trip_title: String(b.trip_title ?? '').trim(),
+        rating: Math.min(5, Math.max(1, Number(b.rating ?? 5) || 5)),
+        comment: String(b.comment ?? '').trim(),
+        published_date: pubDate,
+        is_verified: b.is_verified !== false,
+        is_published: b.is_published !== false,
+        sort_order: Number(b.sort_order ?? 0),
+      })
+      .select('id')
+      .single();
+    if (error) throw error;
+    return Number(data.id);
+  }
+  const r = db
+    .prepare(
+      'INSERT INTO testimonials (author_name, author_city, trip_title, rating, comment, published_date, is_verified, is_published, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    .run(
+      String(b.author_name ?? '').trim(),
+      String(b.author_city ?? '').trim(),
+      String(b.trip_title ?? '').trim(),
+      Math.min(5, Math.max(1, Number(b.rating ?? 5) || 5)),
+      String(b.comment ?? '').trim(),
+      pubDate,
+      b.is_verified === false ? 0 : 1,
+      b.is_published === false ? 0 : 1,
+      Number(b.sort_order ?? 0)
+    );
+  return Number(r.lastInsertRowid);
+}
+
+export async function updateAdminTestimonial(id: number, b: Record<string, unknown>): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase
+      .from('testimonials')
+      .update({
+        author_name: String(b.author_name ?? '').trim(),
+        author_city: String(b.author_city ?? '').trim(),
+        trip_title: String(b.trip_title ?? '').trim(),
+        rating: Math.min(5, Math.max(1, Number(b.rating ?? 5) || 5)),
+        comment: String(b.comment ?? '').trim(),
+        published_date: String(b.published_date ?? '').trim(),
+        is_verified: Boolean(b.is_verified),
+        is_published: Boolean(b.is_published),
+        sort_order: Number(b.sort_order ?? 0),
+      })
+      .eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  db.prepare(
+    'UPDATE testimonials SET author_name = ?, author_city = ?, trip_title = ?, rating = ?, comment = ?, published_date = ?, is_verified = ?, is_published = ?, sort_order = ? WHERE id = ?'
+  ).run(
+    String(b.author_name ?? '').trim(),
+    String(b.author_city ?? '').trim(),
+    String(b.trip_title ?? '').trim(),
+    Math.min(5, Math.max(1, Number(b.rating ?? 5) || 5)),
+    String(b.comment ?? '').trim(),
+    String(b.published_date ?? '').trim(),
+    b.is_verified ? 1 : 0,
+    b.is_published ? 1 : 0,
+    Number(b.sort_order ?? 0),
+    id
+  );
+}
+
+export async function deleteAdminTestimonial(id: number): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase.from('testimonials').delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  db.prepare('DELETE FROM testimonials WHERE id = ?').run(id);
+}
+
+// =============================================================================
+// TEAM ADMIN
+// =============================================================================
+export async function listAdminTeam() {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('team_members')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true });
+    if (error) throw error;
+    return (data ?? []).map((m) => ({ ...m, is_active: Boolean(m.is_active) }));
+  }
+  return db
+    .prepare('SELECT * FROM team_members ORDER BY sort_order ASC, id ASC')
+    .all()
+    .map((m: Record<string, unknown>) => ({ ...m, is_active: Boolean(m.is_active) }));
+}
+
+export async function createAdminTeamMember(b: Record<string, unknown>): Promise<number> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('team_members')
+      .insert({
+        name: String(b.name ?? '').trim(),
+        role: String(b.role ?? '').trim(),
+        bio: String(b.bio ?? '').trim(),
+        photo_url: String(b.photo_url ?? '').trim(),
+        instagram_url: String(b.instagram_url ?? '').trim(),
+        sort_order: Number(b.sort_order ?? 0),
+        is_active: b.is_active !== false,
+      })
+      .select('id')
+      .single();
+    if (error) throw error;
+    return Number(data.id);
+  }
+  const r = db
+    .prepare(
+      'INSERT INTO team_members (name, role, bio, photo_url, instagram_url, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    )
+    .run(
+      String(b.name ?? '').trim(),
+      String(b.role ?? '').trim(),
+      String(b.bio ?? '').trim(),
+      String(b.photo_url ?? '').trim(),
+      String(b.instagram_url ?? '').trim(),
+      Number(b.sort_order ?? 0),
+      b.is_active === false ? 0 : 1
+    );
+  return Number(r.lastInsertRowid);
+}
+
+export async function updateAdminTeamMember(id: number, b: Record<string, unknown>): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase
+      .from('team_members')
+      .update({
+        name: String(b.name ?? '').trim(),
+        role: String(b.role ?? '').trim(),
+        bio: String(b.bio ?? '').trim(),
+        photo_url: String(b.photo_url ?? '').trim(),
+        instagram_url: String(b.instagram_url ?? '').trim(),
+        sort_order: Number(b.sort_order ?? 0),
+        is_active: b.is_active !== false,
+      })
+      .eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  db.prepare(
+    'UPDATE team_members SET name = ?, role = ?, bio = ?, photo_url = ?, instagram_url = ?, sort_order = ?, is_active = ? WHERE id = ?'
+  ).run(
+    String(b.name ?? '').trim(),
+    String(b.role ?? '').trim(),
+    String(b.bio ?? '').trim(),
+    String(b.photo_url ?? '').trim(),
+    String(b.instagram_url ?? '').trim(),
+    Number(b.sort_order ?? 0),
+    b.is_active === false ? 0 : 1,
+    id
+  );
+}
+
+export async function deleteAdminTeamMember(id: number): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase.from('team_members').delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  db.prepare('DELETE FROM team_members WHERE id = ?').run(id);
+}
+
+// =============================================================================
+// FAQ ADMIN
+// =============================================================================
+export async function listAdminFaqs() {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('faqs')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true });
+    if (error) throw error;
+    return (data ?? []).map((f) => ({ ...f, is_published: Boolean(f.is_published) }));
+  }
+  return db
+    .prepare('SELECT * FROM faqs ORDER BY sort_order ASC, id ASC')
+    .all()
+    .map((f: Record<string, unknown>) => ({ ...f, is_published: Boolean(f.is_published) }));
+}
+
+export async function createAdminFaq(b: Record<string, unknown>): Promise<number> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('faqs')
+      .insert({
+        question: String(b.question ?? '').trim(),
+        answer: String(b.answer ?? '').trim(),
+        sort_order: Number(b.sort_order ?? 0),
+        is_published: b.is_published !== false,
+      })
+      .select('id')
+      .single();
+    if (error) throw error;
+    return Number(data.id);
+  }
+  const r = db
+    .prepare('INSERT INTO faqs (question, answer, sort_order, is_published) VALUES (?, ?, ?, ?)')
+    .run(String(b.question ?? '').trim(), String(b.answer ?? '').trim(), Number(b.sort_order ?? 0), b.is_published === false ? 0 : 1);
+  return Number(r.lastInsertRowid);
+}
+
+export async function updateAdminFaq(id: number, b: Record<string, unknown>): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase
+      .from('faqs')
+      .update({
+        question: String(b.question ?? '').trim(),
+        answer: String(b.answer ?? '').trim(),
+        sort_order: Number(b.sort_order ?? 0),
+        is_published: b.is_published !== false,
+      })
+      .eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  db.prepare('UPDATE faqs SET question = ?, answer = ?, sort_order = ?, is_published = ? WHERE id = ?').run(
+    String(b.question ?? '').trim(),
+    String(b.answer ?? '').trim(),
+    Number(b.sort_order ?? 0),
+    b.is_published === false ? 0 : 1,
+    id
+  );
+}
+
+export async function deleteAdminFaq(id: number): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase.from('faqs').delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  db.prepare('DELETE FROM faqs WHERE id = ?').run(id);
+}
+
+// =============================================================================
+// INSTAGRAM & SITE SETTINGS ADMIN
+// =============================================================================
+export async function listAdminInstagram() {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('instagram_posts')
+      .select('*')
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true });
+    if (error) throw error;
+    return (data ?? []).map((p) => ({ ...p, is_published: Boolean(p.is_published) }));
+  }
+  return db
+    .prepare('SELECT * FROM instagram_posts ORDER BY sort_order ASC, id ASC')
+    .all()
+    .map((p: Record<string, unknown>) => ({ ...p, is_published: Boolean(p.is_published) }));
+}
+
+export async function createAdminInstagram(b: Record<string, unknown>): Promise<number> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('instagram_posts')
+      .insert({
+        image_url: String(b.image_url ?? '').trim(),
+        caption: String(b.caption ?? '').trim(),
+        post_url: String(b.post_url ?? '').trim(),
+        sort_order: Number(b.sort_order ?? 0),
+        is_published: b.is_published !== false,
+      })
+      .select('id')
+      .single();
+    if (error) throw error;
+    return Number(data.id);
+  }
+  const r = db
+    .prepare('INSERT INTO instagram_posts (image_url, caption, post_url, sort_order, is_published) VALUES (?, ?, ?, ?, ?)')
+    .run(
+      String(b.image_url ?? '').trim(),
+      String(b.caption ?? '').trim(),
+      String(b.post_url ?? '').trim(),
+      Number(b.sort_order ?? 0),
+      b.is_published === false ? 0 : 1
+    );
+  return Number(r.lastInsertRowid);
+}
+
+export async function deleteAdminInstagram(id: number): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase.from('instagram_posts').delete().eq('id', id);
+    if (error) throw error;
+    return;
+  }
+  db.prepare('DELETE FROM instagram_posts WHERE id = ?').run(id);
+}
+
+export async function updateSiteSettings(b: Record<string, unknown>): Promise<void> {
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { error } = await supabase.from('site_settings').upsert({
+      id: 1,
+      agency_name: String(b.agency_name ?? 'AL TOUGHA').trim() || 'AL TOUGHA',
+      logo_url: String(b.logo_url ?? '').trim(),
+      tagline: String(b.tagline ?? '').trim(),
+      top_bar_departures: String(b.top_bar_departures ?? '').trim(),
+      top_bar_destinations: String(b.top_bar_destinations ?? '').trim(),
+      phone: String(b.phone ?? '').trim(),
+      whatsapp: String(b.whatsapp ?? '').trim(),
+      email: String(b.email ?? '').trim(),
+      address: String(b.address ?? '').trim(),
+      instagram_url: String(b.instagram_url ?? '').trim(),
+      instagram_handle: String(b.instagram_handle ?? '').trim(),
+      facebook_url: String(b.facebook_url ?? '').trim(),
+      tiktok_url: String(b.tiktok_url ?? '').trim(),
+      footer_description: String(b.footer_description ?? '').trim(),
+      terms_content: String(b.terms_content ?? '').trim(),
+      privacy_content: String(b.privacy_content ?? '').trim(),
+      cancellation_general_content: String(b.cancellation_general_content ?? '').trim(),
+    });
+    if (error) throw error;
+    return;
+  }
+
+  db.prepare(`
+    UPDATE site_settings SET
+      agency_name = ?, logo_url = ?, tagline = ?,
+      top_bar_departures = ?, top_bar_destinations = ?,
+      phone = ?, whatsapp = ?, email = ?, address = ?,
+      instagram_url = ?, instagram_handle = ?, facebook_url = ?, tiktok_url = ?,
+      footer_description = ?, terms_content = ?, privacy_content = ?, cancellation_general_content = ?,
+      updated_at = datetime('now')
+    WHERE id = 1
+  `).run(
+    String(b.agency_name ?? 'AL TOUGHA').trim() || 'AL TOUGHA',
+    String(b.logo_url ?? '').trim(),
+    String(b.tagline ?? '').trim(),
+    String(b.top_bar_departures ?? '').trim(),
+    String(b.top_bar_destinations ?? '').trim(),
+    String(b.phone ?? '').trim(),
+    String(b.whatsapp ?? '').trim(),
+    String(b.email ?? '').trim(),
+    String(b.address ?? '').trim(),
+    String(b.instagram_url ?? '').trim(),
+    String(b.instagram_handle ?? '').trim(),
+    String(b.facebook_url ?? '').trim(),
+    String(b.tiktok_url ?? '').trim(),
+    String(b.footer_description ?? '').trim(),
+    String(b.terms_content ?? '').trim(),
+    String(b.privacy_content ?? '').trim(),
+    String(b.cancellation_general_content ?? '').trim()
+  );
+}

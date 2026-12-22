@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { db } from './db.ts';
+import {
+  getSupabaseAdmin,
+  getSupabasePublic,
+  isSupabaseAuthConfigured,
+} from './supabase.ts';
 
 const EPHEMERAL_SESSION_SECRET = crypto.randomBytes(32).toString('hex');
 
@@ -25,15 +30,28 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(derived, original);
 }
 
-export function getAuthConfigStatus(): { needsSetup: boolean; envConfigured: boolean } {
+export function getAuthConfigStatus(): {
+  mode: 'supabase' | 'local';
+  needsSetup: boolean;
+  envConfigured: boolean;
+} {
+  if (isSupabaseAuthConfigured()) {
+    return {
+      mode: 'supabase',
+      needsSetup: false,
+      envConfigured: true,
+    };
+  }
+
   const envPasscode = process.env.ADMIN_PASSCODE?.trim() ?? '';
   if (envPasscode.length > 0) {
-    return { needsSetup: false, envConfigured: true };
+    return { mode: 'local', needsSetup: false, envConfigured: true };
   }
   const row = db.prepare('SELECT password_hash FROM admin_credentials WHERE id = 1').get() as
     | { password_hash: string }
     | undefined;
   return {
+    mode: 'local',
     needsSetup: !row,
     envConfigured: false,
   };
@@ -56,14 +74,12 @@ export function verifyAdminPasscode(passcode: string): boolean {
 
 export function claimInitialAdminPassword(passcode: string): boolean {
   const status = getAuthConfigStatus();
-  if (!status.needsSetup) {
+  if (status.mode === 'supabase' || !status.needsSetup) {
     return false;
   }
   const hash = hashPassword(passcode);
   const result = db
-    .prepare(
-      'INSERT OR IGNORE INTO admin_credentials (id, password_hash) VALUES (1, ?)'
-    )
+    .prepare('INSERT OR IGNORE INTO admin_credentials (id, password_hash) VALUES (1, ?)')
     .run(hash);
   return result.changes > 0;
 }
@@ -79,7 +95,7 @@ export function createAdminToken(): string {
   const payload: TokenPayload = {
     role: 'admin',
     iat: now,
-    exp: now + 1000 * 60 * 60 * 12, // 12 heures
+    exp: now + 1000 * 60 * 60 * 12,
   };
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto
@@ -89,7 +105,7 @@ export function createAdminToken(): string {
   return `${encoded}.${sig}`;
 }
 
-export function verifyAdminToken(token: string): boolean {
+export function verifyLocalAdminToken(token: string): boolean {
   const parts = token.split('.');
   if (parts.length !== 2) return false;
   const [encoded, providedSig] = parts;
@@ -112,15 +128,66 @@ export function verifyAdminToken(token: string): boolean {
   }
 }
 
-export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+export interface VerifiedAdminInfo {
+  ok: boolean;
+  email?: string;
+  userId?: string;
+  reason?: string;
+}
+
+export async function verifyAdminToken(token: string): Promise<VerifiedAdminInfo> {
+  if (!token) return { ok: false, reason: 'Jeton manquant.' };
+
+  if (isSupabaseAuthConfigured()) {
+    const supabasePub = getSupabasePublic();
+    const supabaseAdmin = getSupabaseAdmin();
+    if (!supabasePub || !supabaseAdmin) {
+      return { ok: false, reason: 'Configuration Supabase Auth incomplète.' };
+    }
+    try {
+      const { data: userData, error: userError } = await supabasePub.auth.getUser(token);
+      if (userError || !userData?.user) {
+        return { ok: false, reason: 'Session Supabase expirée ou invalide.' };
+      }
+
+      const { data: profile, error: profileError } = await supabaseAdmin
+        .from('profiles')
+        .select('role, email')
+        .eq('id', userData.user.id)
+        .maybeSingle();
+
+      if (profileError || !profile || profile.role !== 'admin') {
+        return { ok: false, reason: 'Ce compte ne dispose pas des droits administrateur.' };
+      }
+
+      return {
+        ok: true,
+        userId: userData.user.id,
+        email: profile.email || userData.user.email || '',
+      };
+    } catch {
+      return { ok: false, reason: 'Erreur lors de la vérification de la session.' };
+    }
+  }
+
+  const ok = verifyLocalAdminToken(token);
+  return ok ? { ok: true } : { ok: false, reason: 'Session expirée ou jeton invalide.' };
+}
+
+export async function requireAdmin(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Authentification administrateur requise.' });
     return;
   }
   const token = header.slice('Bearer '.length).trim();
-  if (!verifyAdminToken(token)) {
-    res.status(401).json({ error: 'Session expirée ou jeton invalide.' });
+  const check = await verifyAdminToken(token);
+  if (!check.ok) {
+    res.status(401).json({ error: check.reason || 'Session expirée ou jeton invalide.' });
     return;
   }
   next();
