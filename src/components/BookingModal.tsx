@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Calendar, CheckCircle2, MessageCircle, Users, X } from 'lucide-react';
 import { FR_LOCALE } from '../i18n/fr';
+import { isReadOnlyPreview } from '../lib/supabaseClient';
 import type { SiteSettings, TripDeparture, TripPackage } from '../types/travel';
 import { buildWhatsAppUrl, formatMad } from '../utils/format';
 
@@ -84,6 +85,12 @@ export function BookingModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    if (isReadOnlyPreview) {
+      setErrorMsg(
+        "Mode aperçu en lecture seule : l'envoi de réservations est désactivé afin de ne pas modifier les données de production."
+      );
+      return;
+    }
     setSubmitting(true);
 
     try {
@@ -128,7 +135,7 @@ export function BookingModal({
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden my-auto">
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4 bg-slate-50/70">
           <div>
-            <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#EAF3FA] text-[#2B70A8] text-[11px] font-semibold mb-1">
+            <span className="inline-block px-2.5 py-0.5 rounded-md bg-[#EDF3F7] text-[#2C6289] text-[11px] font-semibold mb-1">
               {FR_LOCALE.labels.bookingRequest}
             </span>
             <h2
@@ -201,7 +208,7 @@ export function BookingModal({
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
               {/* Résumé prix */}
-              <div className="p-3.5 rounded-xl bg-[#F4F8FB] border border-sky-100 flex items-center justify-between gap-4">
+              <div className="p-3.5 rounded-xl bg-[#F4F7FA] border border-sky-100 flex items-center justify-between gap-4">
                 <div>
                   <p className="text-xs text-slate-500">Tarif indicatif par personne</p>
                   <p className="font-display font-extrabold text-xl text-slate-900 tabular-nums">
@@ -212,7 +219,7 @@ export function BookingModal({
                   <p className="text-xs text-slate-500">
                     Estimation ({participants} pers.)
                   </p>
-                  <p className="font-display font-bold text-base text-[#2B70A8] tabular-nums">
+                  <p className="font-display font-bold text-base text-[#2C6289] tabular-nums">
                     {formatMad(unitPrice * participants)} MAD
                   </p>
                 </div>
@@ -226,7 +233,7 @@ export function BookingModal({
                   <select
                     value={selectedPackageId ?? ''}
                     onChange={(e) => setSelectedPackageId(Number(e.target.value))}
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                   >
                     {packages.map((pkg) => (
                       <option key={pkg.id} value={pkg.id}>
@@ -249,7 +256,7 @@ export function BookingModal({
                     <select
                       value={departureLabel}
                       onChange={(e) => setDepartureLabel(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                     >
                       {departures.map((d, i) => (
                         <option key={d.id ?? i} value={d.label}>
@@ -263,7 +270,7 @@ export function BookingModal({
                       value={departureLabel}
                       onChange={(e) => setDepartureLabel(e.target.value)}
                       placeholder="Ex. Prochain vendredi"
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                     />
                   )}
                 </div>
@@ -282,7 +289,7 @@ export function BookingModal({
                     required
                     value={participants}
                     onChange={(e) => setParticipants(Math.max(1, Number(e.target.value) || 1))}
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                   />
                 </div>
               </div>
@@ -298,7 +305,7 @@ export function BookingModal({
                     value={customerName}
                     onChange={(e) => setCustomerName(e.target.value)}
                     placeholder="Votre nom et prénom"
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                   />
                 </div>
 
@@ -312,7 +319,7 @@ export function BookingModal({
                     value={customerPhone}
                     onChange={(e) => setCustomerPhone(e.target.value)}
                     placeholder="+212 ..."
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                   />
                 </div>
               </div>
@@ -326,7 +333,7 @@ export function BookingModal({
                   value={customerEmail}
                   onChange={(e) => setCustomerEmail(e.target.value)}
                   placeholder="vous@exemple.com"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                 />
               </div>
 
@@ -339,7 +346,7 @@ export function BookingModal({
                   value={customerNotes}
                   onChange={(e) => setCustomerNotes(e.target.value)}
                   placeholder="Ville de départ souhaitée, chambre double/individuelle, questions..."
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                 />
               </div>
 
@@ -357,7 +364,7 @@ export function BookingModal({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 py-3 px-4 rounded-xl bg-[#2B70A8] hover:bg-[#215987] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
+                  className="flex-1 py-3 px-4 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] disabled:opacity-60 text-white text-sm font-semibold transition-colors"
                 >
                   {submitting ? 'Envoi en cours...' : 'Envoyer ma demande'}
                 </button>

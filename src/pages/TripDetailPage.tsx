@@ -21,6 +21,8 @@ import { LightboxModal } from '../components/LightboxModal';
 import { SafeImage } from '../components/SafeImage';
 import { DetailedSimilarTripCard } from '../components/TripCards';
 import { FR_LOCALE } from '../i18n/fr';
+import { isFrontendSupabaseEnabled } from '../lib/supabaseClient';
+import { fetchSupabaseTripDetail } from '../lib/supabasePublicRead';
 import type { SiteSettings, TripDetail, TripSectionBlock, TripSummary } from '../types/travel';
 import {
   buildWhatsAppUrl,
@@ -61,15 +63,24 @@ export function TripDetailPage({
       setNotFound(false);
       setActiveImageIdx(0);
       try {
-        const res = await fetch(`/api/trips/${encodeURIComponent(slug)}`);
-        if (!res.ok) {
-          if (active) setNotFound(true);
-          return;
+        let data: { trip: TripDetail; similarTrips: TripSummary[] } | null = null;
+        if (isFrontendSupabaseEnabled) {
+          data = await fetchSupabaseTripDetail(slug);
+          if (!data) {
+            if (active) setNotFound(true);
+            return;
+          }
+        } else {
+          const res = await fetch(`/api/trips/${encodeURIComponent(slug)}`);
+          if (!res.ok) {
+            if (active) setNotFound(true);
+            return;
+          }
+          data = (await res.json()) as { trip: TripDetail; similarTrips: TripSummary[] };
         }
-        const data = await res.json();
         if (!active) return;
 
-        const loadedTrip = data.trip as TripDetail;
+        const loadedTrip = data.trip;
         setTrip(loadedTrip);
         setSimilarTrips(data.similarTrips ?? []);
 
@@ -131,7 +142,7 @@ export function TripDetailPage({
         <button
           type="button"
           onClick={() => onNavigate('/sejours')}
-          className="px-5 py-2.5 rounded-xl bg-[#2B70A8] text-white text-sm font-semibold"
+          className="px-5 py-2.5 rounded-xl bg-[#2C6289] text-white text-sm font-semibold"
         >
           Voir tous nos séjours
         </button>
@@ -178,9 +189,9 @@ export function TripDetailPage({
       return (
         <section
           key={sec.id ?? sec.title}
-          className="p-5 rounded-2xl bg-[#F4F8FB] border border-sky-100 space-y-2"
+          className="p-5 rounded-2xl bg-[#F4F7FA] border border-sky-100 space-y-2"
         >
-          <div className="flex items-center gap-2 text-[#2B70A8]">
+          <div className="flex items-center gap-2 text-[#2C6289]">
             <Info className="w-4 h-4 shrink-0" />
             <h3 className="font-display font-bold text-base text-slate-900">{sec.title}</h3>
           </div>
@@ -200,7 +211,7 @@ export function TripDetailPage({
           className="p-5 rounded-2xl border border-slate-200 bg-white grid grid-cols-1 sm:grid-cols-12 gap-5 items-center"
         >
           {typeof payload.image_url === 'string' && payload.image_url && (
-            <div className="sm:col-span-5 aspect-[4/3] rounded-xl overflow-hidden bg-slate-100">
+            <div className="sm:col-span-5 aspect-video rounded-xl overflow-hidden bg-slate-100">
               <SafeImage
                 src={payload.image_url}
                 alt={sec.title}
@@ -264,7 +275,7 @@ export function TripDetailPage({
           <button
             type="button"
             onClick={() => onNavigate('/')}
-            className="hover:text-[#2B70A8] transition-colors"
+            className="hover:text-[#2C6289] transition-colors"
           >
             Accueil
           </button>
@@ -272,7 +283,7 @@ export function TripDetailPage({
           <button
             type="button"
             onClick={() => onNavigate('/sejours')}
-            className="hover:text-[#2B70A8] transition-colors"
+            className="hover:text-[#2C6289] transition-colors"
           >
             Nos Séjours
           </button>
@@ -280,7 +291,7 @@ export function TripDetailPage({
           <button
             type="button"
             onClick={() => onNavigate(`/sejours?q=${encodeURIComponent(trip.destination)}`)}
-            className="hover:text-[#2B70A8] transition-colors"
+            className="hover:text-[#2C6289] transition-colors"
           >
             {trip.destination}
           </button>
@@ -294,7 +305,7 @@ export function TripDetailPage({
           <div className="lg:col-span-8 space-y-8 min-w-0">
             {/* Galerie de photos */}
             <div className="space-y-3">
-              <div className="relative aspect-[16/10] rounded-2xl overflow-hidden bg-slate-100 group">
+              <div className="relative aspect-video rounded-2xl overflow-hidden bg-slate-100 group">
                 <SafeImage
                   src={currentImg?.url_large || currentImg?.url_card}
                   alt={currentImg?.alt_text || trip.title}
@@ -347,9 +358,9 @@ export function TripDetailPage({
                       key={img.id ?? idx}
                       type="button"
                       onClick={() => setActiveImageIdx(idx)}
-                      className={`w-20 h-14 rounded-lg overflow-hidden shrink-0 border-2 transition-all ${
+                      className={`w-24 aspect-video rounded-lg overflow-hidden shrink-0 border-2 transition-all ${
                         idx === activeImageIdx
-                          ? 'border-[#2B70A8] ring-2 ring-[#2B70A8]/20'
+                          ? 'border-[#2C6289] ring-2 ring-[#2C6289]/20'
                           : 'border-transparent opacity-70 hover:opacity-100'
                       }`}
                     >
@@ -367,7 +378,7 @@ export function TripDetailPage({
             {/* Informations générales */}
             <div className="space-y-5">
               {trip.category_title && (
-                <p className="text-xs font-bold text-[#2B70A8]">{trip.category_title}</p>
+                <p className="text-xs font-bold text-[#2C6289]">{trip.category_title}</p>
               )}
 
               <h1 className="font-display font-extrabold text-2xl sm:text-4xl leading-tight text-slate-900 [text-wrap:balance]">
@@ -385,7 +396,7 @@ export function TripDetailPage({
                       <span
                         className={`px-2.5 py-1 rounded-md font-semibold ${
                           idx === 0
-                            ? 'bg-[#EAF3FA] text-[#2B70A8] border border-sky-200'
+                            ? 'bg-[#EDF3F7] text-[#2C6289] border border-sky-200'
                             : 'bg-slate-50 text-slate-700 border border-slate-200'
                         }`}
                       >
@@ -499,7 +510,7 @@ export function TripDetailPage({
                         onClick={() => setSelectedPackageId(pkg.id ?? null)}
                         className={`w-full text-left p-4 sm:p-5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                           isSelected
-                            ? 'border-[#2B70A8] bg-[#F4F8FB] ring-1 ring-[#2B70A8]'
+                            ? 'border-[#2C6289] bg-[#F4F7FA] ring-1 ring-[#2C6289]'
                             : 'border-slate-200 bg-white hover:border-slate-300'
                         }`}
                       >
@@ -507,7 +518,7 @@ export function TripDetailPage({
                           <span
                             className={`mt-0.5 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
                               isSelected
-                                ? 'border-[#2B70A8] bg-[#2B70A8]'
+                                ? 'border-[#2C6289] bg-[#2C6289]'
                                 : 'border-slate-300 bg-white'
                             }`}
                           >
@@ -519,7 +530,7 @@ export function TripDetailPage({
                                 {pkg.name}
                               </span>
                               {isSelected && (
-                                <span className="px-2 py-0.5 rounded bg-[#EAF3FA] text-[#2B70A8] text-[10.5px] font-semibold">
+                                <span className="px-2 py-0.5 rounded bg-[#EDF3F7] text-[#2C6289] text-[10.5px] font-semibold">
                                   Sélectionnée
                                 </span>
                               )}
@@ -574,9 +585,9 @@ export function TripDetailPage({
                 <div className="relative pl-6 space-y-6 before:content-[''] before:absolute before:left-[7px] before:top-2 before:bottom-2 before:w-[2px] before:bg-sky-100">
                   {trip.itinerary_days.map((day, idx) => (
                     <div key={day.id ?? idx} className="relative space-y-2">
-                      <span className="absolute -left-6 top-1 w-4 h-4 rounded-full bg-white border-[3px] border-[#2B70A8]" />
+                      <span className="absolute -left-6 top-1 w-4 h-4 rounded-full bg-white border-[3px] border-[#2C6289]" />
                       <div className="flex flex-wrap items-baseline gap-2">
-                        <span className="text-xs font-bold text-[#2B70A8] uppercase tracking-wider">
+                        <span className="text-xs font-bold text-[#2C6289] uppercase tracking-wider">
                           Jour {day.day_number}
                         </span>
                         <h3 className="font-display font-bold text-[15.5px] text-slate-900">
@@ -668,7 +679,7 @@ export function TripDetailPage({
           {/* Carte de réservation latérale sticky (Desktop uniquement) */}
           <aside className="hidden lg:block lg:col-span-4 lg:sticky lg:top-28">
             <div className="rounded-2xl border border-slate-200 bg-white shadow-sm p-6 space-y-4">
-              <span className="inline-block px-3 py-1 rounded-md bg-[#EAF3FA] text-[#2B70A8] text-xs font-semibold">
+              <span className="inline-block px-3 py-1 rounded-md bg-[#EDF3F7] text-[#2C6289] text-xs font-semibold">
                 {FR_LOCALE.labels.bookingRequest}
               </span>
 
@@ -688,7 +699,7 @@ export function TripDetailPage({
               {selectedPackage && (
                 <p className="text-xs text-slate-600">
                   Formule souhaitée :{' '}
-                  <span className="font-semibold text-[#2B70A8]">{selectedPackage.name}</span>
+                  <span className="font-semibold text-[#2C6289]">{selectedPackage.name}</span>
                 </p>
               )}
 
@@ -719,7 +730,7 @@ export function TripDetailPage({
                 <button
                   type="button"
                   onClick={() => setBookingOpen(true)}
-                  className="w-full py-3 px-4 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
+                  className="w-full py-3 px-4 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors shadow-xs"
                 >
                   <Calendar className="w-4 h-4" />
                   <span>{FR_LOCALE.labels.requestBookingCta}</span>
@@ -760,7 +771,7 @@ export function TripDetailPage({
               <button
                 type="button"
                 onClick={() => onNavigate('/sejours')}
-                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#2B70A8] hover:underline"
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#2C6289] hover:underline"
               >
                 <span>{FR_LOCALE.labels.seeAllTrips}</span>
                 <ArrowRight className="w-4 h-4" />
@@ -813,7 +824,7 @@ export function TripDetailPage({
           <button
             type="button"
             onClick={() => setBookingOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-[#2B70A8] text-white text-xs sm:text-sm font-semibold whitespace-nowrap"
+            className="px-4 py-2.5 rounded-xl bg-[#2C6289] text-white text-xs sm:text-sm font-semibold whitespace-nowrap"
           >
             Demander
           </button>

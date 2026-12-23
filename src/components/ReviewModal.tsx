@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { CheckCircle2, Star, X } from 'lucide-react';
+import { isReadOnlyPreview } from '../lib/supabaseClient';
 
 interface ReviewModalProps {
   isOpen: boolean;
@@ -21,6 +22,12 @@ export function ReviewModal({ isOpen, onClose }: ReviewModalProps) {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    if (isReadOnlyPreview) {
+      setErrorMsg(
+        "Mode aperçu en lecture seule : l'envoi d'avis est désactivé afin de ne pas modifier les données de production."
+      );
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch('/api/testimonials', {
@@ -79,7 +86,7 @@ export function ReviewModal({ isOpen, onClose }: ReviewModalProps) {
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full py-2.5 rounded-xl bg-[#2B70A8] text-white text-sm font-semibold"
+                className="w-full py-2.5 rounded-xl bg-[#2C6289] text-white text-sm font-semibold"
               >
                 Fermer
               </button>
@@ -169,7 +176,7 @@ export function ReviewModal({ isOpen, onClose }: ReviewModalProps) {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-2.5 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold disabled:opacity-60"
+                className="w-full py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold disabled:opacity-60"
               >
                 {submitting ? 'Envoi...' : 'Publier mon avis'}
               </button>

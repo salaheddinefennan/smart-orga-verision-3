@@ -388,7 +388,7 @@ export function TripEditorModal({
               onClick={() => setTab(t.id as EditorTab)}
               className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap transition-colors ${
                 tab === t.id
-                  ? 'border-[#2B70A8] text-[#2B70A8]'
+                  ? 'border-[#2C6289] text-[#2C6289]'
                   : 'border-transparent text-slate-500 hover:text-slate-800'
               }`}
             >
@@ -598,7 +598,7 @@ export function TripEditorModal({
                             type="checkbox"
                             checked={Boolean(form[chk.key as keyof typeof form])}
                             onChange={(e) => setForm({ ...form, [chk.key]: e.target.checked })}
-                            className="rounded border-slate-300 text-[#2B70A8]"
+                            className="rounded border-slate-300 text-[#2C6289]"
                           />
                           <span>{chk.label}</span>
                         </label>
@@ -693,7 +693,7 @@ export function TripEditorModal({
                               },
                             ])
                           }
-                          className="px-3 py-1.5 rounded-lg bg-[#EAF3FA] text-[#2B70A8] text-xs font-semibold inline-flex items-center gap-1"
+                          className="px-3 py-1.5 rounded-lg bg-[#EDF3F7] text-[#2C6289] text-xs font-semibold inline-flex items-center gap-1"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Ajouter une formule</span>
@@ -814,7 +814,7 @@ export function TripEditorModal({
                               },
                             ])
                           }
-                          className="px-3 py-1.5 rounded-lg bg-[#EAF3FA] text-[#2B70A8] text-xs font-semibold inline-flex items-center gap-1"
+                          className="px-3 py-1.5 rounded-lg bg-[#EDF3F7] text-[#2C6289] text-xs font-semibold inline-flex items-center gap-1"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Ajouter un départ</span>
@@ -881,7 +881,7 @@ export function TripEditorModal({
                           Formats acceptés : JPG, PNG, WebP, AVIF (max 10 Mo par image).
                         </p>
                       </div>
-                      <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0">
+                      <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0">
                         <ImagePlus className="w-4 h-4" />
                         <span>{uploading ? 'Optimisation...' : 'Choisir des images'}</span>
                         <input
@@ -905,17 +905,17 @@ export function TripEditorModal({
                           <div
                             key={idx}
                             className={`rounded-xl border overflow-hidden bg-white ${
-                              img.is_primary ? 'border-[#2B70A8] ring-2 ring-[#2B70A8]/20' : 'border-slate-200'
+                              img.is_primary ? 'border-[#2C6289] ring-2 ring-[#2C6289]/20' : 'border-slate-200'
                             }`}
                           >
-                            <div className="aspect-[16/10] bg-slate-100 relative">
+                            <div className="aspect-video bg-slate-100 relative">
                               <SafeImage
                                 src={img.url_card || img.url_large}
                                 alt={img.alt_text || 'Aperçu'}
                                 className="w-full h-full object-cover"
                               />
                               {img.is_primary && (
-                                <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#2B70A8] text-white text-[10px] font-bold">
+                                <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#2C6289] text-white text-[10px] font-bold">
                                   Principale
                                 </span>
                               )}
@@ -940,7 +940,7 @@ export function TripEditorModal({
                                       images.map((im, i) => ({ ...im, is_primary: i === idx }))
                                     )
                                   }
-                                  className="inline-flex items-center gap-1 text-[#2B70A8] font-semibold hover:underline"
+                                  className="inline-flex items-center gap-1 text-[#2C6289] font-semibold hover:underline"
                                 >
                                   <Star className="w-3.5 h-3.5" />
                                   <span>Principale</span>
@@ -999,7 +999,7 @@ export function TripEditorModal({
                               },
                             ])
                           }
-                          className="px-3 py-1.5 rounded-lg bg-[#EAF3FA] text-[#2B70A8] text-xs font-semibold inline-flex items-center gap-1"
+                          className="px-3 py-1.5 rounded-lg bg-[#EDF3F7] text-[#2C6289] text-xs font-semibold inline-flex items-center gap-1"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Ajouter un jour</span>
@@ -1009,7 +1009,7 @@ export function TripEditorModal({
                       {days.map((day, idx) => (
                         <div key={idx} className="p-4 rounded-xl border border-slate-200 space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-[#2B70A8]">Jour {idx + 1}</span>
+                            <span className="text-xs font-bold text-[#2C6289]">Jour {idx + 1}</span>
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
@@ -1142,7 +1142,7 @@ export function TripEditorModal({
                                 },
                               ])
                             }
-                            className="px-3 py-1.5 rounded-lg bg-[#EAF3FA] text-[#2B70A8] text-xs font-semibold inline-flex items-center gap-1"
+                            className="px-3 py-1.5 rounded-lg bg-[#EDF3F7] text-[#2C6289] text-xs font-semibold inline-flex items-center gap-1"
                           >
                             <Plus className="w-3.5 h-3.5" />
                             <span>{bLabel}</span>
@@ -1154,7 +1154,7 @@ export function TripEditorModal({
                     {sections.map((sec, idx) => (
                       <div key={idx} className="p-4 rounded-xl border border-slate-200 space-y-3">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold uppercase text-[#2B70A8]">
+                          <span className="text-xs font-bold uppercase text-[#2C6289]">
                             {sec.block_type}
                           </span>
                           <div className="flex items-center gap-2">
@@ -1268,7 +1268,7 @@ export function TripEditorModal({
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-xs sm:text-sm font-semibold disabled:opacity-60"
+                className="px-5 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs sm:text-sm font-semibold disabled:opacity-60"
               >
                 {saving ? 'Enregistrement...' : 'Enregistrer le voyage'}
               </button>

@@ -161,8 +161,9 @@ export async function removeUnreferencedStorageUrls(
   if (candidateExactPaths.size === 0) return [];
 
   try {
-    const [siteRes, catRes, imgRes, dayRes, teamRes, igRes] = await Promise.all([
+    const [siteRes, homeRes, catRes, imgRes, dayRes, teamRes, igRes] = await Promise.all([
       supabase.from('site_settings').select('logo_url'),
+      supabase.from('homepage_settings').select('mobile_hero_image_url'),
       supabase.from('trip_categories').select('image_url'),
       supabase.from('trip_images').select('url_thumb, url_card, url_large'),
       supabase.from('trip_itinerary_days').select('image_url'),
@@ -170,8 +171,22 @@ export async function removeUnreferencedStorageUrls(
       supabase.from('instagram_posts').select('image_url'),
     ]);
 
+    const isMissingMobileHeroCol = (() => {
+      const err = homeRes.error;
+      if (!err) return false;
+      const code = String(err.code ?? '');
+      const msg = `${err.message ?? ''} ${err.details ?? ''}`.toLowerCase();
+      return (code === '42703' || code === 'PGRST204') && msg.includes('mobile_hero_image_url');
+    })();
+
     const refError =
-      siteRes.error || catRes.error || imgRes.error || dayRes.error || teamRes.error || igRes.error;
+      siteRes.error ||
+      (isMissingMobileHeroCol ? null : homeRes.error) ||
+      catRes.error ||
+      imgRes.error ||
+      dayRes.error ||
+      teamRes.error ||
+      igRes.error;
     if (refError) {
       // Par sécurité absolue : ne supprimer aucun fichier si la vérification des références échoue
       console.warn(
@@ -192,6 +207,9 @@ export async function removeUnreferencedStorageUrls(
     };
 
     for (const r of siteRes.data ?? []) registerRef(r.logo_url);
+    if (!isMissingMobileHeroCol) {
+      for (const r of homeRes.data ?? []) registerRef((r as Record<string, unknown>).mobile_hero_image_url);
+    }
     for (const r of catRes.data ?? []) registerRef(r.image_url);
     for (const r of imgRes.data ?? []) {
       registerRef(r.url_thumb);

@@ -1,5 +1,5 @@
 -- =============================================================================
--- Migration 001 : Schéma relationnel complet AL TOUGHA (PostgreSQL / Supabase)
+-- Migration 001 : Schéma relationnel complet Smart Orga (PostgreSQL / Supabase)
 -- =============================================================================
 -- Non destructif et réexécutable (IF NOT EXISTS / DO $$ ... $$).
 -- Ne pas exécuter en production sans validation préalable.
@@ -67,7 +67,7 @@ CREATE TRIGGER trg_profiles_updated_at
 -- 2. Paramètres généraux du site
 CREATE TABLE IF NOT EXISTS public.site_settings (
   id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-  agency_name TEXT NOT NULL DEFAULT 'AL TOUGHA',
+  agency_name TEXT NOT NULL DEFAULT 'Smart Orga',
   logo_url TEXT NOT NULL DEFAULT '',
   tagline TEXT NOT NULL DEFAULT '',
   top_bar_departures TEXT NOT NULL DEFAULT '',
@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS public.site_settings (
   email TEXT NOT NULL DEFAULT '',
   address TEXT NOT NULL DEFAULT '',
   instagram_url TEXT NOT NULL DEFAULT '',
-  instagram_handle TEXT NOT NULL DEFAULT '@al_tougha',
+  instagram_handle TEXT NOT NULL DEFAULT '@smart_orga',
   facebook_url TEXT NOT NULL DEFAULT '',
   tiktok_url TEXT NOT NULL DEFAULT '',
   footer_description TEXT NOT NULL DEFAULT '',

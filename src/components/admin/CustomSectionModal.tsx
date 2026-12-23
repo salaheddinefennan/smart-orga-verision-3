@@ -199,7 +199,7 @@ export function CustomSectionModal({
             onClick={() => setActiveTab('info')}
             className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors ${
               activeTab === 'info'
-                ? 'border-[#2B70A8] text-[#2B70A8]'
+                ? 'border-[#2C6289] text-[#2C6289]'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -210,7 +210,7 @@ export function CustomSectionModal({
             onClick={() => setActiveTab('trips')}
             className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 transition-colors ${
               activeTab === 'trips'
-                ? 'border-[#2B70A8] text-[#2B70A8]'
+                ? 'border-[#2C6289] text-[#2C6289]'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -233,7 +233,7 @@ export function CustomSectionModal({
                     maxLength={120}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="Ex : Escapades Printemps, Coups de cœur du Désert, Circuits en Famille..."
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2B70A8]/30 focus:border-[#2B70A8]"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2C6289]/30 focus:border-[#2C6289]"
                   />
                   <p className="text-[11px] text-slate-400 mt-1">
                     {title.trim().length} / 120 caractères
@@ -249,7 +249,7 @@ export function CustomSectionModal({
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Une courte phrase affichée sous le titre de la section sur la page d'accueil."
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2B70A8]/30 focus:border-[#2B70A8]"
+                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2C6289]/30 focus:border-[#2C6289]"
                   />
                 </div>
 
@@ -258,7 +258,7 @@ export function CustomSectionModal({
                     type="checkbox"
                     checked={isActive}
                     onChange={(e) => setIsActive(e.target.checked)}
-                    className="mt-0.5 w-4 h-4 accent-[#2B70A8]"
+                    className="mt-0.5 w-4 h-4 accent-[#2C6289]"
                   />
                   <div>
                     <span className="block text-sm font-semibold text-slate-800">
@@ -271,7 +271,7 @@ export function CustomSectionModal({
                 </label>
 
                 <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-sky-50/70 border border-sky-100 text-xs text-slate-600">
-                  <Info className="w-4 h-4 text-[#2B70A8] shrink-0 mt-0.5" />
+                  <Info className="w-4 h-4 text-[#2C6289] shrink-0 mt-0.5" />
                   <p>
                     La section permanente <strong className="text-slate-800">« Voyages à la une »</strong> (style doré) reste toujours affichée en première position et se gère directement via l&apos;option « À la une » sur chaque fiche voyage.
                   </p>
@@ -281,7 +281,7 @@ export function CustomSectionModal({
               <div className="space-y-5">
                 {/* Note informative */}
                 <div className="flex items-start gap-2.5 p-3.5 rounded-xl bg-sky-50/70 border border-sky-100 text-xs text-slate-600">
-                  <Info className="w-4 h-4 text-[#2B70A8] shrink-0 mt-0.5" />
+                  <Info className="w-4 h-4 text-[#2C6289] shrink-0 mt-0.5" />
                   <p>
                     Un même voyage peut apparaître dans plusieurs sections. Retirer un voyage d&apos;ici le détache uniquement de cette section et <strong className="text-slate-800">ne supprime jamais le voyage</strong>.
                   </p>
@@ -312,10 +312,10 @@ export function CustomSectionModal({
                           className="flex items-center justify-between gap-3 p-2.5 rounded-xl border border-sky-200 bg-sky-50/40"
                         >
                           <div className="flex items-center gap-3 min-w-0">
-                            <span className="w-6 h-6 rounded-lg bg-[#2B70A8] text-white text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
+                            <span className="w-6 h-6 rounded-lg bg-[#2C6289] text-white text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
                               {idx + 1}
                             </span>
-                            <div className="w-12 h-9 rounded-lg overflow-hidden bg-slate-100 shrink-0">
+                            <div className="w-16 aspect-video rounded-lg overflow-hidden bg-slate-100 shrink-0">
                               {trip.primary_image_thumb ? (
                                 <SafeImage
                                   src={trip.primary_image_thumb}
@@ -394,7 +394,7 @@ export function CustomSectionModal({
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
                         placeholder="Rechercher un voyage..."
-                        className="w-full rounded-xl border border-slate-200 pl-9 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2B70A8]/30 focus:border-[#2B70A8]"
+                        className="w-full rounded-xl border border-slate-200 pl-9 pr-3 py-1.5 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#2C6289]/30 focus:border-[#2C6289]"
                       />
                     </div>
                   </div>
@@ -410,20 +410,20 @@ export function CustomSectionModal({
                             onClick={() => toggleTrip(trip.id)}
                             className={`text-left flex items-center gap-3 p-2.5 rounded-xl border transition-colors ${
                               checked
-                                ? 'border-[#2B70A8] bg-sky-50/60'
+                                ? 'border-[#2C6289] bg-sky-50/60'
                                 : 'border-slate-200 bg-white hover:bg-slate-50'
                             }`}
                           >
                             <div
                               className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
                                 checked
-                                  ? 'bg-[#2B70A8] border-[#2B70A8] text-white'
+                                  ? 'bg-[#2C6289] border-[#2C6289] text-white'
                                   : 'border-slate-300 bg-white'
                               }`}
                             >
                               {checked && <Check className="w-3.5 h-3.5" />}
                             </div>
-                            <div className="w-12 h-9 rounded-lg overflow-hidden bg-slate-100 shrink-0">
+                            <div className="w-16 aspect-video rounded-lg overflow-hidden bg-slate-100 shrink-0">
                               {trip.primary_image_thumb ? (
                                 <SafeImage
                                   src={trip.primary_image_thumb}
@@ -489,7 +489,7 @@ export function CustomSectionModal({
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2 rounded-xl bg-[#2B70A8] hover:bg-[#215987] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold"
+                className="px-5 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] disabled:opacity-60 text-white text-xs sm:text-sm font-semibold"
               >
                 {saving ? 'Enregistrement...' : section ? 'Enregistrer' : 'Créer la section'}
               </button>

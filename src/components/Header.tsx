@@ -3,6 +3,7 @@ import { Calendar, Globe, Menu, MessageCircle, X } from 'lucide-react';
 import { FR_LOCALE } from '../i18n/fr';
 import type { SiteSettings } from '../types/travel';
 import { buildWhatsAppUrl } from '../utils/format';
+import { BrandLogo } from './BrandLogo';
 
 interface HeaderProps {
   siteSettings: SiteSettings;
@@ -34,8 +35,8 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-100">
-      {/* Barre supérieure d'informations (conservée sur mobile/tablette) */}
-      <div className="lg:hidden border-b border-slate-100 bg-slate-50/70 text-[12px] text-slate-600">
+      {/* Barre supérieure d'informations (masquée sur mobile pour un header fin sans débordement, conservée sur tablette) */}
+      <div className="hidden md:block lg:hidden border-b border-slate-100 bg-slate-50/70 text-[12px] text-slate-600">
         <div className="max-w-[1240px] mx-auto px-4 sm:px-6 h-9 flex items-center justify-between gap-4">
           <div className="flex items-center gap-5 min-w-0">
             <span className="inline-flex items-center gap-1.5 truncate">
@@ -62,7 +63,7 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
               <button
                 type="button"
                 onClick={() => handleLink('/contact')}
-                className="inline-flex items-center gap-1.5 text-slate-600 hover:text-[#2B70A8] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 text-slate-600 hover:text-[#2C6289] transition-colors whitespace-nowrap"
               >
                 <MessageCircle className="w-3.5 h-3.5 text-[#109E61]" />
                 <span>Assistance & Contact</span>
@@ -73,32 +74,21 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
       </div>
 
       {/* Navigation principale */}
-      <div className="max-w-[1240px] lg:max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 h-[68px] lg:h-[76px] flex items-center justify-between gap-6">
+      <div className="max-w-[1240px] lg:max-w-[1380px] mx-auto px-4 md:px-6 lg:px-10 h-[62px] md:h-[68px] lg:h-[76px] flex items-center justify-between gap-3 md:gap-6">
         {/* Emplacement logo officiel SMART ORGA */}
         <div className="flex items-center shrink-0 lg:w-[220px]">
           <button
             type="button"
             onClick={() => handleLink('/')}
-            className="flex items-center gap-2.5 shrink-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2670A3] rounded-lg py-1"
+            className="flex items-center shrink-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C6289] rounded-lg py-0.5"
             aria-label={`Accueil ${agencyName}`}
           >
-            {siteSettings.logo_url ? (
-              <img
-                src={siteSettings.logo_url}
-                alt={agencyName}
-                className="h-10 lg:h-11 w-auto max-w-[175px] object-contain"
-                referrerPolicy="no-referrer"
-              />
-            ) : (
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-lg bg-[#2670A3] text-white flex items-center justify-center font-display font-extrabold text-sm tracking-tight shadow-xs">
-                  SO
-                </div>
-                <span className="font-display font-extrabold text-lg sm:text-xl tracking-tight text-slate-900 whitespace-nowrap">
-                  {agencyName}
-                </span>
-              </div>
-            )}
+            <BrandLogo
+              src={siteSettings.logo_url}
+              alt={agencyName}
+              heightClassName="h-[46px] md:h-[56px] lg:h-[64px]"
+              customImgClassName="h-9 md:h-10 lg:h-11 w-auto max-w-[160px] md:max-w-[175px] object-contain"
+            />
           </button>
         </div>
 
@@ -119,8 +109,8 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
                 onClick={() => handleLink(item.path)}
                 className={`text-[14px] lg:text-[14.5px] font-medium whitespace-nowrap shrink-0 transition-colors py-1 border-b-2 ${
                   active
-                    ? 'text-[#2670A3] border-[#2670A3] lg:border-transparent lg:font-semibold'
-                    : 'text-slate-600 lg:text-slate-700 border-transparent hover:text-[#2670A3]'
+                    ? 'text-[#2C6289] border-[#2C6289] lg:border-transparent lg:font-semibold'
+                    : 'text-slate-600 lg:text-slate-700 border-transparent hover:text-[#2C6289]'
                 }`}
               >
                 {item.label}
@@ -135,7 +125,7 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
             className="inline-flex items-center gap-1.5 px-3 py-1.5 lg:px-3.5 lg:py-2 rounded-lg lg:rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] whitespace-nowrap"
             title="Langue active : Français"
           >
-            <Globe className="w-3.5 h-3.5 text-[#2670A3]" />
+            <Globe className="w-3.5 h-3.5 text-[#2C6289]" />
             <span>FR</span>
           </div>
 
@@ -165,7 +155,7 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
                 type="button"
                 onClick={() => handleLink(item.path)}
                 className={`w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                  active ? 'bg-[#2B70A8]/10 text-[#2B70A8]' : 'text-slate-700 hover:bg-slate-50'
+                  active ? 'bg-[#2C6289]/10 text-[#2C6289]' : 'text-slate-700 hover:bg-slate-50'
                 }`}
               >
                 {item.label}
@@ -176,7 +166,7 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
             <button
               type="button"
               onClick={() => handleLink('/sejours')}
-              className="flex-1 py-2.5 px-4 rounded-lg bg-[#2B70A8] text-white text-sm font-semibold text-center"
+              className="flex-1 py-2.5 px-4 rounded-lg bg-[#2C6289] text-white text-sm font-semibold text-center"
             >
               Découvrir nos séjours
             </button>

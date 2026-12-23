@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { BookingModal } from './components/BookingModal';
+import { BrandLogo } from './components/BrandLogo';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { CatalogPage } from './pages/CatalogPage';
@@ -7,6 +8,8 @@ import { HomePage } from './pages/HomePage';
 import { AboutPage, ContactPage, LegalPage } from './pages/InfoPages';
 import { PrivateTripPage } from './pages/PrivateTripPage';
 import { TripDetailPage } from './pages/TripDetailPage';
+import { isFrontendSupabaseEnabled } from './lib/supabaseClient';
+import { fetchSupabaseBootstrap } from './lib/supabasePublicRead';
 import type { BootstrapData, TripSummary } from './types/travel';
 import { updatePageSeo } from './utils/format';
 
@@ -28,6 +31,15 @@ export default function App() {
 
   const loadData = useCallback(async () => {
     try {
+      if (isFrontendSupabaseEnabled) {
+        const bootJson = await fetchSupabaseBootstrap({ includeTrips: true });
+        const { initialTrips, ...rest } = bootJson;
+        setBootstrap(rest);
+        setPublishedTrips(initialTrips ?? []);
+        setLoadError('');
+        return;
+      }
+
       const bootRes = await fetch('/api/bootstrap?includeTrips=1', { cache: 'no-store' });
       if (!bootRes.ok) {
         let serverMsg = 'Impossible de charger les données.';
@@ -154,10 +166,8 @@ export default function App() {
     return (
       <div className="min-h-screen bg-white text-slate-900 flex flex-col">
         <div className="border-b border-slate-100">
-          <div className="max-w-[1240px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-            <span className="font-display font-extrabold text-lg tracking-tight text-slate-900">
-              SMART ORGA
-            </span>
+          <div className="max-w-[1240px] lg:max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-10 h-[68px] lg:h-[76px] flex items-center justify-between gap-4">
+            <BrandLogo alt="Smart Orga" heightClassName="h-[56px] lg:h-[64px]" />
             <div className="hidden md:flex items-center gap-6">
               <div className="h-3 w-14 rounded bg-slate-100 animate-pulse" />
               <div className="h-3 w-20 rounded bg-slate-100 animate-pulse" />
@@ -169,14 +179,14 @@ export default function App() {
         </div>
         <div className="max-w-[1240px] w-full mx-auto px-4 sm:px-6 py-10 sm:py-14 grid lg:grid-cols-12 gap-8 items-center">
           <div className="lg:col-span-7 space-y-5">
-            <div className="h-6 w-48 rounded-full bg-[#EAF3FA] animate-pulse" />
+            <div className="h-6 w-48 rounded-full bg-[#EDF3F7] animate-pulse" />
             <div className="space-y-3">
               <div className="h-10 w-11/12 rounded-xl bg-slate-100 animate-pulse" />
               <div className="h-10 w-3/4 rounded-xl bg-slate-100 animate-pulse" />
             </div>
             <div className="h-4 w-5/6 rounded bg-slate-100 animate-pulse" />
             <div className="flex gap-3 pt-2">
-              <div className="h-11 w-40 rounded-xl bg-[#2B70A8]/20 animate-pulse" />
+              <div className="h-11 w-40 rounded-xl bg-[#2C6289]/20 animate-pulse" />
               <div className="h-11 w-36 rounded-xl bg-slate-100 animate-pulse" />
             </div>
           </div>
@@ -187,7 +197,7 @@ export default function App() {
         <div className="max-w-[1240px] w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {[0, 1, 2].map((i) => (
             <div key={i} className="rounded-2xl border border-slate-100 overflow-hidden bg-white">
-              <div className="aspect-[16/10] bg-slate-100 animate-pulse" />
+              <div className="aspect-video bg-slate-100 animate-pulse" />
               <div className="p-4 space-y-3">
                 <div className="h-4 w-3/4 rounded bg-slate-100 animate-pulse" />
                 <div className="h-3 w-1/2 rounded bg-slate-100 animate-pulse" />
@@ -212,7 +222,7 @@ export default function App() {
             setLoading(true);
             loadData();
           }}
-          className="px-5 py-2.5 rounded-xl bg-[#2B70A8] text-white text-sm font-semibold"
+          className="px-5 py-2.5 rounded-xl bg-[#2C6289] text-white text-sm font-semibold"
         >
           Réessayer
         </button>
@@ -330,7 +340,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => navigate('/')}
-                className="px-5 py-2.5 rounded-xl bg-[#2B70A8] text-white text-sm font-semibold"
+                className="px-5 py-2.5 rounded-xl bg-[#2C6289] text-white text-sm font-semibold"
               >
                 Retour à l&apos;accueil
               </button>

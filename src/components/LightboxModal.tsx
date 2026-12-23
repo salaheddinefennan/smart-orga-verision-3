@@ -98,7 +98,7 @@ export function LightboxModal({
               key={img.id ?? idx}
               type="button"
               onClick={() => onChangeIndex(idx)}
-              className={`w-16 h-12 rounded-lg overflow-hidden shrink-0 border-2 transition-all ${
+              className={`w-20 aspect-video rounded-lg overflow-hidden shrink-0 border-2 transition-all ${
                 idx === activeIndex ? 'border-white scale-105' : 'border-transparent opacity-50 hover:opacity-90'
               }`}
             >

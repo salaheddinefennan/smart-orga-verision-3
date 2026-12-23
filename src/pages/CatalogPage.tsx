@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Compass, Filter, Search, X } from 'lucide-react';
 import { DetailedSimilarTripCard } from '../components/TripCards';
+import { isFrontendSupabaseEnabled } from '../lib/supabaseClient';
+import { fetchSupabaseTrips } from '../lib/supabasePublicRead';
 import type { SiteSettings, TripCategory, TripSummary } from '../types/travel';
 
 interface CatalogPageProps {
@@ -63,8 +65,20 @@ export function CatalogPage({
       params.set('limit', '9');
 
       try {
-        const res = await fetch(`/api/trips?${params.toString()}`);
-        const data = await res.json();
+        const data = isFrontendSupabaseEnabled
+          ? await fetchSupabaseTrips({
+              q: search.trim(),
+              category: selectedCategory,
+              region: selectedRegion,
+              destination: selectedDestination,
+              special: onlySpecial,
+              weekly: onlyWeekly,
+              featured: onlyFeatured,
+              sort,
+              page,
+              limit: 9,
+            })
+          : await (await fetch(`/api/trips?${params.toString()}`)).json();
         if (!active) return;
         setTrips(data.trips ?? []);
         setTotal(data.total ?? 0);
@@ -110,7 +124,7 @@ export function CatalogPage({
         {/* En-tête catalogue */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-2">
-            <p className="text-[11px] font-bold tracking-wider uppercase text-[#2B70A8]">
+            <p className="text-[11px] font-bold tracking-wider uppercase text-[#2C6289]">
               Catalogue SMART ORGA
             </p>
             <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-slate-900">
@@ -138,7 +152,7 @@ export function CatalogPage({
                   setPage(1);
                 }}
                 placeholder="Rechercher une destination, un circuit, une ville..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
               />
             </div>
 
@@ -149,7 +163,7 @@ export function CatalogPage({
                   setSelectedCategory(e.target.value);
                   setPage(1);
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
               >
                 <option value="">Toutes les catégories</option>
                 {categories.map((cat) => (
@@ -167,7 +181,7 @@ export function CatalogPage({
                   setSelectedDestination(e.target.value);
                   setPage(1);
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
               >
                 <option value="">Destinations</option>
                 {destinations.map((d) => (
@@ -182,7 +196,7 @@ export function CatalogPage({
               <select
                 value={sort}
                 onChange={(e) => setSort(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
               >
                 <option value="order">Tri recommandé</option>
                 <option value="price_asc">Prix croissant</option>
@@ -212,7 +226,7 @@ export function CatalogPage({
                   }}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     chip.active
-                      ? 'bg-[#2B70A8] text-white'
+                      ? 'bg-[#2C6289] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -264,7 +278,7 @@ export function CatalogPage({
             <button
               type="button"
               onClick={resetFilters}
-              className="px-5 py-2.5 rounded-xl bg-[#2B70A8] text-white text-sm font-semibold"
+              className="px-5 py-2.5 rounded-xl bg-[#2C6289] text-white text-sm font-semibold"
             >
               Afficher tous les séjours
             </button>
@@ -294,7 +308,7 @@ export function CatalogPage({
                       onClick={() => setPage(p)}
                       className={`w-9 h-9 rounded-lg text-sm font-semibold tabular-nums transition-colors ${
                         p === page
-                          ? 'bg-[#2B70A8] text-white'
+                          ? 'bg-[#2C6289] text-white'
                           : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
                       }`}
                     >

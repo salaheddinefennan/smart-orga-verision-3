@@ -27,10 +27,16 @@ import {
   Users,
 } from 'lucide-react';
 import { CustomSectionModal } from '../components/admin/CustomSectionModal';
+import {
+  TeamMemberEditorModal,
+  type TeamMemberFormPayload,
+} from '../components/admin/TeamMemberEditorModal';
 import { TripEditorModal } from '../components/admin/TripEditorModal';
+import { BrandLogo } from '../components/BrandLogo';
 import { SafeImage } from '../components/SafeImage';
+import { TeamMemberAvatar, getSafeExternalInstagramUrl } from '../components/TeamMemberModal';
 import { FR_LOCALE } from '../i18n/fr';
-import { getSupabaseBrowserClient } from '../lib/supabaseClient';
+import { getSupabaseBrowserClient, isReadOnlyPreview } from '../lib/supabaseClient';
 import type {
   BookingRecord,
   BookingStatus,
@@ -126,9 +132,8 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
   const [newCategoryDesc, setNewCategoryDesc] = useState('');
   const [newFaqQ, setNewFaqQ] = useState('');
   const [newFaqA, setNewFaqA] = useState('');
-  const [newTeamName, setNewTeamName] = useState('');
-  const [newTeamRole, setNewTeamRole] = useState('');
-  const [newTeamBio, setNewTeamBio] = useState('');
+  const [teamEditorOpen, setTeamEditorOpen] = useState(false);
+  const [editingTeamMember, setEditingTeamMember] = useState<TeamMember | null>(null);
   const [newTestAuthor, setNewTestAuthor] = useState('');
   const [newTestCity, setNewTestCity] = useState('');
   const [newTestTrip, setNewTestTrip] = useState('');
@@ -197,6 +202,10 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
   }, [bootstrap]);
 
   useEffect(() => {
+    if (isReadOnlyPreview) {
+      setAuthChecked(true);
+      return;
+    }
     let active = true;
     let unsubscribeAuth: (() => void) | null = null;
 
@@ -418,7 +427,10 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
     setAdminEmail('');
   };
 
-  const uploadSingleImage = async (file: File): Promise<string | null> => {
+  const uploadSingleImage = async (
+    file: File,
+    variant: 'card' | 'large' = 'card'
+  ): Promise<string | null> => {
     try {
       const fd = new FormData();
       fd.append('files', file);
@@ -432,22 +444,63 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
         showToast('Session expirée. Veuillez vous reconnecter.', 'error');
         return null;
       }
-      let data: { error?: string; images?: Array<{ url_card?: string }> } = {};
+      let data: {
+        error?: string;
+        images?: Array<{ url_card?: string; url_large?: string }>;
+      } = {};
       try {
         data = await res.json();
       } catch {
         // Ignore parse error
       }
-      if (!res.ok || !data.images?.[0]?.url_card) {
+      const pickedUrl =
+        variant === 'large'
+          ? data.images?.[0]?.url_large || data.images?.[0]?.url_card
+          : data.images?.[0]?.url_card;
+      if (!res.ok || !pickedUrl) {
         showToast(data.error || `Échec du téléversement de « ${file.name} ».`, 'error');
         return null;
       }
-      return data.images[0].url_card;
+      return pickedUrl;
     } catch {
       showToast(`Erreur réseau lors du téléversement de « ${file.name} ».`, 'error');
       return null;
     }
   };
+
+  if (isReadOnlyPreview) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm w-full max-w-md p-8 space-y-5 text-center">
+          <div className="flex justify-center">
+            <BrandLogo
+              src={bootstrap.siteSettings.logo_url}
+              alt={bootstrap.siteSettings.agency_name || 'Smart Orga'}
+              heightClassName="h-[76px]"
+              customImgClassName="h-12 w-auto max-w-[180px] object-contain"
+            />
+          </div>
+          <div className="space-y-2">
+            <h1 className="font-display font-extrabold text-xl text-slate-900">
+              Aperçu en lecture seule
+            </h1>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              L&apos;espace d&apos;administration et les modifications sont désactivés dans cet
+              aperçu afin de protéger vos données Supabase de production.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('/')}
+            className="w-full py-2.5 px-4 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Retour à l&apos;accueil</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!authChecked) {
     return (
@@ -462,8 +515,13 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm w-full max-w-md p-8 space-y-6">
           <div className="space-y-2 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-[#EAF3FA] text-[#2B70A8] flex items-center justify-center mx-auto">
-              <Lock className="w-6 h-6" />
+            <div className="flex justify-center pb-1">
+              <BrandLogo
+                src={bootstrap.siteSettings.logo_url}
+                alt={bootstrap.siteSettings.agency_name || 'Smart Orga'}
+                heightClassName="h-[80px]"
+                customImgClassName="h-12 w-auto max-w-[180px] object-contain"
+              />
             </div>
             <h1 className="font-display font-extrabold text-xl text-slate-900">
               {needsSetup ? 'Configuration initiale Administrateur' : `Administration ${bootstrap.siteSettings.agency_name}`}
@@ -488,7 +546,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
                   placeholder="admin@mondomaine.com"
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                 />
               </div>
             )}
@@ -507,7 +565,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                 autoComplete={needsSetup ? 'new-password' : 'current-password'}
                 value={passcodeInput}
                 onChange={(e) => setPasscodeInput(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
               />
             </div>
 
@@ -521,7 +579,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                   required
                   value={passcodeConfirm}
                   onChange={(e) => setPasscodeConfirm(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                 />
               </div>
             )}
@@ -535,7 +593,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
             <button
               type="submit"
               disabled={authSubmitting}
-              className="w-full py-3 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold transition-colors disabled:opacity-60"
+              className="w-full py-3 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold transition-colors disabled:opacity-60"
             >
               {authSubmitting
                 ? 'Connexion...'
@@ -579,7 +637,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
       case 'annulee':
         return 'bg-red-50 text-red-700 border-red-200';
       default:
-        return 'bg-[#EAF3FA] text-[#2B70A8] border-sky-200';
+        return 'bg-[#EDF3F7] text-[#2C6289] border-sky-200';
     }
   };
 
@@ -589,11 +647,18 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
       <aside className="lg:w-64 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 shrink-0 flex flex-col justify-between">
         <div className="p-4 sm:p-5 space-y-6">
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <p className="font-display font-extrabold text-base text-slate-900">
-                {bootstrap.siteSettings.agency_name}
-              </p>
-              <p className="text-[11px] text-slate-400">Espace Administration</p>
+            <div className="flex items-center gap-2.5 min-w-0">
+              <BrandLogo
+                src={bootstrap.siteSettings.logo_url}
+                alt={bootstrap.siteSettings.agency_name || 'Smart Orga'}
+                heightClassName="h-[46px]"
+                customImgClassName="h-8 w-auto max-w-[120px] object-contain"
+              />
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold text-slate-500 truncate">
+                  Administration
+                </p>
+              </div>
             </div>
             <button
               type="button"
@@ -615,7 +680,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                   onClick={() => setActiveSection(item.id)}
                   className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-[#EAF3FA] text-[#2B70A8] font-semibold'
+                      ? 'bg-[#EDF3F7] text-[#2C6289] font-semibold'
                       : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
                   }`}
                 >
@@ -669,7 +734,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                 setEditingTripId(null);
                 setTripEditorOpen(true);
               }}
-              className="px-3.5 py-2 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3.5 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Nouveau voyage</span>
@@ -711,7 +776,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                   <button
                     type="button"
                     onClick={() => setActiveSection('bookings')}
-                    className="text-xs font-semibold text-[#2B70A8] hover:underline"
+                    className="text-xs font-semibold text-[#2C6289] hover:underline"
                   >
                     Tout voir
                   </button>
@@ -772,7 +837,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                             <SafeImage
                               src={t.primary_image_thumb || t.primary_image_card}
                               alt={t.title}
-                              className="w-12 h-10 rounded-lg object-cover shrink-0"
+                              className="w-16 aspect-video rounded-lg object-cover shrink-0"
                             />
                             <div className="min-w-0">
                               <div className="flex items-center gap-2">
@@ -852,7 +917,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                                   }}
                                   className={`px-2 py-0.5 rounded border font-semibold ${
                                     active
-                                      ? 'bg-[#EAF3FA] text-[#2B70A8] border-sky-200'
+                                      ? 'bg-[#EDF3F7] text-[#2C6289] border-sky-200'
                                       : 'bg-white text-slate-400 border-slate-200'
                                   }`}
                                 >
@@ -944,7 +1009,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                     await onRefreshBootstrap();
                     showToast('Catégorie ajoutée');
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#2B70A8] text-white text-xs font-semibold whitespace-nowrap"
+                  className="px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold whitespace-nowrap"
                 >
                   Ajouter
                 </button>
@@ -1005,7 +1070,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       </div>
                     </div>
                     <p className="text-xs text-slate-500">{cat.description}</p>
-                    <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold text-[#2B70A8]">
+                    <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold text-[#2C6289]">
                       <ImagePlus className="w-3.5 h-3.5" />
                       <span>Changer l&apos;image</span>
                       <input
@@ -1095,6 +1160,68 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   />
                 </div>
+
+                {/* Image de fond Hero — Mobile uniquement (< 768px) */}
+                <div className="pt-4 border-t border-slate-100 space-y-3">
+                  <div className="space-y-0.5">
+                    <label className="block text-xs font-semibold text-slate-800">
+                      Image de fond Hero — Mobile uniquement (&lt; 768px)
+                    </label>
+                    <p className="text-[11px] text-slate-500">
+                      Utilisée exclusivement sur mobile. Privilégiez une photo propre sans texte incrusté. N&apos;affecte ni la tablette ni le bureau.
+                    </p>
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div className="w-28 h-36 rounded-xl border border-slate-200 overflow-hidden bg-slate-100 shrink-0">
+                      {homeDraft.mobile_hero_image_url ? (
+                        <SafeImage
+                          src={homeDraft.mobile_hero_image_url}
+                          alt="Aperçu fond Hero mobile"
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center text-center px-2 text-[10px] text-slate-400">
+                          <ImagePlus className="w-5 h-5 mb-1 text-slate-300" />
+                          <span>Image Supabase par défaut</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold transition-colors">
+                        <ImagePlus className="w-3.5 h-3.5" />
+                        <span>
+                          {homeDraft.mobile_hero_image_url ? 'Changer l’image' : 'Importer une image'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="sr-only"
+                          onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            const url = await uploadSingleImage(file, 'large');
+                            if (!url) return;
+                            setHomeDraft((prev) => ({ ...prev, mobile_hero_image_url: url }));
+                            showToast('Image mobile importée — pensez à enregistrer');
+                          }}
+                        />
+                      </label>
+                      {homeDraft.mobile_hero_image_url && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setHomeDraft((prev) => ({ ...prev, mobile_hero_image_url: '' }))
+                          }
+                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-slate-600 text-xs font-semibold transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Supprimer</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* SECTIONS PERSONNALISÉES DE VOYAGES */}
@@ -1102,7 +1229,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <Layers className="w-5 h-5 text-[#2B70A8]" />
+                      <Layers className="w-5 h-5 text-[#2C6289]" />
                       <h2 className="font-display font-bold text-base text-slate-900">
                         Sections personnalisées de voyages
                       </h2>
@@ -1120,7 +1247,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       setCustomSectionInitialTab('info');
                       setCustomSectionModalOpen(true);
                     }}
-                    className="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-[#2B70A8] hover:bg-[#215987] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Nouvelle section</span>
@@ -1233,7 +1360,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                               }}
                               className={`flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-xl border transition-all ${
                                 isDragOver
-                                  ? 'border-[#2B70A8] bg-sky-50/70 ring-2 ring-[#2B70A8]/20'
+                                  ? 'border-[#2C6289] bg-sky-50/70 ring-2 ring-[#2C6289]/20'
                                   : sec.is_active
                                   ? 'border-slate-200 bg-white'
                                   : 'border-slate-200 bg-slate-50/80 opacity-80'
@@ -1346,7 +1473,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                                     setCustomSectionInitialTab('trips');
                                     setCustomSectionModalOpen(true);
                                   }}
-                                  className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-[#2B70A8] inline-flex items-center gap-1"
+                                  className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-[#2C6289] inline-flex items-center gap-1"
                                 >
                                   <Compass className="w-3.5 h-3.5" />
                                   <span>Gérer les voyages</span>
@@ -1537,7 +1664,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                     await onRefreshBootstrap();
                     showToast("Page d'accueil enregistrée");
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold"
+                  className="px-5 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold"
                 >
                   Enregistrer la page d&apos;accueil
                 </button>
@@ -1563,7 +1690,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                     onClick={() => setBookingFilter(f.key)}
                     className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border ${
                       bookingFilter === f.key
-                        ? 'bg-[#2B70A8] text-white border-[#2B70A8]'
+                        ? 'bg-[#2C6289] text-white border-[#2C6289]'
                         : 'bg-white text-slate-600 border-slate-200'
                     }`}
                   >
@@ -1591,7 +1718,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                               <span className="font-display font-bold text-base text-slate-900">
                                 {b.customer_name}
                               </span>
-                              <span className="text-xs font-semibold text-[#2B70A8] tabular-nums">
+                              <span className="text-xs font-semibold text-[#2C6289] tabular-nums">
                                 {b.customer_phone}
                               </span>
                               {b.customer_email && (
@@ -1689,7 +1816,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                                 }))
                               }
                               placeholder="Ex. Client rappelé, acompte en attente..."
-                              className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#2B70A8]"
+                              className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                             />
                           </div>
                           <button
@@ -1711,7 +1838,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                               await loadAdminData(adminToken);
                               showToast('Note interne enregistrée');
                             }}
-                            className="px-3.5 py-2 rounded-lg bg-[#EAF3FA] text-[#2B70A8] hover:bg-[#d8eaf7] text-xs font-semibold whitespace-nowrap"
+                            className="px-3.5 py-2 rounded-lg bg-[#EDF3F7] text-[#2C6289] hover:bg-[#D2DDE6] text-xs font-semibold whitespace-nowrap"
                           >
                             Enregistrer la note
                           </button>
@@ -1789,7 +1916,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                     await onRefreshBootstrap();
                     showToast('Avis ajouté');
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#2B70A8] text-white text-xs font-semibold"
+                  className="px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold"
                 >
                   Ajouter l&apos;avis
                 </button>
@@ -1872,103 +1999,172 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
             <div className="space-y-8">
               {/* Équipe */}
               <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-                <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
-                  <Users className="w-4 h-4 text-[#2B70A8]" />
-                  <span>Gestion de l&apos;équipe</span>
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <input
-                    type="text"
-                    placeholder="Nom *"
-                    value={newTeamName}
-                    onChange={(e) => setNewTeamName(e.target.value)}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Fonction *"
-                    value={newTeamRole}
-                    onChange={(e) => setNewTeamRole(e.target.value)}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                  />
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
+                      <Users className="w-4 h-4 text-[#2C6289]" />
+                      <span>Gestion de l&apos;équipe ({team.length})</span>
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Gérez les fiches complètes, photos de profil, descriptions popup, liens Instagram,
+                      ordre d&apos;affichage et visibilité de chaque membre.
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (!newTeamName.trim() || !newTeamRole.trim()) {
-                        showToast('Veuillez saisir le nom et la fonction du membre.', 'error');
-                        return;
-                      }
-                      const ok = await adminRequest('/api/admin/team', {
-                        method: 'POST',
-                        headers: {
-                          'Content-Type': 'application/json',
-                          Authorization: `Bearer ${adminToken}`,
-                        },
-                        body: JSON.stringify({
-                          name: newTeamName,
-                          role: newTeamRole,
-                          bio: newTeamBio,
-                          sort_order: team.length + 1,
-                        }),
-                      });
-                      if (!ok) return;
-                      setNewTeamName('');
-                      setNewTeamRole('');
-                      setNewTeamBio('');
-                      await loadAdminData(adminToken);
-                      await onRefreshBootstrap();
-                      showToast('Membre ajouté');
+                    onClick={() => {
+                      setEditingTeamMember(null);
+                      setTeamEditorOpen(true);
                     }}
-                    className="px-4 py-2 rounded-xl bg-[#2B70A8] text-white text-xs font-semibold"
+                    className="px-4 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap self-start sm:self-auto"
                   >
-                    Ajouter un membre
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Ajouter un membre</span>
                   </button>
                 </div>
-                <input
-                  type="text"
-                  placeholder="Courte présentation"
-                  value={newTeamBio}
-                  onChange={(e) => setNewTeamBio(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                />
 
-                <div className="space-y-2">
-                  {team.map((m) => (
-                    <div
-                      key={m.id}
-                      className="p-3 rounded-xl border border-slate-200 flex items-center justify-between gap-3"
-                    >
-                      <div>
-                        <p className="font-semibold text-sm text-slate-900">
-                          {m.name} — <span className="text-[#2B70A8]">{m.role}</span>
-                        </p>
-                        <p className="text-xs text-slate-500">{m.bio}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const ok = await adminRequest(`/api/admin/team/${m.id}`, {
-                            method: 'DELETE',
-                            headers: { Authorization: `Bearer ${adminToken}` },
-                          });
-                          if (!ok) return;
-                          await loadAdminData(adminToken);
-                          await onRefreshBootstrap();
-                          showToast('Membre supprimé');
-                        }}
-                        className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                {team.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-slate-200 p-8 text-center space-y-2">
+                    <Users className="w-7 h-7 text-slate-300 mx-auto" />
+                    <p className="text-sm font-semibold text-slate-700">Aucun membre enregistré</p>
+                    <p className="text-xs text-slate-500">
+                      Cliquez sur « Ajouter un membre » pour créer la première fiche de votre équipe.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {team.map((m, idx) => {
+                      const igHref = getSafeExternalInstagramUrl(m.instagram_url);
+                      return (
+                        <div
+                          key={m.id}
+                          className={`p-3.5 sm:p-4 rounded-xl border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                            m.is_active
+                              ? 'border-slate-200 bg-white'
+                              : 'border-slate-200/80 bg-slate-50/70 opacity-75'
+                          }`}
+                        >
+                          <div className="flex items-center gap-3.5 min-w-0">
+                            <TeamMemberAvatar
+                              member={m}
+                              sizeClass="w-12 h-12"
+                              textClass="text-sm"
+                              colorSeed={idx}
+                            />
+                            <div className="min-w-0 space-y-0.5">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <p className="font-semibold text-sm text-slate-900 truncate">
+                                  {m.name}
+                                </p>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 tabular-nums">
+                                  #{m.sort_order}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                    m.is_active
+                                      ? 'bg-emerald-50 text-[#109E61]'
+                                      : 'bg-slate-200 text-slate-600'
+                                  }`}
+                                >
+                                  {m.is_active ? 'Actif' : 'Inactif'}
+                                </span>
+                              </div>
+                              <p className="text-xs font-semibold text-[#2C6289] truncate">
+                                {m.role}
+                              </p>
+                              <p className="text-xs text-slate-500 line-clamp-1">
+                                {m.bio || 'Aucune description courte'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                            {igHref && (
+                              <a
+                                href={igHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                title="Voir le profil Instagram"
+                                className="p-2 rounded-lg border border-pink-200 bg-white hover:bg-pink-50 text-pink-500 transition-colors"
+                              >
+                                <Instagram className="w-4 h-4" />
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              title={m.is_active ? 'Masquer du site public' : 'Afficher sur le site public'}
+                              onClick={async () => {
+                                const ok = await adminRequest(`/api/admin/team/${m.id}`, {
+                                  method: 'PUT',
+                                  headers: {
+                                    'Content-Type': 'application/json',
+                                    Authorization: `Bearer ${adminToken}`,
+                                  },
+                                  body: JSON.stringify({
+                                    name: m.name,
+                                    role: m.role,
+                                    bio: m.bio,
+                                    full_bio: m.full_bio || '',
+                                    photo_url: m.photo_url || '',
+                                    instagram_url: m.instagram_url || '',
+                                    sort_order: m.sort_order ?? 0,
+                                    is_active: !m.is_active,
+                                  }),
+                                });
+                                if (!ok) return;
+                                await loadAdminData(adminToken);
+                                await onRefreshBootstrap();
+                                showToast(m.is_active ? 'Membre masqué' : 'Membre activé');
+                              }}
+                              className="p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors"
+                            >
+                              {m.is_active ? (
+                                <Eye className="w-4 h-4" />
+                              ) : (
+                                <EyeOff className="w-4 h-4" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              title="Modifier ce membre"
+                              onClick={() => {
+                                setEditingTeamMember(m);
+                                setTeamEditorOpen(true);
+                              }}
+                              className="px-2.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center gap-1 transition-colors"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                              <span>Modifier</span>
+                            </button>
+                            <button
+                              type="button"
+                              title="Supprimer ce membre"
+                              onClick={async () => {
+                                const ok = await adminRequest(`/api/admin/team/${m.id}`, {
+                                  method: 'DELETE',
+                                  headers: { Authorization: `Bearer ${adminToken}` },
+                                });
+                                if (!ok) return;
+                                await loadAdminData(adminToken);
+                                await onRefreshBootstrap();
+                                showToast('Membre supprimé');
+                              }}
+                              className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* FAQ */}
               <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
                 <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
-                  <HelpCircle className="w-4 h-4 text-[#2B70A8]" />
+                  <HelpCircle className="w-4 h-4 text-[#2C6289]" />
                   <span>Questions fréquentes (FAQ)</span>
                 </h2>
                 <div className="space-y-2">
@@ -2012,7 +2208,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                       await onRefreshBootstrap();
                       showToast('Question ajoutée');
                     }}
-                    className="px-4 py-2 rounded-xl bg-[#2B70A8] text-white text-xs font-semibold"
+                    className="px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold"
                   >
                     Ajouter une question
                   </button>
@@ -2128,21 +2324,16 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
               </h2>
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="w-36 h-14 rounded-lg bg-white border border-slate-200 flex items-center justify-center p-2">
-                  {siteDraft.logo_url ? (
-                    <img
-                      src={siteDraft.logo_url}
-                      alt={siteDraft.agency_name}
-                      className="max-h-full max-w-full object-contain"
-                    />
-                  ) : (
-                    <span className="font-display font-bold text-sm text-slate-700">
-                      Emplacement Logo
-                    </span>
-                  )}
+                <div className="w-28 h-28 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-2.5 shrink-0">
+                  <BrandLogo
+                    src={siteDraft.logo_url}
+                    alt={siteDraft.agency_name || 'Smart Orga'}
+                    heightClassName="h-[88px]"
+                    customImgClassName="max-h-full max-w-full object-contain"
+                  />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-[#2B70A8] text-white text-xs font-semibold inline-flex items-center gap-1.5">
+                  <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold inline-flex items-center gap-1.5">
                     <ImagePlus className="w-4 h-4" />
                     <span>Téléverser le logo officiel</span>
                     <input
@@ -2352,7 +2543,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                   await onRefreshBootstrap();
                   showToast('Paramètres enregistrés');
                 }}
-                className="px-5 py-2.5 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold"
+                className="px-5 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold"
               >
                 Enregistrer les paramètres
               </button>
@@ -2388,6 +2579,31 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
         }}
         onError={(message) => showToast(message, 'error')}
         onUnauthorized={clearExpiredSession}
+      />
+
+      <TeamMemberEditorModal
+        isOpen={teamEditorOpen}
+        member={editingTeamMember}
+        defaultSortOrder={team.length + 1}
+        onClose={() => setTeamEditorOpen(false)}
+        onUploadPhoto={uploadSingleImage}
+        onSave={async (payload: TeamMemberFormPayload, memberId: number | null) => {
+          const url = memberId ? `/api/admin/team/${memberId}` : '/api/admin/team';
+          const method = memberId ? 'PUT' : 'POST';
+          const ok = await adminRequest(url, {
+            method,
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${adminToken}`,
+            },
+            body: JSON.stringify(payload),
+          });
+          if (!ok) return false;
+          await loadAdminData(adminToken);
+          await onRefreshBootstrap();
+          showToast(memberId ? 'Membre mis à jour' : 'Membre ajouté');
+          return true;
+        }}
       />
     </div>
   );

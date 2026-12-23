@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { CheckCircle2, Compass, MessageCircle, Sparkles, Users } from 'lucide-react';
+import { isReadOnlyPreview } from '../lib/supabaseClient';
 import type { SiteSettings } from '../types/travel';
 import { buildWhatsAppUrl } from '../utils/format';
 
@@ -28,6 +29,12 @@ export function PrivateTripPage({ siteSettings }: PrivateTripPageProps) {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    if (isReadOnlyPreview) {
+      setErrorMsg(
+        "Mode aperçu en lecture seule : l'envoi de demandes de devis est désactivé afin de ne pas modifier les données de production."
+      );
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch('/api/bookings', {
@@ -94,7 +101,7 @@ export function PrivateTripPage({ siteSettings }: PrivateTripPageProps) {
             },
           ].map((b) => (
             <div key={b.title} className="p-5 rounded-2xl bg-white border border-slate-200/80 space-y-2">
-              <b.icon className="w-5 h-5 text-[#2B70A8]" />
+              <b.icon className="w-5 h-5 text-[#2C6289]" />
               <h2 className="font-display font-bold text-sm text-slate-900">{b.title}</h2>
               <p className="text-xs text-slate-500 leading-relaxed">{b.desc}</p>
             </div>
@@ -247,7 +254,7 @@ export function PrivateTripPage({ siteSettings }: PrivateTripPageProps) {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 py-3 px-6 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold disabled:opacity-60"
+                  className="flex-1 py-3 px-6 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold disabled:opacity-60"
                 >
                   {submitting ? 'Envoi en cours...' : 'Demander mon devis sur-mesure'}
                 </button>

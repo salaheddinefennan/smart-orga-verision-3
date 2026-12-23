@@ -84,6 +84,7 @@ export function initDatabase(): void {
       hero_description TEXT NOT NULL,
       hero_primary_cta_label TEXT NOT NULL,
       hero_secondary_cta_label TEXT NOT NULL,
+      mobile_hero_image_url TEXT NOT NULL DEFAULT '',
       stats_json TEXT NOT NULL DEFAULT '[]',
       featured_kicker TEXT NOT NULL,
       featured_title TEXT NOT NULL,
@@ -280,6 +281,7 @@ export function initDatabase(): void {
       name TEXT NOT NULL,
       role TEXT NOT NULL,
       bio TEXT NOT NULL,
+      full_bio TEXT NOT NULL DEFAULT '',
       photo_url TEXT NOT NULL DEFAULT '',
       instagram_url TEXT NOT NULL DEFAULT '',
       sort_order INTEGER NOT NULL DEFAULT 0,
@@ -303,6 +305,18 @@ export function initDatabase(): void {
       is_published INTEGER NOT NULL DEFAULT 1
     );
   `);
+
+  const teamColumns = db.prepare('PRAGMA table_info(team_members)').all() as Array<{ name: string }>;
+  if (!teamColumns.some((col) => col.name === 'full_bio')) {
+    db.exec("ALTER TABLE team_members ADD COLUMN full_bio TEXT NOT NULL DEFAULT ''");
+  }
+
+  const homepageColumns = db
+    .prepare('PRAGMA table_info(homepage_settings)')
+    .all() as Array<{ name: string }>;
+  if (!homepageColumns.some((col) => col.name === 'mobile_hero_image_url')) {
+    db.exec("ALTER TABLE homepage_settings ADD COLUMN mobile_hero_image_url TEXT NOT NULL DEFAULT ''");
+  }
 
   seedInitialData();
 }

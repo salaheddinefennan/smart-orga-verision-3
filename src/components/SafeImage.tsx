@@ -29,7 +29,7 @@ export function SafeImage({
   if (!src || failed) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-slate-800 via-[#1E3A5F] to-[#109E61]/80 text-white p-4 text-center ${className}`}
+        className={`flex flex-col items-center justify-center bg-gradient-to-br from-slate-800 via-[#234F6F] to-[#109E61]/80 text-white p-4 text-center ${className}`}
         role="img"
         aria-label={alt}
       >

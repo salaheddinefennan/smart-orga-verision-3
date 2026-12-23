@@ -429,6 +429,7 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
         homeRow && homeRow.category_showcase_id != null
           ? Number(homeRow.category_showcase_id)
           : null,
+      mobile_hero_image_url: String(homeRow?.mobile_hero_image_url ?? ''),
       stats: parsedStats.length > 0 ? parsedStats : DEFAULT_HOMEPAGE_SETTINGS.stats,
       why_items: parsedWhy.length > 0 ? parsedWhy : DEFAULT_HOMEPAGE_SETTINGS.why_items,
       pillars: parsedPillars.length > 0 ? parsedPillars : DEFAULT_HOMEPAGE_SETTINGS.pillars,
@@ -459,6 +460,7 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
       })),
       team: (teamRes.data ?? []).map((m) => ({
         ...m,
+        full_bio: String((m as Record<string, unknown>).full_bio ?? ''),
         is_active: Boolean(m.is_active),
         is_demo: Boolean(m.is_demo),
       })),
@@ -481,6 +483,7 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
   const homeRow = db.prepare('SELECT * FROM homepage_settings WHERE id = 1').get() as Record<string, unknown>;
   const homepageSettings = {
     ...homeRow,
+    mobile_hero_image_url: String(homeRow.mobile_hero_image_url ?? ''),
     stats: parseSafeJson(homeRow.stats_json, []),
     why_items: parseSafeJson(homeRow.why_items_json, []),
     pillars: parseSafeJson(homeRow.pillars_json, []),
@@ -514,7 +517,11 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
   const team = db
     .prepare('SELECT * FROM team_members WHERE is_active = 1 ORDER BY sort_order ASC, id ASC')
     .all()
-    .map((m: Record<string, unknown>) => ({ ...m, is_active: Boolean(m.is_active) }));
+    .map((m: Record<string, unknown>) => ({
+      ...m,
+      full_bio: String(m.full_bio ?? ''),
+      is_active: Boolean(m.is_active),
+    }));
 
   const faqs = db
     .prepare('SELECT * FROM faqs WHERE is_published = 1 ORDER BY sort_order ASC, id ASC')
@@ -1772,6 +1779,27 @@ export async function deleteCategory(id: number): Promise<void> {
 // =============================================================================
 // HOMEPAGE
 // =============================================================================
+function sanitizeOptionalImageUrl(raw: unknown): string {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (s.startsWith('/') && !s.startsWith('//')) return s;
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return s;
+  } catch {
+    // Reject invalid URLs
+  }
+  return '';
+}
+
+function isMissingMobileHeroImageColumnError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; message?: string; details?: string };
+  const code = String(e.code ?? '');
+  const msg = `${e.message ?? ''} ${e.details ?? ''}`.toLowerCase();
+  return (code === 'PGRST204' || code === '42703') && msg.includes('mobile_hero_image_url');
+}
+
 export async function updateHomepage(
   settings: Record<string, unknown> | undefined,
   sections: Array<Record<string, unknown>> | undefined
@@ -1779,6 +1807,28 @@ export async function updateHomepage(
   const supabase = getSupabaseAdmin();
   if (supabase) {
     if (settings) {
+      const hasMobileHeroField = Object.prototype.hasOwnProperty.call(
+        settings,
+        'mobile_hero_image_url'
+      );
+      const nextMobileHeroUrl = hasMobileHeroField
+        ? sanitizeOptionalImageUrl(settings.mobile_hero_image_url)
+        : '';
+
+      let prevMobileHeroUrl = '';
+      if (hasMobileHeroField) {
+        const { data: prevRow, error: prevErr } = await supabase
+          .from('homepage_settings')
+          .select('mobile_hero_image_url')
+          .eq('id', 1)
+          .maybeSingle();
+        if (!prevErr && prevRow) {
+          prevMobileHeroUrl = String(
+            (prevRow as Record<string, unknown>).mobile_hero_image_url ?? ''
+          );
+        }
+      }
+
       const payload: Record<string, unknown> = {
         hero_badge: String(settings.hero_badge ?? ''),
         hero_description: String(settings.hero_description ?? ''),
@@ -1820,6 +1870,9 @@ export async function updateHomepage(
         faq_title: String(settings.faq_title ?? ''),
         faq_subtitle: String(settings.faq_subtitle ?? ''),
       };
+      if (hasMobileHeroField) {
+        payload.mobile_hero_image_url = nextMobileHeroUrl;
+      }
       // Préserve les colonnes hero_title_* existantes en base si absentes de la requête Dashboard
       if (typeof settings.hero_title_line1 === 'string') {
         payload.hero_title_line1 = settings.hero_title_line1;
@@ -1831,21 +1884,54 @@ export async function updateHomepage(
         payload.hero_title_line2 = settings.hero_title_line2;
       }
 
-      const { data: updatedRows, error: updateErr } = await supabase
+      let persistedMobileHeroColumn = hasMobileHeroField;
+      let { data: updatedRows, error: updateErr } = await supabase
         .from('homepage_settings')
         .update(payload)
         .eq('id', 1)
         .select('id');
+
+      if (updateErr && hasMobileHeroField && isMissingMobileHeroImageColumnError(updateErr)) {
+        persistedMobileHeroColumn = false;
+        const { mobile_hero_image_url: _omit, ...fallbackPayload } = payload;
+        void _omit;
+        const retryRes = await supabase
+          .from('homepage_settings')
+          .update(fallbackPayload)
+          .eq('id', 1)
+          .select('id');
+        updatedRows = retryRes.data;
+        updateErr = retryRes.error;
+      }
+
       if (updateErr) throw updateErr;
       if (!updatedRows || updatedRows.length === 0) {
-        const { error: insertErr } = await supabase.from('homepage_settings').insert({
+        const insertPayload: Record<string, unknown> = {
           id: 1,
           hero_title_line1: DEFAULT_HOMEPAGE_SETTINGS.hero_title_line1,
           hero_title_highlight: DEFAULT_HOMEPAGE_SETTINGS.hero_title_highlight,
           hero_title_line2: DEFAULT_HOMEPAGE_SETTINGS.hero_title_line2,
           ...payload,
-        });
+        };
+        if (!persistedMobileHeroColumn) {
+          delete insertPayload.mobile_hero_image_url;
+        }
+        let { error: insertErr } = await supabase.from('homepage_settings').insert(insertPayload);
+        if (insertErr && persistedMobileHeroColumn && isMissingMobileHeroImageColumnError(insertErr)) {
+          persistedMobileHeroColumn = false;
+          delete insertPayload.mobile_hero_image_url;
+          const retryIns = await supabase.from('homepage_settings').insert(insertPayload);
+          insertErr = retryIns.error;
+        }
         if (insertErr) throw insertErr;
+      }
+
+      if (
+        persistedMobileHeroColumn &&
+        prevMobileHeroUrl &&
+        prevMobileHeroUrl !== nextMobileHeroUrl
+      ) {
+        await removeUnreferencedStorageUrls([prevMobileHeroUrl]);
       }
     }
     if (Array.isArray(sections)) {
@@ -1866,10 +1952,22 @@ export async function updateHomepage(
   }
 
   if (settings) {
+    const hasMobileHeroField = Object.prototype.hasOwnProperty.call(
+      settings,
+      'mobile_hero_image_url'
+    );
+    const existingHome = db
+      .prepare('SELECT mobile_hero_image_url FROM homepage_settings WHERE id = 1')
+      .get() as { mobile_hero_image_url?: string } | undefined;
+    const mobileHeroUrlToSave = hasMobileHeroField
+      ? sanitizeOptionalImageUrl(settings.mobile_hero_image_url)
+      : String(existingHome?.mobile_hero_image_url ?? '');
+
     db.prepare(`
       UPDATE homepage_settings SET
         hero_badge = ?,
         hero_description = ?, hero_primary_cta_label = ?, hero_secondary_cta_label = ?,
+        mobile_hero_image_url = ?,
         stats_json = ?, featured_kicker = ?, featured_title = ?, featured_subtitle = ?,
         weekly_title = ?, weekly_subtitle = ?, category_showcase_id = ?,
         special_offers_title = ?, special_offers_subtitle = ?,
@@ -1887,6 +1985,7 @@ export async function updateHomepage(
       String(settings.hero_description ?? ''),
       String(settings.hero_primary_cta_label ?? ''),
       String(settings.hero_secondary_cta_label ?? ''),
+      mobileHeroUrlToSave,
       JSON.stringify(settings.stats ?? []),
       String(settings.featured_kicker ?? ''),
       String(settings.featured_title ?? ''),
@@ -2098,6 +2197,29 @@ export async function deleteAdminTestimonial(id: number): Promise<void> {
 // =============================================================================
 // TEAM ADMIN
 // =============================================================================
+function normalizeSafeHttpOrRelativeUrl(raw: unknown): string {
+  const s = String(raw ?? '').trim();
+  if (!s) return '';
+  if (s.startsWith('/') && !s.startsWith('//')) return s;
+  try {
+    const parsed = new URL(s);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    // Reject invalid URLs
+  }
+  return '';
+}
+
+function isMissingFullBioColumnError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; message?: string; details?: string };
+  const code = String(e.code ?? '');
+  const msg = `${e.message ?? ''} ${e.details ?? ''}`.toLowerCase();
+  return (code === 'PGRST204' || code === '42703') && msg.includes('full_bio');
+}
+
 export async function listAdminTeam() {
   const supabase = getSupabaseAdmin();
   if (supabase) {
@@ -2107,51 +2229,78 @@ export async function listAdminTeam() {
       .order('sort_order', { ascending: true })
       .order('id', { ascending: true });
     if (error) throw error;
-    return (data ?? []).map((m) => ({ ...m, is_active: Boolean(m.is_active) }));
+    return (data ?? []).map((m) => ({
+      ...m,
+      full_bio: String((m as Record<string, unknown>).full_bio ?? ''),
+      is_active: Boolean(m.is_active),
+    }));
   }
   return db
     .prepare('SELECT * FROM team_members ORDER BY sort_order ASC, id ASC')
     .all()
-    .map((m: Record<string, unknown>) => ({ ...m, is_active: Boolean(m.is_active) }));
+    .map((m: Record<string, unknown>) => ({
+      ...m,
+      full_bio: String(m.full_bio ?? ''),
+      is_active: Boolean(m.is_active),
+    }));
 }
 
 export async function createAdminTeamMember(b: Record<string, unknown>): Promise<number> {
+  const name = String(b.name ?? '').trim();
+  const role = String(b.role ?? '').trim();
+  const bio = String(b.bio ?? '').trim();
+  const fullBio = String(b.full_bio ?? '').trim();
+  const photoUrl = normalizeSafeHttpOrRelativeUrl(b.photo_url);
+  const instagramUrl = normalizeSafeHttpOrRelativeUrl(b.instagram_url);
+  const sortOrder = Number.isFinite(Number(b.sort_order)) ? Number(b.sort_order) : 0;
+  const isActive = b.is_active !== false;
+
   const supabase = getSupabaseAdmin();
   if (supabase) {
+    const basePayload = {
+      name,
+      role,
+      bio,
+      photo_url: photoUrl,
+      instagram_url: instagramUrl,
+      sort_order: sortOrder,
+      is_active: isActive,
+    };
     const { data, error } = await supabase
       .from('team_members')
-      .insert({
-        name: String(b.name ?? '').trim(),
-        role: String(b.role ?? '').trim(),
-        bio: String(b.bio ?? '').trim(),
-        photo_url: String(b.photo_url ?? '').trim(),
-        instagram_url: String(b.instagram_url ?? '').trim(),
-        sort_order: Number(b.sort_order ?? 0),
-        is_active: b.is_active !== false,
-      })
+      .insert({ ...basePayload, full_bio: fullBio })
       .select('id')
       .single();
+    if (error && isMissingFullBioColumnError(error)) {
+      const retry = await supabase
+        .from('team_members')
+        .insert(basePayload)
+        .select('id')
+        .single();
+      if (retry.error) throw retry.error;
+      return Number(retry.data.id);
+    }
     if (error) throw error;
     return Number(data.id);
   }
   const r = db
     .prepare(
-      'INSERT INTO team_members (name, role, bio, photo_url, instagram_url, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO team_members (name, role, bio, full_bio, photo_url, instagram_url, sort_order, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     )
-    .run(
-      String(b.name ?? '').trim(),
-      String(b.role ?? '').trim(),
-      String(b.bio ?? '').trim(),
-      String(b.photo_url ?? '').trim(),
-      String(b.instagram_url ?? '').trim(),
-      Number(b.sort_order ?? 0),
-      b.is_active === false ? 0 : 1
-    );
+    .run(name, role, bio, fullBio, photoUrl, instagramUrl, sortOrder, isActive ? 1 : 0);
   return Number(r.lastInsertRowid);
 }
 
 export async function updateAdminTeamMember(id: number, b: Record<string, unknown>): Promise<boolean> {
-  const nextPhoto = String(b.photo_url ?? '').trim();
+  const name = String(b.name ?? '').trim();
+  const role = String(b.role ?? '').trim();
+  const bio = String(b.bio ?? '').trim();
+  const fullBio = String(b.full_bio ?? '').trim();
+  const nextPhoto = normalizeSafeHttpOrRelativeUrl(b.photo_url);
+  const instagramUrl = normalizeSafeHttpOrRelativeUrl(b.instagram_url);
+  const sortOrder = Number.isFinite(Number(b.sort_order)) ? Number(b.sort_order) : 0;
+  const isActive = b.is_active !== false;
+
   const supabase = getSupabaseAdmin();
   if (supabase) {
     const { data: prev } = await supabase
@@ -2159,19 +2308,29 @@ export async function updateAdminTeamMember(id: number, b: Record<string, unknow
       .select('photo_url')
       .eq('id', id)
       .maybeSingle();
-    const { data, error } = await supabase
+    const basePayload = {
+      name,
+      role,
+      bio,
+      photo_url: nextPhoto,
+      instagram_url: instagramUrl,
+      sort_order: sortOrder,
+      is_active: isActive,
+    };
+    let { data, error } = await supabase
       .from('team_members')
-      .update({
-        name: String(b.name ?? '').trim(),
-        role: String(b.role ?? '').trim(),
-        bio: String(b.bio ?? '').trim(),
-        photo_url: nextPhoto,
-        instagram_url: String(b.instagram_url ?? '').trim(),
-        sort_order: Number(b.sort_order ?? 0),
-        is_active: b.is_active !== false,
-      })
+      .update({ ...basePayload, full_bio: fullBio })
       .eq('id', id)
       .select('id');
+    if (error && isMissingFullBioColumnError(error)) {
+      const retry = await supabase
+        .from('team_members')
+        .update(basePayload)
+        .eq('id', id)
+        .select('id');
+      data = retry.data;
+      error = retry.error;
+    }
     if (error) throw error;
     if ((data ?? []).length === 0) return false;
     if (prev?.photo_url && prev.photo_url !== nextPhoto) {
@@ -2179,18 +2338,11 @@ export async function updateAdminTeamMember(id: number, b: Record<string, unknow
     }
     return true;
   }
-  const r = db.prepare(
-    'UPDATE team_members SET name = ?, role = ?, bio = ?, photo_url = ?, instagram_url = ?, sort_order = ?, is_active = ? WHERE id = ?'
-  ).run(
-    String(b.name ?? '').trim(),
-    String(b.role ?? '').trim(),
-    String(b.bio ?? '').trim(),
-    nextPhoto,
-    String(b.instagram_url ?? '').trim(),
-    Number(b.sort_order ?? 0),
-    b.is_active === false ? 0 : 1,
-    id
-  );
+  const r = db
+    .prepare(
+      'UPDATE team_members SET name = ?, role = ?, bio = ?, full_bio = ?, photo_url = ?, instagram_url = ?, sort_order = ?, is_active = ? WHERE id = ?'
+    )
+    .run(name, role, bio, fullBio, nextPhoto, instagramUrl, sortOrder, isActive ? 1 : 0, id);
   return Number(r.changes ?? 0) > 0;
 }
 

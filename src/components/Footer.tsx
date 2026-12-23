@@ -2,6 +2,7 @@ import { Instagram, Lock, Mail, MapPin, MessageCircle, Phone } from 'lucide-reac
 import { FR_LOCALE } from '../i18n/fr';
 import type { SiteSettings } from '../types/travel';
 import { buildWhatsAppUrl, sanitizeHref } from '../utils/format';
+import { BrandLogo } from './BrandLogo';
 
 interface FooterProps {
   siteSettings: SiteSettings;
@@ -27,20 +28,15 @@ export function Footer({ siteSettings, onNavigate }: FooterProps) {
             <button
               type="button"
               onClick={() => onNavigate('/')}
-              className="inline-flex items-center bg-white rounded-xl px-4 py-2 shadow-xs"
+              className="inline-flex items-center justify-center bg-white rounded-2xl px-4 py-3 shadow-xs hover:opacity-95 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2C6289]"
+              aria-label={`Accueil ${agencyName}`}
             >
-              {siteSettings.logo_url ? (
-                <img
-                  src={siteSettings.logo_url}
-                  alt={agencyName}
-                  className="h-9 w-auto max-w-[150px] object-contain"
-                  referrerPolicy="no-referrer"
-                />
-              ) : (
-                <span className="font-display font-extrabold text-lg tracking-tight text-slate-900">
-                  {agencyName}
-                </span>
-              )}
+              <BrandLogo
+                src={siteSettings.logo_url}
+                alt={agencyName}
+                heightClassName="h-[88px] sm:h-[96px]"
+                customImgClassName="h-9 w-auto max-w-[150px] object-contain"
+              />
             </button>
 
             <p className="text-[13.5px] leading-relaxed text-slate-400">

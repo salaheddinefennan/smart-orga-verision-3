@@ -11,6 +11,7 @@ interface HorizontalSectionRowProps {
   bgClassName?: string;
   kickerClassName?: string;
   showArrows?: boolean;
+  variant?: 'default' | 'featured';
   children: ReactNode;
 }
 
@@ -24,6 +25,7 @@ export function HorizontalSectionRow({
   bgClassName = 'bg-white py-12 sm:py-14 lg:py-11',
   kickerClassName = 'text-amber-700',
   showArrows = true,
+  variant = 'default',
   children,
 }: HorizontalSectionRowProps) {
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -53,9 +55,76 @@ export function HorizontalSectionRow({
   const handleScroll = (dir: -1 | 1) => {
     const el = scrollRef.current;
     if (!el) return;
-    const step = Math.max(300, Math.round(el.clientWidth * 0.72));
+    const step = Math.max(260, Math.round(el.clientWidth * 0.72));
     el.scrollBy({ left: dir * step, behavior: 'smooth' });
   };
+
+  if (variant === 'featured') {
+    return (
+      <section className={bgClassName}>
+        <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 space-y-3 sm:space-y-3.5">
+          <div className="space-y-1">
+            <div className="w-9 h-[2px] bg-[#C97A1E] rounded-full mb-1.5" />
+            {kicker && (
+              <p
+                className={`text-[10.5px] sm:text-[11px] font-bold tracking-[0.04em] uppercase leading-none ${kickerClassName}`}
+              >
+                {kicker}
+              </p>
+            )}
+
+            <div className="flex items-center justify-between gap-2 pt-0.5">
+              <h2 className="font-display font-extrabold text-[16.5px] min-[390px]:text-[18.5px] sm:text-[22px] lg:text-[24px] leading-tight text-[#0B172A] tracking-[-0.015em] shrink-0">
+                {title}
+              </h2>
+
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {showArrows && (
+                  <div className="hidden min-[360px]:flex items-center gap-1 sm:gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleScroll(-1)}
+                      disabled={!canPrev}
+                      aria-label="Défiler vers la gauche"
+                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05)] hover:bg-slate-50 disabled:opacity-45 disabled:cursor-default flex items-center justify-center text-slate-700 transition-colors"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleScroll(1)}
+                      disabled={!canNext}
+                      aria-label="Défiler vers la droite"
+                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg border border-slate-200/90 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.05)] hover:bg-slate-50 disabled:opacity-45 disabled:cursor-default flex items-center justify-center text-slate-700 transition-colors"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    </button>
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  onClick={onCtaClick}
+                  className="px-2 py-1.5 sm:px-3.5 sm:py-1.5 rounded-lg border border-[#A6CBE3] bg-white hover:bg-[#F3F8FC] text-[10.5px] min-[400px]:text-[11.5px] sm:text-[12.5px] font-medium text-[#2C6289] inline-flex items-center gap-1 sm:gap-1.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors whitespace-nowrap"
+                >
+                  <span>{ctaLabel}</span>
+                  <ArrowRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div
+            ref={scrollRef}
+            onScroll={updateScrollState}
+            className="flex gap-3 sm:gap-4 lg:gap-4.5 overflow-x-auto no-scrollbar pb-1.5 snap-x snap-mandatory scroll-smooth items-stretch"
+          >
+            {children}
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section className={bgClassName}>
@@ -67,7 +136,7 @@ export function HorizontalSectionRow({
                 {kicker}
               </p>
             ) : (
-              accentBar && <div className="w-8 h-0.5 bg-[#2B70A8] mb-2" />
+              accentBar && <div className="w-8 h-0.5 bg-[#2C6289] mb-2" />
             )}
             <h2 className="font-display font-extrabold text-2xl sm:text-3xl lg:text-[26px] text-slate-900">
               {title}

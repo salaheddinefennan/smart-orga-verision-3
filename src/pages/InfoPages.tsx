@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { CheckCircle2, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { SafeImage } from '../components/SafeImage';
+import { isReadOnlyPreview } from '../lib/supabaseClient';
 import type { BootstrapData } from '../types/travel';
 import { buildWhatsAppUrl } from '../utils/format';
 
@@ -15,7 +16,7 @@ export function AboutPage({ bootstrap, onNavigate }: AboutPageProps) {
     <main className="bg-white py-12 sm:py-16">
       <div className="max-w-[1140px] mx-auto px-4 sm:px-6 space-y-14">
         <div className="max-w-3xl space-y-4">
-          <p className="text-xs font-bold tracking-wider uppercase text-[#2B70A8]">
+          <p className="text-xs font-bold tracking-wider uppercase text-[#2C6289]">
             À propos de {siteSettings.agency_name}
           </p>
           <h1 className="font-display font-extrabold text-3xl sm:text-4xl text-slate-900">
@@ -50,13 +51,13 @@ export function AboutPage({ bootstrap, onNavigate }: AboutPageProps) {
                       className="w-14 h-14 rounded-full object-cover shrink-0"
                     />
                   ) : (
-                    <div className="w-14 h-14 rounded-full bg-[#2B70A8] text-white font-display font-bold flex items-center justify-center shrink-0">
+                    <div className="w-14 h-14 rounded-full bg-[#2C6289] text-white font-display font-bold flex items-center justify-center shrink-0">
                       {m.name.slice(0, 2).toUpperCase()}
                     </div>
                   )}
                   <div className="space-y-1">
                     <h3 className="font-display font-bold text-base text-slate-900">{m.name}</h3>
-                    <p className="text-xs font-semibold text-[#2B70A8]">{m.role}</p>
+                    <p className="text-xs font-semibold text-[#2C6289]">{m.role}</p>
                     <p className="text-xs text-slate-600 leading-relaxed">{m.bio}</p>
                   </div>
                 </div>
@@ -65,7 +66,7 @@ export function AboutPage({ bootstrap, onNavigate }: AboutPageProps) {
           </section>
         )}
 
-        <div className="p-7 rounded-2xl bg-[#F4F8FB] border border-sky-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-7 rounded-2xl bg-[#F4F7FA] border border-sky-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="font-display font-bold text-lg text-slate-900">
               Prêt(e) à partir avec {siteSettings.agency_name} ?
@@ -77,7 +78,7 @@ export function AboutPage({ bootstrap, onNavigate }: AboutPageProps) {
           <button
             type="button"
             onClick={() => onNavigate('/sejours')}
-            className="px-5 py-3 rounded-xl bg-[#2B70A8] text-white text-sm font-semibold whitespace-nowrap"
+            className="px-5 py-3 rounded-xl bg-[#2C6289] text-white text-sm font-semibold whitespace-nowrap"
           >
             Découvrir nos séjours
           </button>
@@ -108,6 +109,12 @@ export function ContactPage({ bootstrap }: ContactPageProps) {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErr('');
+    if (isReadOnlyPreview) {
+      setErr(
+        "Mode aperçu en lecture seule : l'envoi de messages est désactivé afin de ne pas modifier les données de production."
+      );
+      return;
+    }
     try {
       const res = await fetch('/api/bookings', {
         method: 'POST',
@@ -135,7 +142,7 @@ export function ContactPage({ bootstrap }: ContactPageProps) {
     <main className="bg-slate-50/50 py-12 sm:py-16">
       <div className="max-w-[1080px] mx-auto px-4 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-8">
         <div className="lg:col-span-5 space-y-5">
-          <p className="text-xs font-bold tracking-wider uppercase text-[#2B70A8]">
+          <p className="text-xs font-bold tracking-wider uppercase text-[#2C6289]">
             Contact & Assistance
           </p>
           <h1 className="font-display font-extrabold text-3xl text-slate-900">
@@ -158,7 +165,7 @@ export function ContactPage({ bootstrap }: ContactPageProps) {
             )}
             {siteSettings.phone && (
               <div className="flex items-center gap-3">
-                <Phone className="w-5 h-5 text-[#2B70A8]" />
+                <Phone className="w-5 h-5 text-[#2C6289]" />
                 <div>
                   <p className="text-xs text-slate-400">Téléphone</p>
                   <p className="font-semibold text-slate-900 tabular-nums">{siteSettings.phone}</p>
@@ -254,7 +261,7 @@ export function ContactPage({ bootstrap }: ContactPageProps) {
               {err && <p className="text-xs text-red-600">{err}</p>}
               <button
                 type="submit"
-                className="px-6 py-3 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold"
+                className="px-6 py-3 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold"
               >
                 Envoyer le message
               </button>

@@ -6,12 +6,16 @@ import type {
 
 export const DEMO_SEED_VERSION = 'v1';
 
+export const OFFICIAL_LOGO_URL = '/assets/aistudio/smartorg-_1__0dcfe544.png';
+
 export const DEMO_HERO_FALLBACK_IMAGE = '/src/assets/images/hero_merzouga_desert_1797548137098.jpg';
+
+export const DEFAULT_MOBILE_HERO_FALLBACK_IMAGE = '/src/assets/images/trip_dakhla_lagoon_1797548137934.jpg';
 
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   id: 1,
   agency_name: 'SMART ORGA',
-  logo_url: '',
+  logo_url: OFFICIAL_LOGO_URL,
   tagline: 'Voyages organisés, excursions et séjours sur-mesure',
   top_bar_departures: 'Départs Garantis de Casablanca & Rabat',
   top_bar_destinations: 'Maroc : Désert, Plages, Montagnes & Cités Impériales',
@@ -42,6 +46,7 @@ export const DEFAULT_HOMEPAGE_SETTINGS: HomepageSettings = {
     "SMART ORGA vous accompagne dans des excursions authentiques, des circuits désert inoubliables et des voyages sur-mesure en groupe ou privatisés. Départs chaque semaine depuis Casablanca et Rabat.",
   hero_primary_cta_label: 'Découvrir nos séjours',
   hero_secondary_cta_label: 'Séjours populaires',
+  mobile_hero_image_url: '',
   stats: [
     { value: '+500', label: 'Voyageurs satisfaits', tone: 'blue' },
     { value: '100%', label: 'Départs garantis', tone: 'emerald' },

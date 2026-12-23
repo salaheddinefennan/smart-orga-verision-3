@@ -45,6 +45,7 @@ export interface HomepageSettings {
   hero_description: string;
   hero_primary_cta_label: string;
   hero_secondary_cta_label: string;
+  mobile_hero_image_url?: string;
   stats: HomepageStat[];
   featured_kicker: string;
   featured_title: string;
@@ -223,6 +224,7 @@ export interface TeamMember {
   name: string;
   role: string;
   bio: string;
+  full_bio?: string;
   photo_url: string;
   instagram_url: string;
   sort_order: number;

@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Award,
+  BadgeCheck,
   Bus,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Compass,
   ExternalLink,
   Heart,
@@ -13,10 +15,15 @@ import {
   History,
   Instagram,
   Leaf,
+  MapPin,
   MessageCircle,
+  Mountain,
+  Palmtree,
   PenLine,
   Quote,
+  Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Star,
   Trash2,
@@ -25,6 +32,11 @@ import {
 import { HorizontalSectionRow } from '../components/HorizontalSectionRow';
 import { ReviewModal } from '../components/ReviewModal';
 import { SafeImage } from '../components/SafeImage';
+import {
+  TeamMemberAvatar,
+  TeamMemberModal,
+  getSafeExternalInstagramUrl,
+} from '../components/TeamMemberModal';
 import {
   DiscoveryBannerCard,
   FeaturedTripCompactCard,
@@ -36,7 +48,7 @@ import {
   DEMO_HERO_FALLBACK_IMAGE,
 } from '../../shared/defaults';
 import { FR_LOCALE } from '../i18n/fr';
-import type { BootstrapData, TripSummary } from '../types/travel';
+import type { BootstrapData, TeamMember, TripSummary } from '../types/travel';
 import {
   buildWhatsAppUrl,
   clearRecentlyViewedTrips,
@@ -77,6 +89,13 @@ export function HomePage({
   const [activeTestimonialIdx, setActiveTestimonialIdx] = useState(0);
   const [openFaqId, setOpenFaqId] = useState<number | null>(faqs[0]?.id ?? null);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [selectedTeamMember, setSelectedTeamMember] = useState<TeamMember | null>(null);
+  const [mobileFilterQuery, setMobileFilterQuery] = useState('');
+  const [mobileFilterDestination, setMobileFilterDestination] = useState('');
+  const [mobileFilterCategory, setMobileFilterCategory] = useState<string>('all');
+  const [mobileFilterMaxPrice, setMobileFilterMaxPrice] = useState<number | null>(null);
+  const [mobilePricePanelOpen, setMobilePricePanelOpen] = useState(false);
+  const testimonialsTrackRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setRecentTrips(getRecentlyViewedTrips());
@@ -101,7 +120,20 @@ export function HomePage({
       ? (testimonials.reduce((acc, t) => acc + t.rating, 0) / testimonials.length).toFixed(1)
       : '5.0';
 
-  const currentTestimonial = testimonials[activeTestimonialIdx] ?? testimonials[0];
+  const scrollToTestimonial = (targetIdx: number) => {
+    if (testimonials.length === 0) return;
+    const bounded = ((targetIdx % testimonials.length) + testimonials.length) % testimonials.length;
+    setActiveTestimonialIdx(bounded);
+    const track = testimonialsTrackRef.current;
+    if (!track) return;
+    const child = track.children[bounded] as HTMLElement | undefined;
+    if (child) {
+      track.scrollTo({
+        left: child.offsetLeft,
+        behavior: 'smooth',
+      });
+    }
+  };
 
   const agencyName = siteSettings.agency_name || FR_LOCALE.brandFallback;
   const whatsappFaqUrl = buildWhatsAppUrl(
@@ -147,141 +179,467 @@ export function HomePage({
       ? homepageSettings.pillars
       : DEFAULT_HOMEPAGE_SETTINGS.pillars;
 
+  const mobileLinkedCategories = categories.filter((cat) =>
+    allPublishedTrips.some((t) => t.category_id === cat.id)
+  );
+  const mobileHasPopularTrips = allPublishedTrips.some((t) => t.is_popular || t.is_featured);
+
+  const mobileFilterDestinations = Array.from(
+    new Set(
+      allPublishedTrips
+        .map((t) => (t.destination || '').trim())
+        .filter(Boolean)
+    )
+  ).sort((a, b) => a.localeCompare(b, 'fr'));
+
+  const mobileFilteredTrips = allPublishedTrips.filter((t) => {
+    if (mobileFilterCategory === 'popular' && !(t.is_popular || t.is_featured)) return false;
+    if (mobileFilterCategory !== 'all' && mobileFilterCategory !== 'popular') {
+      const matchedCat = categories.find((c) => c.slug === mobileFilterCategory);
+      if (matchedCat && t.category_id !== matchedCat.id) return false;
+    }
+    if (mobileFilterDestination && (t.destination || '').trim() !== mobileFilterDestination) {
+      return false;
+    }
+    if (mobileFilterMaxPrice !== null && Number(t.base_price) > mobileFilterMaxPrice) return false;
+    const q = mobileFilterQuery.trim().toLowerCase();
+    if (q) {
+      const haystack = `${t.title} ${t.destination} ${t.region ?? ''} ${t.short_description ?? ''} ${t.category_title ?? ''}`.toLowerCase();
+      if (!haystack.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const navigateWithMobileFilters = (overrideCategory?: string) => {
+    const activeCat = overrideCategory ?? mobileFilterCategory;
+    const params = new URLSearchParams();
+    if (mobileFilterQuery.trim()) {
+      params.set('q', mobileFilterQuery.trim());
+    } else if (mobileFilterDestination) {
+      params.set('q', mobileFilterDestination);
+    }
+    if (activeCat === 'popular') {
+      params.set('featured', '1');
+    } else if (activeCat !== 'all') {
+      params.set('category', activeCat);
+    }
+    const qs = params.toString();
+    onNavigate(qs ? `/sejours?${qs}` : '/sejours');
+  };
+
   const renderSection = (sectionKey: string) => {
     switch (sectionKey) {
-      case 'hero':
+      case 'hero': {
+        const mobileHeroImageUrl = (homepageSettings.mobile_hero_image_url || '').trim();
+        const supabaseCoastalCategoryImage =
+          categories.find(
+            (c) =>
+              /plage|mer|côte|cote|beach|dakhla/i.test(`${c.slug} ${c.title}`) &&
+              Boolean(c.image_url?.trim())
+          )?.image_url?.trim() ||
+          categories.find((c) => Boolean(c.image_url?.trim()))?.image_url?.trim() ||
+          '';
+        const mobileEffectiveImageUrl = mobileHeroImageUrl || supabaseCoastalCategoryImage;
         return (
           <section
             key="hero"
-            className="bg-gradient-to-b from-[#F8FAFD] via-white to-white pt-8 pb-14 sm:pt-12 sm:pb-16 lg:pt-14 lg:pb-16"
+            className="bg-white pt-0 pb-7 md:bg-gradient-to-b md:from-[#F8FAFD] md:via-white md:to-white md:pt-12 md:pb-16 lg:pt-14 lg:pb-16 overflow-x-clip"
           >
-            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 xl:gap-10 items-center">
-              {/* Colonne gauche */}
-              <div className="lg:col-span-7 space-y-6 lg:space-y-6">
-                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#F1F6FA] border border-[#CFE0EE] text-[#26679A] text-[11px] sm:text-[11.5px] font-bold tracking-[0.06em] uppercase">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#26679A]" />
-                  <span>{homepageSettings.hero_badge}</span>
-                </div>
+            <div className="md:max-w-[1240px] lg:max-w-[1440px] md:mx-auto md:px-6 lg:px-8 xl:px-10 grid grid-cols-1 md:gap-10 lg:grid-cols-12 lg:gap-8 lg:items-center">
+              {/* Colonne gauche : `contents` sur mobile pour superposer badge/titre/description/CTAs sur l'image et placer stats/catégories dessous */}
+              <div className="contents md:block lg:col-span-6 md:min-w-0 md:space-y-6">
+                {/* UNIQUE couche texte du Hero (fidèle à la référence image_8523984e.png en mobile <768px, colonne gauche d'origine dès md) */}
+                <div className="col-start-1 row-start-1 relative z-10 flex flex-col items-start text-left justify-start min-h-[505px] px-4 pt-6 pb-12 space-y-3 md:static md:z-auto md:block md:min-h-0 md:px-0 md:pt-0 md:pb-0 md:space-y-6">
+                  {/* Ligne supérieure : badge à gauche + note manuscrite à droite sur mobile */}
+                  <div className="w-full flex items-start justify-between gap-2 md:block md:w-auto">
+                    <div className="inline-flex items-center gap-1.5 self-start max-w-full px-3 py-1 rounded-full bg-white/80 backdrop-blur-[4px] border border-[#D4E2ED] text-[#2C6289] text-[10px] shadow-[0_1px_4px_rgba(15,23,42,0.04)] md:gap-2 md:px-4 md:py-1.5 md:bg-[#EFF4F8] md:backdrop-blur-none md:border-[#D2DDE6] md:text-[11.5px] md:shadow-none font-bold tracking-[0.06em] uppercase">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#2C6289] shrink-0" />
+                      <span className="truncate">{homepageSettings.hero_badge}</span>
+                    </div>
 
-                <h1 className="font-display font-extrabold text-[clamp(2.2rem,4.35vw,3.8rem)] leading-[1.08] tracking-[-0.025em] text-[#0B172A] max-w-[650px]">
-                  Voyagez en groupe{' '}
-                  <br className="hidden lg:inline" />
-                  <span className="text-[#2670A3]">et créez des souvenirs</span>{' '}
-                  <br className="hidden lg:inline" />
-                  avec Smart Orga
-                </h1>
+                    {/* Note manuscrite haut-droite (mobile uniquement) */}
+                    <div
+                      aria-hidden="true"
+                      className="md:hidden shrink-0 -rotate-[8deg] mt-0.5 mr-1 text-center select-none pointer-events-none"
+                    >
+                      <span className="block font-script font-bold text-[16px] leading-[0.98] text-[#1E293B]">
+                        Le Maroc
+                        <br />
+                        vous attend !
+                      </span>
+                      <svg
+                        viewBox="0 0 74 8"
+                        fill="none"
+                        className="w-[62px] h-[7px] mx-auto -mt-0.5 text-[#2E6B94]"
+                      >
+                        <path
+                          d="M2 5.5C22 2 50 1.8 72 4.2"
+                          stroke="currentColor"
+                          strokeWidth="1.7"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    </div>
+                  </div>
 
-                <p className="text-[15.5px] sm:text-[16px] text-slate-600 leading-[1.68] max-w-[530px]">
-                  {homepageSettings.hero_description}
-                </p>
+                  {/* Titre principal 3 lignes (exact proportions référence sur mobile, intact dès md) */}
+                  <h1 className="font-display font-extrabold text-[clamp(1.52rem,7.8vw,2.18rem)] leading-[1.1] tracking-[-0.025em] text-[#142131] pt-0.5 md:pt-0 md:text-[#0B172A] md:text-[clamp(2.2rem,4.35vw,3.8rem)] md:leading-[1.08] md:max-w-[650px]">
+                    Voyagez en groupe
+                    <br className="md:hidden lg:inline" />{' '}
+                    <span className="text-[#2E709B] whitespace-nowrap md:whitespace-normal md:text-[#2C6289]">
+                      <span className="md:hidden">et Créez des souvenirs</span>
+                      <span className="hidden md:inline">et créez des souvenirs</span>
+                    </span>
+                    <br className="md:hidden lg:inline" />{' '}
+                    avec Smart Orga
+                  </h1>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('/sejours')}
-                    className="px-6 py-3.5 rounded-xl bg-[#2670A3] hover:bg-[#1F5C87] text-white text-[14.5px] font-semibold inline-flex items-center gap-2.5 shadow-sm transition-colors whitespace-nowrap"
-                  >
-                    <span>{homepageSettings.hero_primary_cta_label}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                  {/* Sous-titre uppercase (remplace la longue description sur mobile < 768px) */}
+                  <div className="md:hidden pt-0.5 space-y-0.5">
+                    <p className="text-[9.5px] font-semibold tracking-[0.12em] uppercase text-[#334155] leading-snug">
+                      Destinations authentiques
+                    </p>
+                    <p className="inline-flex items-center gap-1.5 text-[9.5px] font-semibold tracking-[0.12em] uppercase text-[#334155] leading-snug">
+                      <span className="w-4 h-[1.25px] bg-[#334155] shrink-0" aria-hidden="true" />
+                      <span>Expériences inoubliables</span>
+                    </p>
+                  </div>
 
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('/sejours?popular=1')}
-                    className="px-6 py-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-800 text-[14.5px] font-semibold inline-flex items-center gap-2 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors whitespace-nowrap"
-                  >
-                    <Sparkles className="w-4 h-4 text-amber-500" />
-                    <span>{homepageSettings.hero_secondary_cta_label}</span>
-                  </button>
-                </div>
+                  {/* 3 points forts avec icônes & séparateurs verticaux (mobile < 768px uniquement) */}
+                  <div className="md:hidden grid grid-cols-3 divide-x divide-slate-300/80 pt-1 w-full max-w-[228px]">
+                    <div className="flex flex-col items-center text-center gap-0.5 pr-1.5">
+                      <Mountain className="w-[15px] h-[15px] text-[#3B6E8C]" strokeWidth={1.6} />
+                      <span className="text-[8px] font-semibold tracking-[0.03em] leading-[1.2] text-[#243B53] uppercase">
+                        Nature
+                        <br />
+                        &amp; Aventure
+                      </span>
+                    </div>
+                    <div className="flex flex-col items-center text-center gap-0.5 px-1.5">
+                      <Users className="w-[15px] h-[15px] text-[#3B6E8C]" strokeWidth={1.6} />
+                      <span className="text-[8px] font-semibold tracking-[0.03em] leading-[1.2] text-[#243B53] uppercase">
+                        Voyages
+                        <br />
+                        en groupe
+                      </span>
+                    </div>
+                    <div className="flex flex-col items-center text-center gap-0.5 pl-1.5">
+                      <Palmtree className="w-[15px] h-[15px] text-[#3B6E8C]" strokeWidth={1.6} />
+                      <span className="text-[8px] font-semibold tracking-[0.03em] leading-[1.2] text-[#243B53] uppercase">
+                        Découverte
+                        <br />
+                        &amp; Culture
+                      </span>
+                    </div>
+                  </div>
 
-                {/* Chiffres clés */}
-                <div className="border-t border-slate-100 pt-5 mt-1 grid grid-cols-3 gap-4 sm:gap-6 max-w-[560px]">
-                  {safeStats.map((st, idx) => {
-                    const iconStyles =
-                      st.tone === 'emerald'
-                        ? 'bg-[#ECFDF5] text-[#109E61]'
-                        : st.tone === 'amber'
-                          ? 'bg-[#FFFBEB] text-[#D97706]'
-                          : 'bg-[#EFF6FB] text-[#2670A3]';
-                    const IconComp =
-                      st.tone === 'emerald' ? Award : st.tone === 'amber' ? Compass : Users;
-                    return (
-                      <div key={idx} className="flex items-center gap-3">
-                        <div
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconStyles}`}
-                        >
-                          <IconComp className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="font-display font-extrabold text-[15px] sm:text-[17px] text-[#0B172A] tabular-nums leading-tight">
-                            {st.value}
-                          </div>
-                          <div className="text-[11.5px] sm:text-[12px] text-slate-500 truncate mt-0.5">
-                            {st.label}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Raccourcis catégories */}
-                <div className="pt-1 space-y-2.5 max-w-[600px]">
-                  <p className="text-[11px] font-bold tracking-[0.06em] uppercase text-slate-400">
-                    Explorer par univers :
+                  {/* Paragraphe descriptif : masqué sur mobile < 768px, conservé intégralement sur tablette & desktop */}
+                  <p className="hidden md:block text-[16px] lg:text-[15.5px] text-slate-600 font-normal leading-[1.68] max-w-[530px] lg:max-w-[630px]">
+                    {homepageSettings.hero_description}
                   </p>
-                  <div className="flex flex-wrap gap-2">
-                    {categories.length > 0
-                      ? categories.map((cat) => (
+
+                  {/* Deux boutons pilules compacts alignés à gauche sur mobile, layout d'origine dès md */}
+                  <div className="flex flex-col gap-2 pt-3 w-full max-w-[198px] md:flex-row md:flex-wrap md:items-center md:gap-3 md:pt-1 md:w-auto md:max-w-none">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/sejours')}
+                      className="w-full justify-center px-4 py-2.5 rounded-full bg-[#2C729B] hover:bg-[#234F6F] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 shadow-[0_6px_16px_-2px_rgba(44,98,137,0.34)] transition-colors whitespace-nowrap md:w-auto md:justify-start md:px-6 md:py-3.5 md:rounded-xl md:bg-[#2C6289] md:text-[14.5px] md:gap-2.5 md:shadow-sm"
+                    >
+                      <span>{homepageSettings.hero_primary_cta_label}</span>
+                      <ArrowRight className="w-3.5 h-3.5 md:w-4 md:h-4 shrink-0" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/sejours?popular=1')}
+                      className="w-full justify-center px-4 py-2.5 rounded-full border border-slate-200/80 bg-white/95 hover:bg-white text-[#0F172A] text-[12.5px] font-semibold inline-flex items-center gap-1.5 shadow-[0_4px_14px_-2px_rgba(15,23,42,0.09)] transition-colors whitespace-nowrap md:w-auto md:justify-start md:px-6 md:py-3.5 md:rounded-xl md:border-slate-200 md:bg-white md:hover:bg-slate-50 md:text-slate-800 md:text-[14.5px] md:shadow-[0_1px_2px_rgba(15,23,42,0.04)]"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 md:w-4 md:h-4 text-amber-500 shrink-0" />
+                      <span className="md:hidden">Voyages Populaires</span>
+                      <span className="hidden md:inline">{homepageSettings.hero_secondary_cta_label}</span>
+                    </button>
+                  </div>
+
+                  {/* Note manuscrite bas-gauche (mobile uniquement) */}
+                  <div
+                    aria-hidden="true"
+                    className="md:hidden pt-3 pl-1 -rotate-[6deg] select-none pointer-events-none"
+                  >
+                    <span className="block font-script font-bold text-[15px] leading-[1.02] text-[#1E293B]">
+                      Plus qu&apos;un voyage,
+                      <br />
+                      une histoire à partager !
+                    </span>
+                    <svg
+                      viewBox="0 0 112 8"
+                      fill="none"
+                      className="w-[100px] h-[7px] -mt-0.5 text-[#2E6B94]"
+                    >
+                      <path
+                        d="M2 5.5C34 2.2 76 1.8 110 4.6"
+                        stroke="currentColor"
+                        strokeWidth="1.7"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </div>
+                </div>
+
+                {/* Bloc sous le Hero : carte de recherche/filtres sur mobile (<768px, fidèle à la référence) ; chiffres clés & catégories dès md */}
+                <div className="bg-white px-4 pt-2 pb-2 md:bg-transparent md:px-0 md:pt-0 md:pb-0 md:space-y-6">
+                  {/* Carte de recherche et filtres (Mobile uniquement < 768px) */}
+                  <div className="md:hidden bg-white rounded-[20px] border border-slate-200/80 shadow-[0_10px_28px_-12px_rgba(15,23,42,0.1)] p-3.5 space-y-3">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        navigateWithMobileFilters();
+                      }}
+                      className="relative"
+                    >
+                      <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="search"
+                        value={mobileFilterQuery}
+                        onChange={(e) => setMobileFilterQuery(e.target.value)}
+                        placeholder="Ex : Bivouac, Cascades, Kitesurf, Trek..."
+                        aria-label="Rechercher un voyage"
+                        className="w-full h-11 pl-10 pr-4 rounded-full border border-slate-200 bg-white text-[13px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-[#2C6289] focus:ring-2 focus:ring-[#2C6289]/15 transition-colors"
+                      />
+                    </form>
+
+                    <div className="flex items-center gap-2">
+                      <div className="relative flex-1 min-w-0">
+                        <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <select
+                          value={mobileFilterDestination}
+                          onChange={(e) => setMobileFilterDestination(e.target.value)}
+                          aria-label="Filtrer par destination"
+                          className="w-full h-9 pl-8 pr-6 rounded-full border border-slate-200 bg-white text-[12px] font-medium text-slate-700 appearance-none truncate focus:outline-none focus:border-[#2C6289]"
+                        >
+                          <option value="">Toutes les destinations</option>
+                          {mobileFilterDestinations.map((dest) => (
+                            <option key={dest} value={dest}>
+                              {dest}
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setMobilePricePanelOpen((prev) => !prev)}
+                        aria-expanded={mobilePricePanelOpen}
+                        className={`shrink-0 h-9 px-3 rounded-full border text-[12px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
+                          mobileFilterMaxPrice !== null || mobilePricePanelOpen
+                            ? 'border-[#2C6289] bg-[#EDF3F7] text-[#2C6289]'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-[#2C6289] shrink-0" />
+                        <span>
+                          {mobileFilterMaxPrice !== null
+                            ? `≤ ${formatMad(mobileFilterMaxPrice)} MAD`
+                            : 'Filtrer par prix'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {mobilePricePanelOpen && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {[
+                          { label: 'Tous les prix', value: null },
+                          { label: '≤ 500 MAD', value: 500 },
+                          { label: '≤ 1 000 MAD', value: 1000 },
+                          { label: '≤ 1 500 MAD', value: 1500 },
+                          { label: '≤ 2 500 MAD', value: 2500 },
+                        ].map((opt) => {
+                          const active = mobileFilterMaxPrice === opt.value;
+                          return (
+                            <button
+                              key={opt.label}
+                              type="button"
+                              onClick={() => setMobileFilterMaxPrice(opt.value)}
+                              className={`px-3 py-1 rounded-full text-[11.5px] font-medium transition-colors whitespace-nowrap ${
+                                active
+                                  ? 'bg-[#2C6289] text-white'
+                                  : 'bg-[#F3F6F9] text-slate-700 hover:bg-slate-200/70'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <div className="border-t border-slate-100 pt-3 flex flex-wrap items-center gap-x-1 min-[400px]:gap-x-1.5 gap-y-2">
+                      <button
+                        type="button"
+                        onClick={() => setMobileFilterCategory('all')}
+                        className={`px-2 py-1.5 rounded-full text-[9.5px] min-[400px]:text-[10.5px] leading-none tracking-[-0.01em] font-semibold whitespace-nowrap transition-colors ${
+                          mobileFilterCategory === 'all'
+                            ? 'bg-[#2C6289] text-white shadow-xs'
+                            : 'bg-[#F3F6F9] text-slate-800 hover:bg-slate-200/70'
+                        }`}
+                      >
+                        Tous les voyages
+                      </button>
+                      {mobileHasPopularTrips && (
+                        <button
+                          type="button"
+                          onClick={() => setMobileFilterCategory('popular')}
+                          className={`px-2 py-1.5 rounded-full text-[9.5px] min-[400px]:text-[10.5px] leading-none tracking-[-0.01em] font-medium whitespace-nowrap transition-colors ${
+                            mobileFilterCategory === 'popular'
+                              ? 'bg-[#2C6289] text-white font-semibold shadow-xs'
+                              : 'bg-[#F3F6F9] text-slate-800 hover:bg-slate-200/70'
+                          }`}
+                        >
+                          Populaire
+                        </button>
+                      )}
+                      {mobileLinkedCategories.map((cat) => {
+                        const active = mobileFilterCategory === cat.slug;
+                        return (
                           <button
                             key={cat.id}
                             type="button"
-                            onClick={() => onNavigate(`/sejours?category=${cat.slug}`)}
-                            className="px-3.5 py-1.5 rounded-lg border border-slate-200/90 bg-white hover:border-[#2670A3] hover:text-[#2670A3] text-[12.5px] font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors whitespace-nowrap"
+                            onClick={() => setMobileFilterCategory(cat.slug)}
+                            className={`px-2 py-1.5 rounded-full text-[9.5px] min-[400px]:text-[10.5px] leading-none tracking-[-0.01em] font-medium whitespace-nowrap transition-colors ${
+                              active
+                                ? 'bg-[#2C6289] text-white font-semibold shadow-xs'
+                                : 'bg-[#F3F6F9] text-slate-800 hover:bg-slate-200/70'
+                            }`}
                           >
                             {cat.title}
                           </button>
-                        ))
-                      : [
-                          { label: 'Désert & Sahara', path: '/sejours?region=Désert' },
-                          { label: 'Montagne & Atlas', path: '/sejours?region=Atlas' },
-                          { label: 'Nord du Maroc', path: '/sejours?region=Nord' },
-                          { label: 'Grand Sud', path: '/sejours?region=Sud' },
-                        ].map((dest) => (
-                          <button
-                            key={dest.label}
-                            type="button"
-                            onClick={() => onNavigate(dest.path)}
-                            className="px-3.5 py-1.5 rounded-lg border border-slate-200/90 bg-white hover:border-[#2670A3] hover:text-[#2670A3] text-[12.5px] font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors whitespace-nowrap"
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex justify-end pt-0.5">
+                      <button
+                        type="button"
+                        onClick={() => navigateWithMobileFilters()}
+                        className="text-[12px] text-slate-600 hover:text-[#2C6289] transition-colors"
+                      >
+                        <span className="font-bold text-[#0F172A] tabular-nums">
+                          {mobileFilteredTrips.length}
+                        </span>{' '}
+                        voyage(s) trouvé(s)
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Chiffres clés (tablette & desktop >= 768px inchangés) */}
+                  <div className="hidden md:grid grid-cols-3 border-t border-slate-100 pt-5 pb-0 mt-1 gap-6 max-w-[560px]">
+                    {safeStats.map((st, idx) => {
+                      const iconStyles =
+                        st.tone === 'emerald'
+                          ? 'bg-[#ECFDF5] text-[#109E61]'
+                          : st.tone === 'amber'
+                            ? 'bg-[#FFFBEB] text-[#D97706]'
+                            : 'bg-[#EDF3F7] text-[#2C6289]';
+                      const IconComp =
+                        st.tone === 'emerald' ? Award : st.tone === 'amber' ? Compass : Users;
+                      return (
+                        <div
+                          key={idx}
+                          className="flex flex-row items-center text-left gap-3 min-w-0"
+                        >
+                          <div
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${iconStyles}`}
                           >
-                            {dest.label}
-                          </button>
-                        ))}
+                            <IconComp className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 w-auto">
+                            <div className="font-display font-extrabold text-[17px] text-[#0B172A] tabular-nums leading-tight">
+                              {st.value}
+                            </div>
+                            <div className="text-[12px] leading-normal text-slate-500 mt-0.5 truncate">
+                              {st.label}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Raccourcis catégories (tablette & desktop >= 768px inchangés) */}
+                  <div className="hidden md:block pt-1 space-y-2.5 max-w-[600px] lg:max-w-none">
+                    <p className="text-[11px] font-bold tracking-[0.06em] uppercase text-slate-400">
+                      Explorer par univers :
+                    </p>
+                    <div className="flex flex-wrap lg:grid lg:grid-cols-[repeat(4,max-content)] gap-2">
+                      {categories.length > 0
+                        ? categories.map((cat) => (
+                            <button
+                              key={cat.id}
+                              type="button"
+                              onClick={() => onNavigate(`/sejours?category=${cat.slug}`)}
+                              className="px-3.5 lg:px-3 xl:px-3.5 py-1.5 rounded-lg border border-slate-200/90 bg-white hover:border-[#2C6289] hover:text-[#2C6289] text-[12.5px] lg:text-[12px] xl:text-[12.5px] font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors whitespace-nowrap max-w-full text-center"
+                            >
+                              {cat.title}
+                            </button>
+                          ))
+                        : [
+                            { label: 'Désert & Sahara', path: '/sejours?region=Désert' },
+                            { label: 'Montagne & Atlas', path: '/sejours?region=Atlas' },
+                            { label: 'Nord du Maroc', path: '/sejours?region=Nord' },
+                            { label: 'Grand Sud', path: '/sejours?region=Sud' },
+                          ].map((dest) => (
+                            <button
+                              key={dest.label}
+                              type="button"
+                              onClick={() => onNavigate(dest.path)}
+                              className="px-3.5 lg:px-3 xl:px-3.5 py-1.5 rounded-lg border border-slate-200/90 bg-white hover:border-[#2C6289] hover:text-[#2C6289] text-[12.5px] lg:text-[12px] xl:text-[12.5px] font-medium text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors whitespace-nowrap max-w-full text-center"
+                            >
+                              {dest.label}
+                            </button>
+                          ))}
+                    </div>
                   </div>
                 </div>
               </div>
 
-              {/* Colonne droite : Grande carte voyage mis en avant (toujours affichée) */}
-              <div className="lg:col-span-5 flex lg:justify-end">
+              {/* Colonne droite / Fond Hero mobile (sur mobile <768px : uniquement une photo propre sans texte intégré ; sur md+ : carrousel d'origine intact) */}
+              <div className="col-start-1 row-start-1 relative w-full h-full md:col-start-auto md:row-start-auto md:h-auto lg:col-span-6 min-w-0 md:flex lg:justify-center">
                 {currentHeroSlide ? (
                   <div
-                    onClick={() => onOpenTrip(currentHeroSlide.slug)}
-                    className="group cursor-pointer relative w-full lg:max-w-[490px] rounded-[24px] overflow-hidden shadow-[0_24px_48px_-12px_rgba(15,23,42,0.22)] aspect-[4/4.35] bg-slate-900"
+                    onClick={() => {
+                      if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+                        onOpenTrip(currentHeroSlide.slug);
+                      }
+                    }}
+                    className="group relative w-full h-full rounded-none overflow-hidden bg-[linear-gradient(135deg,#F5FAFD_0%,#E7F2FA_55%,#D8EAF5_100%)] md:bg-none md:bg-slate-900 md:cursor-pointer md:h-auto lg:max-w-[445px] xl:max-w-[485px] md:rounded-[24px] md:shadow-[0_24px_48px_-12px_rgba(15,23,42,0.22)] md:aspect-[4/4.35]"
                   >
+                    {/* Image mobile (<768px) : URL dédiée Dashboard (Supabase Storage) ou image côtière de catégorie Supabase */}
+                    {mobileEffectiveImageUrl && (
+                      <SafeImage
+                        src={mobileEffectiveImageUrl}
+                        alt={homepageSettings.hero_badge || agencyName}
+                        loading="eager"
+                        fetchPriority="high"
+                        className="md:hidden absolute inset-0 w-full h-full object-cover object-center"
+                      />
+                    )}
+                    {/* Image carrousel (tablette & desktop >= 768px uniquement) */}
                     <SafeImage
                       src={currentHeroSlide.primary_image_large || currentHeroSlide.primary_image_card}
                       alt={currentHeroSlide.title}
                       loading="eager"
                       fetchPriority="high"
-                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="hidden md:block absolute inset-0 w-full h-full object-cover md:group-hover:scale-105 transition-transform duration-500"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-900/40 via-45% to-transparent" />
+                    {/* Voile directionnel doux sur mobile (lisible à gauche, image éclatante à droite) ; dégradé carte d'origine dès md */}
+                    <div className="absolute inset-0 bg-[linear-gradient(96deg,rgba(255,255,255,0.92)_0%,rgba(255,255,255,0.78)_44%,rgba(255,255,255,0.2)_74%,rgba(255,255,255,0.03)_100%)] md:bg-gradient-to-t md:from-slate-950/92 md:via-slate-900/40 md:via-45% md:to-transparent" />
+                    {/* Fondu blanc doux en bas du Hero mobile pour une transition fluide vers les statistiques */}
+                    <div className="md:hidden absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-white via-white/55 to-transparent pointer-events-none" />
 
-                    {/* Indicateurs carrousel en haut à droite */}
+                    {/* Indicateurs carrousel en haut à droite (tablette & desktop >= 768px uniquement) */}
                     {heroSlides.length > 1 && (
                       <div
-                        className="absolute top-4 right-4 z-10 flex items-center gap-1.5 bg-slate-900/45 backdrop-blur-xs px-2.5 py-1.5 rounded-full"
+                        className="hidden md:flex absolute top-4 right-4 z-20 items-center gap-1.5 bg-slate-900/45 backdrop-blur-xs px-2.5 py-1.5 rounded-full"
                         onClick={(e) => e.stopPropagation()}
                       >
                         {heroSlides.map((slide, idx) => (
@@ -300,7 +658,7 @@ export function HomePage({
                       </div>
                     )}
 
-                    {/* Flèches gauche / droite du carrousel */}
+                    {/* Flèches latérales gauche / droite (tablette & desktop uniquement) */}
                     {heroSlides.length > 1 && (
                       <>
                         <button
@@ -312,7 +670,7 @@ export function HomePage({
                             );
                           }}
                           aria-label="Voyage précédent"
-                          className="absolute left-3.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/30 hover:bg-white/50 backdrop-blur-xs text-white flex items-center justify-center transition-colors"
+                          className="hidden md:flex absolute left-3.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/30 hover:bg-white/50 backdrop-blur-xs text-white items-center justify-center transition-colors"
                         >
                           <ChevronLeft className="w-5 h-5" />
                         </button>
@@ -323,30 +681,30 @@ export function HomePage({
                             setHeroSlideIndex((prev) => (prev + 1) % heroSlides.length);
                           }}
                           aria-label="Voyage suivant"
-                          className="absolute right-3.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/30 hover:bg-white/50 backdrop-blur-xs text-white flex items-center justify-center transition-colors"
+                          className="hidden md:flex absolute right-3.5 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-white/30 hover:bg-white/50 backdrop-blur-xs text-white items-center justify-center transition-colors"
                         >
                           <ChevronRight className="w-5 h-5" />
                         </button>
                       </>
                     )}
 
-                    {/* Contenu bas */}
-                    <div className="absolute inset-x-0 bottom-0 p-6 sm:p-7 text-white space-y-2.5">
+                    {/* Contenu bas de carte (tablette & desktop uniquement) */}
+                    <div className="hidden md:block absolute inset-x-0 bottom-0 p-7 text-white space-y-2.5">
                       {currentHeroSlide.category_title && (
-                        <span className="inline-block px-3 py-1 rounded-full bg-[#2670A3] text-white text-[10.5px] font-bold uppercase tracking-wider">
+                        <span className="inline-block px-3 py-1 rounded-full bg-[#2C6289] text-white text-[10.5px] font-bold uppercase tracking-wider">
                           {currentHeroSlide.category_title}
                         </span>
                       )}
 
-                      <h2 className="font-display font-extrabold text-[22px] sm:text-[25px] leading-[1.2] text-white line-clamp-2">
+                      <h2 className="font-display font-extrabold text-[25px] leading-[1.2] text-white line-clamp-2">
                         {currentHeroSlide.title}
                       </h2>
 
-                      <p className="text-[13px] sm:text-[13.5px] text-slate-100/90 line-clamp-2 leading-relaxed">
+                      <p className="text-[13.5px] text-slate-100/90 line-clamp-2 leading-relaxed">
                         {currentHeroSlide.short_description}
                       </p>
 
-                      <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-4 text-xs sm:text-[13.5px]">
+                      <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-4 text-[13.5px]">
                         <span className="font-semibold text-white tabular-nums">
                           {currentHeroSlide.duration_label} · {formatMad(currentHeroSlide.base_price)} MAD
                         </span>
@@ -359,28 +717,42 @@ export function HomePage({
                   </div>
                 ) : (
                   <div
-                    onClick={() => onNavigate('/voyage-prive')}
-                    className="group cursor-pointer relative w-full lg:max-w-[490px] rounded-[24px] overflow-hidden shadow-[0_24px_48px_-12px_rgba(15,23,42,0.22)] aspect-[4/4.35] bg-slate-900"
+                    onClick={() => {
+                      if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+                        onNavigate('/voyage-prive');
+                      }
+                    }}
+                    className="group relative w-full h-full rounded-none overflow-hidden bg-[linear-gradient(135deg,#F5FAFD_0%,#E7F2FA_55%,#D8EAF5_100%)] md:bg-none md:bg-slate-900 md:cursor-pointer md:h-auto lg:max-w-[445px] xl:max-w-[485px] md:rounded-[24px] md:shadow-[0_24px_48px_-12px_rgba(15,23,42,0.22)] md:aspect-[4/4.35]"
                   >
+                    {mobileEffectiveImageUrl && (
+                      <SafeImage
+                        src={mobileEffectiveImageUrl}
+                        alt={homepageSettings.hero_badge || agencyName}
+                        loading="eager"
+                        fetchPriority="high"
+                        className="md:hidden absolute inset-0 w-full h-full object-cover object-center"
+                      />
+                    )}
                     <SafeImage
                       src={DEMO_HERO_FALLBACK_IMAGE}
                       alt={`${agencyName} — Découvrez le Maroc`}
                       loading="eager"
                       fetchPriority="high"
-                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      className="hidden md:block absolute inset-0 w-full h-full object-cover md:group-hover:scale-105 transition-transform duration-500"
                     />
-                    <div className="absolute inset-0 bg-gradient-to-t from-slate-950/92 via-slate-900/40 via-45% to-transparent" />
-                    <div className="absolute inset-x-0 bottom-0 p-6 sm:p-7 text-white space-y-2.5">
-                      <span className="inline-block px-3 py-1 rounded-full bg-[#2670A3] text-white text-[10.5px] font-bold uppercase tracking-wider">
+                    <div className="absolute inset-0 bg-[linear-gradient(96deg,rgba(255,255,255,0.92)_0%,rgba(255,255,255,0.78)_44%,rgba(255,255,255,0.2)_74%,rgba(255,255,255,0.03)_100%)] md:bg-gradient-to-t md:from-slate-950/92 md:via-slate-900/40 md:via-45% md:to-transparent" />
+                    <div className="md:hidden absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-white via-white/55 to-transparent pointer-events-none" />
+                    <div className="hidden md:block absolute inset-x-0 bottom-0 p-7 text-white space-y-2.5">
+                      <span className="inline-block px-3 py-1 rounded-full bg-[#2C6289] text-white text-[10.5px] font-bold uppercase tracking-wider">
                         {agencyName}
                       </span>
-                      <h2 className="font-display font-extrabold text-[22px] sm:text-[25px] leading-[1.2] text-white">
+                      <h2 className="font-display font-extrabold text-[25px] leading-[1.2] text-white">
                         Vivez l&apos;aventure authentique au Maroc
                       </h2>
-                      <p className="text-[13px] sm:text-[13.5px] text-slate-100/90 leading-relaxed">
+                      <p className="text-[13.5px] text-slate-100/90 leading-relaxed">
                         Nos prochains départs organisés sont en préparation. Contactez-nous pour un itinéraire sur-mesure.
                       </p>
-                      <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-4 text-xs sm:text-[13.5px]">
+                      <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-4 text-[13.5px]">
                         <span className="font-semibold text-white">Départs sur-mesure</span>
                         <span className="inline-flex items-center gap-1.5 font-semibold text-white group-hover:translate-x-0.5 transition-transform">
                           <span>Demander un devis</span>
@@ -394,28 +766,29 @@ export function HomePage({
             </div>
           </section>
         );
+      }
 
       case 'featured':
         return (
           <HorizontalSectionRow
             key="featured"
+            variant="featured"
             kicker={homepageSettings.featured_kicker}
-            kickerClassName="text-amber-700"
+            kickerClassName="text-[#B45309]"
             title={homepageSettings.featured_title}
             subtitle={homepageSettings.featured_subtitle}
-            accentBar={false}
             ctaLabel={FR_LOCALE.labels.seeAllTrips}
             onCtaClick={() => onNavigate('/sejours?featured=1')}
-            bgClassName="bg-[#FAF5EB] py-12 sm:py-14 lg:py-10 border-y border-amber-100/80"
+            bgClassName="bg-[#FAF5EB] py-5 sm:py-7 lg:py-8 border-y border-[#E9E0CE]"
           >
             {featuredTrips.length > 0 ? (
               featuredTrips.map((trip) => (
                 <div
                   key={trip.id}
-                  className={`w-[78%] sm:w-[46%] shrink-0 snap-start ${
+                  className={`w-[72%] min-[430px]:w-[66%] sm:w-[42%] md:w-[34%] shrink-0 snap-start ${
                     featuredTrips.length > 5
-                      ? 'lg:w-[calc((100%-80px)/5.18)]'
-                      : 'lg:w-[calc((100%-80px)/5)]'
+                      ? 'lg:w-[calc((100%-72px)/5.18)]'
+                      : 'lg:w-[calc((100%-72px)/5)]'
                   }`}
                 >
                   <FeaturedTripCompactCard trip={trip} onOpenTrip={onOpenTrip} />
@@ -456,7 +829,7 @@ export function HomePage({
               ))
             ) : (
               <div className="w-full lg:flex-1 min-w-[280px] rounded-2xl border border-slate-200/80 bg-slate-50/70 p-8 flex flex-col items-center justify-center text-center space-y-2.5">
-                <Compass className="w-8 h-8 text-[#2B70A8]/70" />
+                <Compass className="w-8 h-8 text-[#2C6289]/70" />
                 <h3 className="font-display font-bold text-base text-slate-900">
                   Prochains départs en préparation
                 </h3>
@@ -499,7 +872,7 @@ export function HomePage({
               ))
             ) : (
               <div className="w-full lg:flex-1 min-w-[280px] rounded-2xl border border-slate-200/80 bg-slate-50/70 p-8 flex flex-col items-center justify-center text-center space-y-2.5">
-                <Compass className="w-8 h-8 text-[#2B70A8]/70" />
+                <Compass className="w-8 h-8 text-[#2C6289]/70" />
                 <h3 className="font-display font-bold text-base text-slate-900">
                   Itinéraires en cours de publication
                 </h3>
@@ -558,18 +931,21 @@ export function HomePage({
 
       case 'catalog_banner':
         return (
-          <section key="catalog_banner" className="bg-white py-4">
-            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
-              <div className="rounded-2xl bg-[#F4F8FB] border border-sky-100 p-6 sm:p-7 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+          <section
+            key="catalog_banner"
+            className="bg-[#F8FAFC] py-4 lg:py-14 lg:border-t lg:border-t-[#E9EEF4] lg:border-b lg:border-b-[#E7EDF3]"
+          >
+            <div className="max-w-[1240px] mx-auto px-4 sm:px-6">
+              <div className="rounded-2xl bg-[#F3F8FB] border border-[#D5E4EF] p-6 sm:p-7 lg:px-7 lg:py-[26px] flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
                 <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-xl bg-white border border-sky-100 shadow-xs flex items-center justify-center text-[#2B70A8] shrink-0">
+                  <div className="w-12 h-12 rounded-xl bg-white border border-[#E0EAF2] shadow-xs flex items-center justify-center text-[#2D73A5] shrink-0">
                     <Compass className="w-6 h-6" />
                   </div>
                   <div>
-                    <p className="text-[11px] font-bold tracking-wider uppercase text-[#2B70A8]">
+                    <p className="text-[11px] font-bold tracking-[0.06em] uppercase text-[#2D73A5]">
                       Nos séjours organisés
                     </p>
-                    <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900">
+                    <h2 className="font-display font-bold text-lg sm:text-xl lg:text-[21px] text-[#0F172B]">
                       Explorez l&apos;ensemble de nos séjours organisés ({totalPublishedTrips} disponible
                       {totalPublishedTrips > 1 ? 's' : ''})
                     </h2>
@@ -579,7 +955,7 @@ export function HomePage({
                 <button
                   type="button"
                   onClick={() => onNavigate('/sejours')}
-                  className="px-5 py-3 rounded-xl bg-[#2B70A8] hover:bg-[#215987] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+                  className="px-5 lg:px-6 py-3 lg:py-3.5 rounded-xl bg-[#2D73A5] hover:bg-[#25608B] text-white text-sm font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
                 >
                   <span>Voir et filtrer tous les séjours</span>
                   <ArrowRight className="w-4 h-4" />
@@ -592,11 +968,14 @@ export function HomePage({
       case 'recently_viewed':
         if (recentTrips.length === 0) return null;
         return (
-          <section key="recently_viewed" className="bg-white py-10">
-            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-5">
+          <section
+            key="recently_viewed"
+            className="bg-white py-10 lg:py-11 lg:border-b lg:border-slate-100"
+          >
+            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-5">
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-start gap-2.5">
-                  <History className="w-5 h-5 text-[#2B70A8] mt-0.5 shrink-0" />
+                  <History className="w-5 h-5 text-[#2C6289] mt-0.5 shrink-0" />
                   <div>
                     <h2 className="font-display font-bold text-lg text-slate-900">
                       {FR_LOCALE.labels.recentlyViewed}
@@ -618,24 +997,27 @@ export function HomePage({
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-5">
                 {recentTrips.map((trip) => (
                   <div
                     key={trip.id}
                     onClick={() => onOpenTrip(trip.slug)}
-                    className="cursor-pointer p-3 rounded-xl border border-slate-200/80 bg-white hover:border-[#2B70A8] transition-colors flex items-center gap-3"
+                    className="cursor-pointer p-3 rounded-xl border border-slate-200/80 bg-white hover:border-[#2C6289] transition-colors flex items-center gap-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]"
                   >
                     <SafeImage
                       src={trip.primary_image_thumb || trip.primary_image_card}
                       alt={trip.title}
-                      className="w-16 h-14 rounded-lg object-cover shrink-0"
+                      className="w-20 aspect-video lg:w-[88px] rounded-lg object-cover shrink-0"
                     />
                     <div className="min-w-0 flex-1">
-                      <h3 className="font-display font-semibold text-xs text-slate-900 line-clamp-2">
+                      <h3 className="font-display font-semibold text-xs lg:text-[13px] leading-snug text-slate-900 line-clamp-2">
                         {trip.title}
                       </h3>
-                      <div className="mt-1 flex items-center justify-between gap-2 text-[11px]">
-                        <span className="text-slate-400 truncate">{trip.duration_label}</span>
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] lg:text-[11.5px]">
+                        <span className="text-slate-400 truncate inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{trip.duration_label}</span>
+                        </span>
                         <span className="font-bold text-slate-900 tabular-nums shrink-0">
                           {formatMad(trip.base_price)} MAD
                         </span>
@@ -650,18 +1032,21 @@ export function HomePage({
 
       case 'private_trips':
         return (
-          <section key="private_trips" className="bg-white py-12">
-            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10">
-              <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-7 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="space-y-3 max-w-2xl">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-bold tracking-wider uppercase text-slate-700">
+          <section
+            key="private_trips"
+            className="bg-white py-12 lg:py-14 lg:border-b lg:border-slate-100"
+          >
+            <div className="max-w-[1240px] mx-auto px-4 sm:px-6">
+              <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-7 sm:p-10 lg:px-10 lg:py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                <div className="space-y-3 lg:space-y-3.5 max-w-2xl lg:max-w-[600px]">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200/90 text-[11px] font-bold tracking-[0.04em] uppercase text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
                     <Sparkles className="w-3.5 h-3.5 text-amber-500" />
                     <span>{homepageSettings.private_badge}</span>
                   </span>
-                  <h2 className="font-display font-extrabold text-2xl sm:text-3xl leading-snug text-slate-900 [text-wrap:balance]">
+                  <h2 className="font-display font-extrabold text-2xl sm:text-3xl lg:text-[31px] leading-[1.2] tracking-[-0.02em] text-slate-900 [text-wrap:balance]">
                     {homepageSettings.private_title}
                   </h2>
-                  <p className="text-sm text-slate-600 leading-relaxed">
+                  <p className="text-sm lg:text-[14.5px] text-slate-600 leading-[1.6]">
                     {homepageSettings.private_description}
                   </p>
                 </div>
@@ -669,7 +1054,7 @@ export function HomePage({
                 <button
                   type="button"
                   onClick={() => onNavigate('/voyage-prive')}
-                  className="self-start lg:self-auto px-6 py-3.5 rounded-xl bg-[#109E61] hover:bg-[#0D8A54] text-white text-sm font-semibold inline-flex items-center gap-2 shadow-xs transition-colors whitespace-nowrap shrink-0"
+                  className="self-start lg:self-auto px-6 lg:px-7 py-3.5 lg:py-4 rounded-xl bg-[#109E61] hover:bg-[#0D8A54] text-white text-sm font-semibold inline-flex items-center gap-2.5 shadow-xs transition-colors whitespace-nowrap shrink-0"
                 >
                   <MessageCircle className="w-4 h-4" />
                   <span>{homepageSettings.private_cta_label}</span>
@@ -681,16 +1066,21 @@ export function HomePage({
 
       case 'why_us':
         return (
-          <section key="why_us" className="bg-white py-14 sm:py-16 lg:py-11">
-            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-10 lg:space-y-7">
+          <section
+            key="why_us"
+            className="bg-white py-14 sm:py-16 lg:py-14 lg:border-b lg:border-slate-100"
+          >
+            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10">
               <div className="text-center max-w-2xl mx-auto space-y-2.5">
-                <p className="text-[11px] font-bold tracking-wider uppercase text-[#2B70A8]">
+                <p className="text-[11px] font-bold tracking-[0.06em] uppercase text-[#2C6289]">
                   {homepageSettings.why_kicker}
                 </p>
-                <h2 className="font-display font-extrabold text-2xl sm:text-4xl text-slate-900 [text-wrap:balance]">
+                <h2 className="font-display font-extrabold text-2xl sm:text-4xl lg:text-[34px] lg:leading-[1.18] lg:tracking-[-0.02em] text-slate-900 [text-wrap:balance]">
                   {homepageSettings.why_title}
                 </h2>
-                <p className="text-sm text-slate-500">{homepageSettings.why_subtitle}</p>
+                <p className="text-sm lg:text-[14.5px] text-slate-500 leading-relaxed max-w-[560px] mx-auto">
+                  {homepageSettings.why_subtitle}
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
@@ -702,7 +1092,7 @@ export function HomePage({
                         ? 'bg-violet-50 text-violet-600'
                         : item.color === 'teal'
                           ? 'bg-teal-50 text-teal-600'
-                          : 'bg-[#EAF3FA] text-[#2B70A8]';
+                          : 'bg-[#EDF3F7] text-[#2C6289]';
                   const IconComp =
                     item.color === 'emerald'
                       ? Users
@@ -715,7 +1105,7 @@ export function HomePage({
                   return (
                     <div
                       key={idx}
-                      className="p-6 rounded-2xl border border-slate-200/80 bg-white space-y-4"
+                      className="p-6 rounded-2xl border border-slate-200/80 bg-white space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:min-h-[196px]"
                     >
                       <div
                         className={`w-10 h-10 rounded-xl flex items-center justify-center ${iconStyle}`}
@@ -741,75 +1131,82 @@ export function HomePage({
       case 'team':
         if (team.length === 0) return null;
         return (
-          <section key="team" className="bg-[#F7F9FC] py-14 sm:py-16 lg:py-11 border-y border-slate-100">
-            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-10 lg:space-y-7">
-              <div className="text-center max-w-2xl mx-auto space-y-2">
-                <p className="text-[11px] font-bold tracking-wider uppercase text-[#2B70A8]">
+          <section key="team" className="bg-white py-16 sm:py-20 border-b border-slate-100">
+            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10 sm:space-y-12">
+              <div className="text-center max-w-[580px] mx-auto space-y-2.5">
+                <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#2D73A5]">
                   {homepageSettings.team_kicker}
                 </p>
-                <h2 className="font-display font-extrabold text-2xl sm:text-4xl text-slate-900">
+                <h2 className="font-display font-extrabold text-[30px] sm:text-[38px] leading-[1.15] tracking-[-0.02em] text-[#0F172B]">
                   {homepageSettings.team_title}
                 </h2>
-                <p className="text-sm text-slate-500">{homepageSettings.team_subtitle}</p>
+                <p className="text-[14.5px] sm:text-[15px] text-slate-500 leading-relaxed">
+                  {homepageSettings.team_subtitle}
+                </p>
               </div>
 
-              <div className="max-w-3xl mx-auto space-y-4">
-                {team.map((member) => {
-                  const initials = member.name
-                    .split(' ')
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .map((w) => w[0]?.toUpperCase())
-                    .join('');
-                  const igHref = member.instagram_url ? sanitizeHref(member.instagram_url) : '';
+              <div className="max-w-[780px] mx-auto space-y-4">
+                {team.map((member, idx) => {
+                  const igHref = getSafeExternalInstagramUrl(member.instagram_url);
                   return (
                     <div
                       key={member.id}
-                      className="p-4 sm:p-5 rounded-2xl border border-slate-200/80 bg-white hover:border-[#2B70A8]/50 transition-colors flex items-center justify-between gap-4"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => setSelectedTeamMember(member)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedTeamMember(member);
+                        }
+                      }}
+                      className="group cursor-pointer px-5 py-4 sm:px-6 sm:py-5 rounded-2xl border border-slate-200/80 bg-white hover:border-[#2D73A5]/40 hover:shadow-[0_6px_22px_-8px_rgba(15,23,42,0.1)] transition-all flex items-center gap-4 sm:gap-5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2D73A5]/40"
                     >
-                      <div className="flex items-center gap-4 min-w-0">
-                        {member.photo_url ? (
-                          <SafeImage
-                            src={member.photo_url}
-                            alt={member.name}
-                            className="w-14 h-14 rounded-full object-cover shrink-0 border border-slate-100"
-                          />
-                        ) : (
-                          <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#2B70A8] to-[#109E61] text-white font-display font-bold text-base flex items-center justify-center shrink-0">
-                            {initials || 'SO'}
-                          </div>
-                        )}
+                      <TeamMemberAvatar
+                        member={member}
+                        sizeClass="w-16 h-16 sm:w-[72px] sm:h-[72px]"
+                        textClass="text-lg sm:text-xl"
+                        colorSeed={idx}
+                      />
 
-                        <div className="min-w-0 space-y-0.5">
-                          <h3 className="font-display font-bold text-sm sm:text-base text-slate-900 truncate">
-                            {member.name}
-                          </h3>
-                          <p className="text-xs font-semibold text-[#2B70A8] truncate">
-                            {member.role}
-                          </p>
-                          <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed pt-0.5">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-display font-bold text-[15.5px] sm:text-[16px] leading-snug text-[#0F172B] truncate">
+                          {member.name}
+                        </h3>
+                        <p className="text-[13px] font-semibold text-[#2D73A5] mt-0.5 truncate">
+                          {member.role}
+                        </p>
+                        {member.bio && (
+                          <p className="text-[13px] text-slate-500 line-clamp-2 leading-[1.55] mt-1.5">
                             {member.bio}
                           </p>
-                        </div>
+                        )}
                       </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
+                      <div className="flex flex-col items-center justify-between self-stretch py-0.5 gap-3 shrink-0">
                         {igHref ? (
                           <a
                             href={igHref}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="w-8 h-8 rounded-full bg-pink-50 text-pink-600 flex items-center justify-center hover:bg-pink-100 transition-colors"
-                            aria-label={`Instagram de ${member.name}`}
+                            onClick={(e) => e.stopPropagation()}
+                            onKeyDown={(e) => e.stopPropagation()}
+                            className="w-8 h-8 rounded-full border border-pink-200/90 bg-white hover:bg-pink-50 text-pink-500 hover:text-pink-600 flex items-center justify-center transition-colors"
+                            aria-label={`Ouvrir le profil Instagram de ${member.name}`}
                           >
-                            <Instagram className="w-4 h-4" />
+                            <Instagram className="w-3.5 h-3.5" />
                           </a>
                         ) : (
-                          <span className="w-8 h-8 rounded-full bg-pink-50 text-pink-400 flex items-center justify-center">
-                            <Instagram className="w-4 h-4" />
+                          <span
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-8 h-8 rounded-full border border-pink-100 bg-pink-50/40 text-pink-300 flex items-center justify-center cursor-default"
+                            title="Lien Instagram non renseigné"
+                            aria-hidden="true"
+                          >
+                            <Instagram className="w-3.5 h-3.5" />
                           </span>
                         )}
-                        <ChevronRight className="w-4 h-4 text-slate-300" />
+                        <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#2D73A5] group-hover:translate-x-0.5 transition-all" />
                       </div>
                     </div>
                   );
@@ -836,7 +1233,7 @@ export function HomePage({
                         ? { box: 'bg-rose-50 text-rose-500', dot: 'bg-rose-400', Icon: Heart }
                         : pillar.color === 'emerald'
                           ? { box: 'bg-emerald-50 text-[#109E61]', dot: 'bg-emerald-500', Icon: Leaf }
-                          : { box: 'bg-[#EAF3FA] text-[#2B70A8]', dot: 'bg-[#2B70A8]', Icon: Compass };
+                          : { box: 'bg-[#EDF3F7] text-[#2C6289]', dot: 'bg-[#2C6289]', Icon: Compass };
                   const IconComp = style.Icon;
 
                   return (
@@ -868,112 +1265,176 @@ export function HomePage({
 
       case 'testimonials':
         return (
-          <section key="testimonials" className="bg-[#F7F9FC] py-16 lg:py-12 border-y border-slate-100">
-            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-8 lg:space-y-6">
-              <div className="text-center max-w-2xl mx-auto space-y-3">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200 text-[11px] font-bold tracking-wider uppercase text-slate-700">
-                  <MessageCircle className="w-3.5 h-3.5 text-[#2B70A8]" />
-                  <span>{homepageSettings.testimonials_badge}</span>
-                </span>
-                <h2 className="font-display font-extrabold text-2xl sm:text-4xl text-slate-900">
-                  {homepageSettings.testimonials_title}
-                </h2>
-                <p className="text-sm text-slate-500">{homepageSettings.testimonials_subtitle}</p>
-              </div>
-
-              {/* Barre note moyenne + flèches */}
-              <div className="flex items-center justify-center gap-3">
-                <div className="inline-flex items-center gap-3 px-4 py-2 rounded-xl bg-white border border-slate-200 shadow-xs">
-                  <div className="flex items-center gap-0.5 text-amber-400">
-                    {[1, 2, 3, 4, 5].map((s) => (
-                      <Star key={s} className="w-4 h-4 fill-amber-400" />
-                    ))}
-                  </div>
-                  <div className="text-left">
-                    <span className="font-display font-extrabold text-sm text-slate-900 tabular-nums">
-                      {averageRating} / 5
-                    </span>
-                    <p className="text-[11px] text-slate-400 leading-none">
-                      Avis vérifiés de nos voyageurs
-                    </p>
-                  </div>
+          <section
+            key="testimonials"
+            className="bg-[#F8FAFC] py-14 sm:py-16 lg:py-[72px] border-y border-slate-100"
+          >
+            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-9 sm:space-y-10">
+              {/* En-tête : Titre à gauche + Note globale & Flèches à droite */}
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+                <div className="space-y-2.5 max-w-xl">
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#EFF6FB] border border-[#D4E3EF] text-[#2D73A5] text-[11px] font-bold tracking-[0.06em] uppercase">
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>{homepageSettings.testimonials_badge}</span>
+                  </span>
+                  <h2 className="font-display font-extrabold text-[28px] sm:text-[34px] lg:text-[36px] leading-[1.15] tracking-[-0.02em] text-[#0F172B]">
+                    {homepageSettings.testimonials_title}
+                  </h2>
+                  <p className="text-[14px] sm:text-[14.5px] text-slate-500">
+                    {homepageSettings.testimonials_subtitle}
+                  </p>
                 </div>
 
-                {testimonials.length > 1 && (
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveTestimonialIdx(
-                          (prev) => (prev - 1 + testimonials.length) % testimonials.length
-                        )
-                      }
-                      className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600"
-                      aria-label="Avis précédent"
-                    >
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveTestimonialIdx((prev) => (prev + 1) % testimonials.length)
-                      }
-                      className="w-10 h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center text-slate-600"
-                      aria-label="Avis suivant"
-                    >
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Carte témoignage */}
-              {currentTestimonial ? (
-                <div className="max-w-2xl mx-auto bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 sm:p-8 space-y-5">
-                  <div className="flex items-center justify-between gap-4">
+                {/* Bloc notation globale + flèches de navigation */}
+                <div className="flex items-center gap-3 shrink-0 self-start md:self-auto">
+                  <div className="inline-flex items-center gap-3.5 px-5 py-3 rounded-2xl bg-white border border-slate-200/80 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
                     <div className="flex items-center gap-0.5 text-amber-400">
-                      {Array.from({ length: currentTestimonial.rating }).map((_, idx) => (
-                        <Star key={idx} className="w-4 h-4 fill-amber-400" />
+                      {[1, 2, 3, 4, 5].map((s) => (
+                        <Star key={s} className="w-[17px] h-[17px] fill-amber-400 text-amber-400" />
                       ))}
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-slate-400">
-                      <span>{currentTestimonial.published_date}</span>
-                      <Quote className="w-4 h-4 text-slate-300" />
-                    </div>
-                  </div>
-
-                  <p className="text-sm sm:text-[15.5px] text-slate-700 leading-relaxed">
-                    « {currentTestimonial.comment} »
-                  </p>
-
-                  <div className="pt-3 border-t border-slate-100 flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-[#EAF3FA] text-[#2B70A8] font-display font-bold text-xs flex items-center justify-center shrink-0">
-                      {currentTestimonial.author_name
-                        .split(' ')
-                        .slice(0, 2)
-                        .map((w) => w[0]?.toUpperCase())
-                        .join('')}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-display font-bold text-sm text-slate-900">
-                          {currentTestimonial.author_name}
-                        </span>
-                        {currentTestimonial.is_verified && (
-                          <span className="text-[11px] font-semibold text-[#2B70A8]">✓</span>
-                        )}
-                      </div>
-                      <p className="text-xs text-slate-400">
-                        {[currentTestimonial.author_city, currentTestimonial.trip_title]
-                          .filter(Boolean)
-                          .join(' · ')}
+                    <div className="text-left">
+                      <span className="font-display font-extrabold text-[15px] text-[#0F172B] tabular-nums leading-tight block">
+                        {averageRating} / 5
+                      </span>
+                      <p className="text-[11.5px] text-slate-500 leading-tight mt-0.5 whitespace-nowrap">
+                        Avis vérifiés de nos voyageurs
                       </p>
                     </div>
                   </div>
+
+                  {testimonials.length > 1 && (
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => scrollToTestimonial(activeTestimonialIdx - 1)}
+                        className="w-10 h-10 rounded-full border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center text-slate-600 transition-colors"
+                        aria-label="Avis précédent"
+                      >
+                        <ChevronLeft className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => scrollToTestimonial(activeTestimonialIdx + 1)}
+                        className="w-10 h-10 rounded-full border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center text-slate-600 transition-colors"
+                        aria-label="Avis suivant"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Cartes d'avis disposées horizontalement */}
+              {testimonials.length > 0 ? (
+                <div
+                  ref={testimonialsTrackRef}
+                  onScroll={() => {
+                    const track = testimonialsTrackRef.current;
+                    if (!track || testimonials.length === 0) return;
+                    const scrollLeft = track.scrollLeft;
+                    let closestIdx = 0;
+                    let minDist = Infinity;
+                    for (let i = 0; i < track.children.length; i++) {
+                      const el = track.children[i] as HTMLElement;
+                      const dist = Math.abs(el.offsetLeft - scrollLeft);
+                      if (dist < minDist) {
+                        minDist = dist;
+                        closestIdx = i;
+                      }
+                    }
+                    if (closestIdx !== activeTestimonialIdx) {
+                      setActiveTestimonialIdx(closestIdx);
+                    }
+                  }}
+                  className="relative flex gap-5 lg:gap-6 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory pb-1 -mx-4 px-4 sm:mx-0 sm:px-0"
+                >
+                  {testimonials.map((item, idx) => {
+                    const initials = item.author_name
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((w) => w[0]?.toUpperCase())
+                      .join('');
+                    const avatarTones = [
+                      'bg-[#EDF3F7] text-[#2D73A5]',
+                      'bg-[#ECFDF5] text-[#109E61]',
+                      'bg-[#FEF3C7] text-[#B45309]',
+                      'bg-[#F3E8FF] text-[#7E22CE]',
+                    ];
+                    const avatarClass = avatarTones[idx % avatarTones.length];
+                    return (
+                      <article
+                        key={item.id}
+                        className="w-[88%] sm:w-[calc((100%-20px)/2)] lg:w-[calc((100%-48px)/3.18)] shrink-0 snap-start bg-white rounded-2xl border border-slate-200/80 shadow-[0_2px_12px_-4px_rgba(15,23,42,0.05)] p-6 sm:p-7 flex flex-col justify-between min-h-[258px]"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-4">
+                            <div className="flex items-center gap-0.5">
+                              {[1, 2, 3, 4, 5].map((starNum) => (
+                                <Star
+                                  key={starNum}
+                                  className={`w-4 h-4 ${
+                                    starNum <= item.rating
+                                      ? 'fill-amber-400 text-amber-400'
+                                      : 'fill-slate-100 text-slate-200'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <div className="flex items-center gap-2 text-[12px] text-slate-400 shrink-0">
+                              <span className="tabular-nums">{item.published_date}</span>
+                              <Quote className="w-6 h-6 text-[#D8E2EA]" />
+                            </div>
+                          </div>
+
+                          <p
+                            dir="auto"
+                            className="mt-5 mb-6 text-[14.5px] text-slate-600 leading-[1.68] line-clamp-4"
+                          >
+                            « {item.comment} »
+                          </p>
+                        </div>
+
+                        <div className="pt-4 flex items-center gap-3.5 mt-auto">
+                          <div
+                            className={`w-11 h-11 rounded-full font-display font-bold text-[13px] flex items-center justify-center shrink-0 ${avatarClass}`}
+                          >
+                            {initials || 'SO'}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-display font-bold text-[14.5px] text-[#0F172B] truncate">
+                                {item.author_name}
+                              </span>
+                              {item.is_verified && (
+                                <BadgeCheck
+                                  className="w-4 h-4 text-[#2D73A5] shrink-0"
+                                  aria-label="Avis vérifié"
+                                />
+                              )}
+                            </div>
+                            <p className="text-[12px] truncate mt-0.5">
+                              {item.author_city && (
+                                <span className="text-slate-400">{item.author_city}</span>
+                              )}
+                              {item.author_city && item.trip_title && (
+                                <span className="text-slate-300 mx-1.5">•</span>
+                              )}
+                              {item.trip_title && (
+                                <span className="text-[#2D73A5] font-medium">{item.trip_title}</span>
+                              )}
+                            </p>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
                 </div>
               ) : (
-                <div className="max-w-2xl mx-auto bg-white rounded-2xl border border-slate-200/80 shadow-xs p-8 text-center space-y-2">
-                  <MessageCircle className="w-8 h-8 text-[#2B70A8]/60 mx-auto" />
+                <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-8 text-center space-y-2">
+                  <MessageCircle className="w-8 h-8 text-[#2D73A5]/60 mx-auto" />
                   <h3 className="font-display font-bold text-base text-slate-900">
                     Soyez le premier à partager votre expérience
                   </h3>
@@ -983,18 +1444,20 @@ export function HomePage({
                 </div>
               )}
 
-              {/* Points + Bouton laisser un avis */}
-              <div className="flex flex-col items-center gap-4">
+              {/* Indicateurs de pagination + Bouton laisser un avis */}
+              <div className="flex flex-col items-center gap-5 pt-1">
                 {testimonials.length > 1 && (
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2">
                     {testimonials.map((t, idx) => (
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => setActiveTestimonialIdx(idx)}
+                        onClick={() => scrollToTestimonial(idx)}
                         aria-label={`Afficher l'avis ${idx + 1}`}
                         className={`h-1.5 rounded-full transition-all ${
-                          idx === activeTestimonialIdx ? 'w-6 bg-[#2B70A8]' : 'w-1.5 bg-slate-300'
+                          idx === activeTestimonialIdx
+                            ? 'w-7 bg-[#2D73A5]'
+                            : 'w-1.5 bg-slate-300 hover:bg-slate-400'
                         }`}
                       />
                     ))}
@@ -1004,9 +1467,9 @@ export function HomePage({
                 <button
                   type="button"
                   onClick={() => setReviewModalOpen(true)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 shadow-xs"
+                  className="px-6 py-2.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-[13px] font-semibold text-slate-700 inline-flex items-center gap-2 shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition-colors"
                 >
-                  <PenLine className="w-3.5 h-3.5" />
+                  <PenLine className="w-4 h-4 text-[#2D73A5]" />
                   <span>{FR_LOCALE.labels.leaveReview}</span>
                 </button>
               </div>
@@ -1092,7 +1555,7 @@ export function HomePage({
           <section key="faq" className="bg-[#F7F9FC] py-16 lg:py-12 border-t border-slate-100">
             <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-10 lg:space-y-7">
               <div className="text-center max-w-xl mx-auto space-y-2">
-                <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase text-[#2B70A8]">
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase text-[#2C6289]">
                   <HelpCircle className="w-3.5 h-3.5" />
                   <span>{homepageSettings.faq_kicker}</span>
                 </p>
@@ -1118,7 +1581,7 @@ export function HomePage({
                           aria-expanded={isOpen}
                         >
                           <div className="flex items-center gap-3.5 min-w-0">
-                            <span className="w-6 h-6 rounded-full bg-[#EAF3FA] text-[#2B70A8] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
+                            <span className="w-6 h-6 rounded-full bg-[#EDF3F7] text-[#2C6289] text-xs font-bold flex items-center justify-center shrink-0 tabular-nums">
                               {idx + 1}
                             </span>
                             <span className="font-display font-bold text-sm sm:text-[15px] text-slate-900">
@@ -1142,7 +1605,7 @@ export function HomePage({
                   })
                 ) : (
                   <div className="rounded-2xl border border-slate-200/80 bg-white p-8 text-center space-y-2">
-                    <HelpCircle className="w-7 h-7 text-[#2B70A8]/60 mx-auto" />
+                    <HelpCircle className="w-7 h-7 text-[#2C6289]/60 mx-auto" />
                     <p className="text-sm font-semibold text-slate-800">
                       Aucune question publiée pour le moment
                     </p>
@@ -1249,6 +1712,10 @@ export function HomePage({
         .map((s) => renderSection(s.section_key))}
 
       <ReviewModal isOpen={reviewModalOpen} onClose={() => setReviewModalOpen(false)} />
+      <TeamMemberModal
+        member={selectedTeamMember}
+        onClose={() => setSelectedTeamMember(null)}
+      />
     </main>
   );
 }
