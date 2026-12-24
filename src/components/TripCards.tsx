@@ -46,44 +46,44 @@ export function FeaturedTripCompactCard({ trip, onOpenTrip }: CardNavProps) {
           alt={trip.title}
           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
         />
-        <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-md bg-[#262E3A]/88 text-[#FDE68A] text-[10px] font-bold tracking-[0.04em] uppercase leading-none">
+        <span className="absolute top-2 left-2 sm:top-2.5 sm:left-2.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-md bg-[#262E3A]/88 text-[#FDE68A] text-[9.5px] sm:text-[10px] font-bold tracking-[0.04em] uppercase leading-none">
           {FR_LOCALE.labels.featured}
         </span>
       </div>
 
-      <div className="p-3.5 flex-1 flex flex-col">
-        <h3 className="font-display font-bold text-[15px] leading-[1.3] text-[#0B172A] line-clamp-2 min-h-[2.6em] group-hover:text-[#2C6289] transition-colors">
+      <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col">
+        <h3 className="font-display font-bold text-[13.5px] sm:text-[15px] leading-[1.28] text-[#0B172A] min-h-[2.56em] group-hover:text-[#2C6289] transition-colors">
           {trip.title}
         </h3>
 
-        <div className="mt-2 space-y-1 text-[12px] text-slate-600 leading-[1.35]">
-          <div className="flex items-center gap-1.5 min-w-0">
-            <Calendar className="w-3.5 h-3.5 text-[#C26B0E] shrink-0" />
+        <div className="mt-1.5 sm:mt-2 space-y-1 text-[11px] sm:text-[12px] text-slate-600 leading-[1.3]">
+          <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
+            <Calendar className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#C26B0E] shrink-0" />
             <span className="truncate font-medium text-slate-700">
               {trip.primary_departure_label}
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-slate-500 min-w-0">
-            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-              <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-500 min-w-0">
+            <span className="inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
+              <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" />
               <span>{trip.duration_label}</span>
             </span>
             {compactCities && (
-              <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
-                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+              <span className="inline-flex items-center gap-1 sm:gap-1.5 min-w-0 max-w-full">
+                <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" />
                 <span className="truncate">{compactCities}</span>
               </span>
             )}
           </div>
         </div>
 
-        <div className="mt-auto pt-3">
-          <div className="pt-2.5 border-t border-slate-100 flex items-baseline gap-1">
-            <span className="font-display font-extrabold text-[19px] leading-none text-[#0B172A] tabular-nums">
+        <div className="mt-auto pt-2.5 sm:pt-3">
+          <div className="pt-2 sm:pt-2.5 border-t border-slate-100 flex items-baseline gap-1">
+            <span className="font-display font-extrabold text-[17px] sm:text-[19px] leading-none text-[#0B172A] tabular-nums">
               {formatMad(trip.base_price)}
             </span>
-            <span className="text-[11px] font-bold text-[#B45309] uppercase">
+            <span className="text-[10px] sm:text-[11px] font-bold text-[#B45309] uppercase">
               MAD
             </span>
           </div>
@@ -142,60 +142,54 @@ export function StandardTripCard({ trip, onOpenTrip }: CardNavProps) {
         </span>
       </div>
 
-      <div className="p-4 lg:p-4.5 flex-1 flex flex-col justify-between gap-4">
+      <div className="p-3.5 sm:p-4 flex-1 flex flex-col">
         <div>
           <div className="flex items-center gap-1.5 text-[11.5px] text-slate-500 truncate mb-1.5">
-            <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <MapPin className="w-3.5 h-3.5 text-[#2C6289]/80 shrink-0" />
             <span className="truncate">{routePreview}</span>
           </div>
 
-          <h3 className="font-display font-bold text-[15.5px] lg:text-[16px] leading-[1.35] text-slate-900 line-clamp-2 min-h-[2.7em] group-hover:text-[#2C6289] transition-colors">
+          <h3 className="font-display font-bold text-[15px] sm:text-[15.5px] lg:text-[16px] leading-[1.32] text-[#0B172A] min-h-[2.64em] group-hover:text-[#2C6289] transition-colors">
             {trip.title}
           </h3>
 
-          <div className="mt-2.5 space-y-1.5">
-            <div className="flex items-center gap-1.5 text-[12px] text-slate-600">
-              <Calendar className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span className="truncate">{trip.primary_departure_label}</span>
-            </div>
-            {trip.departure_cities && (
-              <div className="flex items-center gap-1.5 text-[11.5px] text-slate-500 truncate">
-                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span className="truncate">Départ : {trip.departure_cities}</span>
-              </div>
-            )}
+          <div className="mt-2.5 flex items-center gap-1.5 text-[12px] text-slate-600">
+            <Calendar className="w-3.5 h-3.5 text-[#109E61] shrink-0" />
+            <span className="truncate">{trip.primary_departure_label}</span>
           </div>
         </div>
 
-        <div className="pt-3 border-t border-slate-100">
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-            <span className="truncate">{FR_LOCALE.labels.perPersonAllInclusive}</span>
-            {trip.old_price && trip.old_price > trip.base_price && (
-              <span className="line-through tabular-nums shrink-0 ml-2">
-                {formatMad(trip.old_price)} MAD
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-baseline gap-1 shrink-0">
-              <span className="font-display font-extrabold text-[19px] lg:text-[20px] text-slate-900 tabular-nums">
-                {formatMad(trip.base_price)}
-              </span>
-              <span className="text-[11px] font-bold text-slate-600">MAD</span>
+        <div className="mt-auto pt-3">
+          <div className="pt-3 border-t border-slate-100">
+            <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+              <span className="truncate">{FR_LOCALE.labels.perPersonAllInclusive}</span>
+              {trip.old_price && trip.old_price > trip.base_price && (
+                <span className="line-through tabular-nums shrink-0 ml-2">
+                  {formatMad(trip.old_price)} MAD
+                </span>
+              )}
             </div>
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenTrip(trip.slug);
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#EDF3F7] text-[#2C6289] group-hover:bg-[#2C6289] group-hover:text-white text-[12px] font-semibold transition-colors whitespace-nowrap shrink-0"
-            >
-              <span>{FR_LOCALE.labels.seeProgram}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-baseline gap-1 shrink-0">
+                <span className="font-display font-extrabold text-[19px] lg:text-[20px] leading-none text-[#0B172A] tabular-nums">
+                  {formatMad(trip.base_price)}
+                </span>
+                <span className="text-[11px] font-bold text-[#2C6289]">MAD</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenTrip(trip.slug);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#A6CBE3] bg-[#F7FBFE] text-[#2C6289] group-hover:bg-[#2C6289] group-hover:border-[#2C6289] group-hover:text-white text-[12px] font-medium transition-colors whitespace-nowrap shrink-0"
+              >
+                <span>{FR_LOCALE.labels.seeProgram}</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -276,7 +270,7 @@ export function DetailedSimilarTripCard({
 
           <h3
             onClick={() => onOpenTrip(trip.slug)}
-            className="cursor-pointer font-display font-bold text-[16px] leading-snug text-slate-900 hover:text-[#2C6289] transition-colors line-clamp-2"
+            className="cursor-pointer font-display font-bold text-[16px] leading-snug text-slate-900 hover:text-[#2C6289] transition-colors"
           >
             {trip.title}
           </h3>

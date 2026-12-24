@@ -779,13 +779,13 @@ export function HomePage({
             subtitle={homepageSettings.featured_subtitle}
             ctaLabel={FR_LOCALE.labels.seeAllTrips}
             onCtaClick={() => onNavigate('/sejours?featured=1')}
-            bgClassName="bg-[#FAF5EB] py-5 sm:py-7 lg:py-8 border-y border-[#E9E0CE]"
+            bgClassName="bg-[#FAF5EB] py-4 sm:py-6 lg:py-7 border-y border-[#E9E0CE]"
           >
             {featuredTrips.length > 0 ? (
               featuredTrips.map((trip) => (
                 <div
                   key={trip.id}
-                  className={`w-[72%] min-[430px]:w-[66%] sm:w-[42%] md:w-[34%] shrink-0 snap-start ${
+                  className={`w-[calc((100%-12px)/1.5)] sm:w-[40%] md:w-[31%] shrink-0 snap-start ${
                     featuredTrips.length > 5
                       ? 'lg:w-[calc((100%-72px)/5.18)]'
                       : 'lg:w-[calc((100%-72px)/5)]'
@@ -816,7 +816,7 @@ export function HomePage({
             subtitle={homepageSettings.weekly_subtitle}
             ctaLabel={FR_LOCALE.labels.seeAllTrips}
             onCtaClick={() => onNavigate('/sejours?weekly=1')}
-            bgClassName="bg-white py-12 sm:py-14 lg:py-11"
+            bgClassName="bg-white py-6 sm:py-10 lg:py-11"
           >
             {weeklyTrips.length > 0 ? (
               weeklyTrips.map((trip) => (
@@ -859,7 +859,7 @@ export function HomePage({
                 showcaseCategory ? `/sejours?category=${showcaseCategory.slug}` : '/sejours'
               )
             }
-            bgClassName="bg-[#F7F9FC] py-12 sm:py-14 lg:py-11 border-y border-slate-100"
+            bgClassName="bg-[#F7F9FC] py-6 sm:py-10 lg:py-11 border-y border-slate-100"
           >
             {displayShowcaseTrips.length > 0 ? (
               displayShowcaseTrips.map((trip) => (
@@ -898,7 +898,7 @@ export function HomePage({
             subtitle={homepageSettings.special_offers_subtitle}
             ctaLabel={FR_LOCALE.labels.seeAllOffers}
             onCtaClick={() => onNavigate('/sejours?special=1')}
-            bgClassName="bg-white py-12 sm:py-14 lg:py-11"
+            bgClassName="bg-white py-6 sm:py-10 lg:py-11"
           >
             {specialOfferTrips.length > 0 ? (
               specialOfferTrips.map((trip) => (
@@ -1010,7 +1010,7 @@ export function HomePage({
                       className="w-20 aspect-video lg:w-[88px] rounded-lg object-cover shrink-0"
                     />
                     <div className="min-w-0 flex-1">
-                      <h3 className="font-display font-semibold text-xs lg:text-[13px] leading-snug text-slate-900 line-clamp-2">
+                      <h3 className="font-display font-semibold text-xs lg:text-[13px] leading-snug text-slate-900">
                         {trip.title}
                       </h3>
                       <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] lg:text-[11.5px]">
@@ -1675,8 +1675,8 @@ export function HomePage({
           onCtaClick={() => onNavigate('/sejours')}
           bgClassName={
             idx % 2 === 0
-              ? 'bg-white py-12 sm:py-14 lg:py-11'
-              : 'bg-[#F7F9FC] py-12 sm:py-14 lg:py-11 border-y border-slate-100'
+              ? 'bg-white py-6 sm:py-10 lg:py-11'
+              : 'bg-[#F7F9FC] py-6 sm:py-10 lg:py-11 border-y border-slate-100'
           }
         >
           {sec.resolvedTrips.map((trip) => (
