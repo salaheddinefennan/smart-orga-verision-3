@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { BookingModal } from './components/BookingModal';
 import { BrandLogo } from './components/BrandLogo';
+import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { CatalogPage } from './pages/CatalogPage';
@@ -355,6 +356,12 @@ export default function App() {
         onClose={() => setQuickBookingTrip(null)}
         siteSettings={bootstrap.siteSettings}
         trip={quickBookingTrip}
+      />
+
+      <FloatingWhatsAppButton
+        siteSettings={bootstrap.siteSettings}
+        hasBottomBar={Boolean(tripSlugMatch)}
+        onNavigate={navigate}
       />
     </div>
   );
