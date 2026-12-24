@@ -1290,29 +1290,34 @@ export function HomePage({
                 </div>
 
                 {/* Bloc notation globale + flèches de navigation */}
-                <div className="flex items-center gap-3 shrink-0 self-start md:self-auto">
-                  <div className="inline-flex items-center gap-3.5 px-5 py-3 rounded-2xl bg-white border border-slate-200/80 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)]">
-                    <div className="flex items-center gap-0.5 text-amber-400">
-                      {[1, 2, 3, 4, 5].map((s) => (
-                        <Star key={s} className="w-[17px] h-[17px] fill-amber-400 text-amber-400" />
-                      ))}
-                    </div>
-                    <div className="text-left">
-                      <span className="font-display font-extrabold text-[15px] text-[#0F172B] tabular-nums leading-tight block">
+                <div className="flex items-center justify-between md:justify-start gap-2 sm:gap-3 w-full md:w-auto md:shrink-0 md:self-auto">
+                  <div className="flex flex-col min-[430px]:flex-row min-[430px]:items-center gap-1 min-[430px]:gap-3.5 px-3 sm:px-5 py-2.5 sm:py-3 rounded-2xl bg-white border border-slate-200/80 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.06)] flex-1 min-w-0 md:flex-initial">
+                    <div className="flex items-center gap-2 min-[430px]:contents">
+                      <div className="flex items-center gap-0.5 text-amber-400 shrink-0">
+                        {[1, 2, 3, 4, 5].map((s) => (
+                          <Star key={s} className="w-[15px] h-[15px] sm:w-[17px] sm:h-[17px] fill-amber-400 text-amber-400" />
+                        ))}
+                      </div>
+                      <span className="min-[430px]:hidden font-display font-extrabold text-[14px] text-[#0F172B] tabular-nums leading-tight shrink-0">
                         {averageRating} / 5
                       </span>
-                      <p className="text-[11.5px] text-slate-500 leading-tight mt-0.5 whitespace-nowrap">
+                    </div>
+                    <div className="text-left min-w-0">
+                      <span className="hidden min-[430px]:block font-display font-extrabold text-[15px] text-[#0F172B] tabular-nums leading-tight">
+                        {averageRating} / 5
+                      </span>
+                      <p className="text-[11px] sm:text-[11.5px] text-slate-500 leading-tight min-[430px]:mt-0.5 md:whitespace-nowrap">
                         Avis vérifiés de nos voyageurs
                       </p>
                     </div>
                   </div>
 
                   {testimonials.length > 1 && (
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                       <button
                         type="button"
                         onClick={() => scrollToTestimonial(activeTestimonialIdx - 1)}
-                        className="w-10 h-10 rounded-full border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center text-slate-600 transition-colors"
+                        className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center text-slate-600 transition-colors"
                         aria-label="Avis précédent"
                       >
                         <ChevronLeft className="w-4 h-4" />
@@ -1320,7 +1325,7 @@ export function HomePage({
                       <button
                         type="button"
                         onClick={() => scrollToTestimonial(activeTestimonialIdx + 1)}
-                        className="w-10 h-10 rounded-full border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center text-slate-600 transition-colors"
+                        className="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 shadow-[0_1px_4px_rgba(15,23,42,0.04)] flex items-center justify-center text-slate-600 transition-colors"
                         aria-label="Avis suivant"
                       >
                         <ChevronRight className="w-4 h-4" />
@@ -1486,21 +1491,23 @@ export function HomePage({
         const igHandle = siteSettings.instagram_handle || '@smart_orga';
         const igHref = siteSettings.instagram_url ? sanitizeHref(siteSettings.instagram_url) : '';
         return (
-          <section key="instagram" className="bg-white py-16 lg:py-12">
-            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-8 lg:space-y-6 text-center">
+          <section key="instagram" className="bg-white py-10 sm:py-14 lg:py-12">
+            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-6 sm:space-y-8 lg:space-y-6 text-center">
               <div className="space-y-2 max-w-xl mx-auto">
-                <p className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase text-pink-600">
-                  <Instagram className="w-3.5 h-3.5" />
-                  <span>{igHandle} · GALERIE INSTAGRAM</span>
-                  <ExternalLink className="w-3 h-3" />
+                <p className="inline-flex items-center justify-center gap-1.5 text-[10.5px] sm:text-[11px] font-bold tracking-[0.06em] uppercase text-[#2C6289]">
+                  <Instagram className="w-3.5 h-3.5 text-pink-500 shrink-0" />
+                  <span>{igHandle} • INSTAGRAM GALLERY</span>
+                  <ExternalLink className="w-3 h-3 text-[#6B93B2] shrink-0" />
                 </p>
-                <h2 className="font-display font-extrabold text-2xl sm:text-4xl text-slate-900">
+                <h2 className="font-display font-extrabold text-[27px] sm:text-4xl leading-[1.15] tracking-[-0.02em] text-[#0B172A] max-w-[300px] sm:max-w-none mx-auto">
                   {homepageSettings.instagram_title}
                 </h2>
-                <p className="text-sm text-slate-500">{homepageSettings.instagram_subtitle}</p>
+                <p className="text-[13px] sm:text-sm text-slate-500 leading-[1.55] max-w-[320px] sm:max-w-none mx-auto">
+                  {homepageSettings.instagram_subtitle}
+                </p>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
                 {instagram.slice(0, 6).map((post) => (
                   <a
                     key={post.id}
@@ -1513,38 +1520,38 @@ export function HomePage({
                         onNavigate('/sejours');
                       }
                     }}
-                    className="group relative aspect-square rounded-2xl overflow-hidden bg-slate-100"
+                    className="group relative aspect-square rounded-[14px] sm:rounded-2xl overflow-hidden bg-slate-100"
                   >
                     <SafeImage
                       src={post.image_url}
                       alt={post.caption || 'Photo voyage SMART ORGA'}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
-                    <div className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-black/45 backdrop-blur-xs text-white flex items-center justify-center">
+                    <div className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-black/55 backdrop-blur-xs text-white flex items-center justify-center">
                       <Instagram className="w-3.5 h-3.5" />
                     </div>
                   </a>
                 ))}
               </div>
 
-              <div>
+              <div className="pt-1 sm:pt-0">
                 {igHref ? (
                   <a
                     href={igHref}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-purple-600 via-pink-500 to-orange-400 text-white text-sm font-semibold shadow-sm hover:opacity-95 transition-opacity"
+                    className="inline-flex w-full max-w-[340px] sm:max-w-none sm:w-auto items-center justify-center gap-2 px-4 min-[360px]:px-6 sm:px-7 py-3 sm:py-3.5 rounded-full bg-gradient-to-r from-[#833AB4] via-[#E1306C] to-[#F77737] text-white text-[11.5px] min-[360px]:text-[13px] sm:text-sm font-semibold shadow-[0_8px_20px_-8px_rgba(225,48,108,0.45)] hover:opacity-95 transition-opacity whitespace-nowrap"
                   >
-                    <Instagram className="w-4 h-4" />
+                    <Instagram className="w-4 h-4 shrink-0" />
                     <span>Suivez-nous sur Instagram {igHandle}</span>
                   </a>
                 ) : (
                   <button
                     type="button"
                     onClick={() => onNavigate('/contact')}
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-purple-600 via-pink-500 to-orange-400 text-white text-sm font-semibold shadow-sm hover:opacity-95 transition-opacity"
+                    className="inline-flex w-full max-w-[340px] sm:max-w-none sm:w-auto items-center justify-center gap-2 px-4 min-[360px]:px-6 sm:px-7 py-3 sm:py-3.5 rounded-full bg-gradient-to-r from-[#833AB4] via-[#E1306C] to-[#F77737] text-white text-[11.5px] min-[360px]:text-[13px] sm:text-sm font-semibold shadow-[0_8px_20px_-8px_rgba(225,48,108,0.45)] hover:opacity-95 transition-opacity whitespace-nowrap"
                   >
-                    <Instagram className="w-4 h-4" />
+                    <Instagram className="w-4 h-4 shrink-0" />
                     <span>Suivez-nous sur Instagram {igHandle}</span>
                   </button>
                 )}
