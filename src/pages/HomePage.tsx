@@ -20,6 +20,7 @@ import {
   Mountain,
   Palmtree,
   PenLine,
+  Phone,
   Quote,
   Search,
   ShieldCheck,
@@ -30,6 +31,7 @@ import {
   Users,
 } from 'lucide-react';
 import { HorizontalSectionRow } from '../components/HorizontalSectionRow';
+import { PrivateTripModal } from '../components/PrivateTripModal';
 import { ReviewModal } from '../components/ReviewModal';
 import { SafeImage } from '../components/SafeImage';
 import {
@@ -89,6 +91,7 @@ export function HomePage({
   const [activeTestimonialIdx, setActiveTestimonialIdx] = useState(0);
   const [openFaqId, setOpenFaqId] = useState<number | null>(faqs[0]?.id ?? null);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
+  const [privateModalOpen, setPrivateModalOpen] = useState(false);
   const [selectedTeamMember, setSelectedTeamMember] = useState<TeamMember | null>(null);
   const [mobileFilterQuery, setMobileFilterQuery] = useState('');
   const [mobileFilterDestination, setMobileFilterDestination] = useState('');
@@ -1034,29 +1037,29 @@ export function HomePage({
         return (
           <section
             key="private_trips"
-            className="bg-white py-12 lg:py-14 lg:border-b lg:border-slate-100"
+            className="bg-white py-6 sm:py-10 lg:py-14 lg:border-b lg:border-slate-100"
           >
             <div className="max-w-[1240px] mx-auto px-4 sm:px-6">
-              <div className="rounded-2xl bg-[#F8FAFC] border border-slate-200/80 p-7 sm:p-10 lg:px-10 lg:py-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="space-y-3 lg:space-y-3.5 max-w-2xl lg:max-w-[600px]">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white border border-slate-200/90 text-[11px] font-bold tracking-[0.04em] uppercase text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-                    <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                    <span>{homepageSettings.private_badge}</span>
+              <div className="rounded-[20px] bg-[#F5F9FB] border border-[#E3EDF2] px-5 py-7 sm:p-9 lg:px-10 lg:py-10 flex flex-col items-center text-center lg:flex-row lg:items-center lg:text-left justify-between gap-5 lg:gap-6">
+                <div className="flex flex-col items-center lg:items-start space-y-3 lg:space-y-3.5 max-w-md lg:max-w-[600px]">
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white border border-slate-200/80 text-[10px] min-[370px]:text-[10.5px] sm:text-[11px] font-bold tracking-[0.04em] uppercase text-[#1E293B] shadow-[0_1px_2px_rgba(15,23,42,0.04)] max-w-full">
+                    <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    <span className="leading-none">{homepageSettings.private_badge}</span>
                   </span>
-                  <h2 className="font-display font-extrabold text-2xl sm:text-3xl lg:text-[31px] leading-[1.2] tracking-[-0.02em] text-slate-900 [text-wrap:balance]">
+                  <h2 className="font-display font-extrabold text-[21px] sm:text-[27px] lg:text-[31px] leading-[1.24] lg:leading-[1.2] tracking-[-0.015em] lg:tracking-[-0.02em] text-[#0B172A] [text-wrap:balance]">
                     {homepageSettings.private_title}
                   </h2>
-                  <p className="text-sm lg:text-[14.5px] text-slate-600 leading-[1.6]">
+                  <p className="text-[13px] sm:text-[14.5px] text-slate-500 lg:text-slate-600 leading-[1.55] lg:leading-[1.6] max-w-[330px] sm:max-w-lg lg:max-w-none">
                     {homepageSettings.private_description}
                   </p>
                 </div>
 
                 <button
                   type="button"
-                  onClick={() => onNavigate('/voyage-prive')}
-                  className="self-start lg:self-auto px-6 lg:px-7 py-3.5 lg:py-4 rounded-xl bg-[#109E61] hover:bg-[#0D8A54] text-white text-sm font-semibold inline-flex items-center gap-2.5 shadow-xs transition-colors whitespace-nowrap shrink-0"
+                  onClick={() => setPrivateModalOpen(true)}
+                  className="self-center lg:self-auto px-6 lg:px-7 py-3 lg:py-3.5 rounded-[14px] lg:rounded-xl bg-[#0E955E] hover:bg-[#0B8050] text-white text-[13.5px] lg:text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-[0_4px_12px_rgba(14,149,94,0.22)] transition-colors whitespace-nowrap shrink-0 max-w-full"
                 >
-                  <MessageCircle className="w-4 h-4" />
+                  <MessageCircle className="w-4 h-4 fill-white text-white shrink-0" />
                   <span>{homepageSettings.private_cta_label}</span>
                 </button>
               </div>
@@ -1068,55 +1071,55 @@ export function HomePage({
         return (
           <section
             key="why_us"
-            className="bg-white py-14 sm:py-16 lg:py-14 lg:border-b lg:border-slate-100"
+            className="bg-white py-8 sm:py-12 lg:py-14 lg:border-b lg:border-slate-100"
           >
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10">
-              <div className="text-center max-w-2xl mx-auto space-y-2.5">
-                <p className="text-[11px] font-bold tracking-[0.06em] uppercase text-[#2C6289]">
+            <div className="max-w-[1240px] mx-auto px-3.5 sm:px-6 space-y-6 sm:space-y-8 lg:space-y-10">
+              <div className="text-center max-w-2xl mx-auto space-y-2 sm:space-y-2.5">
+                <p className="text-[10.5px] sm:text-[11px] font-bold tracking-[0.06em] uppercase text-[#2C6289]">
                   {homepageSettings.why_kicker}
                 </p>
-                <h2 className="font-display font-extrabold text-2xl sm:text-4xl lg:text-[34px] lg:leading-[1.18] lg:tracking-[-0.02em] text-slate-900 [text-wrap:balance]">
+                <h2 className="font-display font-extrabold text-[22px] sm:text-3xl lg:text-[34px] leading-[1.2] lg:leading-[1.18] tracking-[-0.02em] text-[#0B172A] [text-wrap:balance]">
                   {homepageSettings.why_title}
                 </h2>
-                <p className="text-sm lg:text-[14.5px] text-slate-500 leading-relaxed max-w-[560px] mx-auto">
+                <p className="text-[12.5px] sm:text-sm lg:text-[14.5px] text-slate-500 leading-[1.55] sm:leading-relaxed max-w-[340px] sm:max-w-[560px] mx-auto">
                   {homepageSettings.why_subtitle}
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
                 {safeWhyItems.map((item, idx) => {
                   const iconStyle =
                     item.color === 'emerald'
-                      ? 'bg-emerald-50 text-[#109E61]'
+                      ? 'bg-[#E7F6F0] text-[#109E61]'
                       : item.color === 'violet'
-                        ? 'bg-violet-50 text-violet-600'
+                        ? 'bg-[#F0ECFC] text-[#6D4AFF]'
                         : item.color === 'teal'
-                          ? 'bg-teal-50 text-teal-600'
-                          : 'bg-[#EDF3F7] text-[#2C6289]';
+                          ? 'bg-[#E6F6F5] text-[#0D9488]'
+                          : 'bg-[#EAF2FB] text-[#2C6289]';
                   const IconComp =
                     item.color === 'emerald'
                       ? Users
                       : item.color === 'violet'
                         ? ShieldCheck
                         : item.color === 'teal'
-                          ? MessageCircle
+                          ? Phone
                           : Bus;
 
                   return (
                     <div
                       key={idx}
-                      className="p-6 rounded-2xl border border-slate-200/80 bg-white space-y-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] lg:min-h-[196px]"
+                      className="min-w-0 p-3 sm:p-5 lg:p-6 rounded-[18px] sm:rounded-2xl border border-slate-200/80 bg-white space-y-3 sm:space-y-4 shadow-[0_1px_4px_rgba(15,23,42,0.03)] flex flex-col lg:min-h-[196px]"
                     >
                       <div
-                        className={`w-10 h-10 rounded-xl flex items-center justify-center ${iconStyle}`}
+                        className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 ${iconStyle}`}
                       >
-                        <IconComp className="w-5 h-5" />
+                        <IconComp className="w-[18px] h-[18px] sm:w-5 sm:h-5" />
                       </div>
-                      <div className="space-y-2">
-                        <h3 className="font-display font-bold text-[15px] text-slate-900">
+                      <div className="min-w-0 space-y-1.5 sm:space-y-2">
+                        <h3 className="font-display font-bold text-[12px] min-[360px]:text-[13.5px] sm:text-[15px] leading-[1.28] text-[#0B172A] break-words">
                           {item.title}
                         </h3>
-                        <p className="text-xs sm:text-[13px] text-slate-500 leading-relaxed">
+                        <p className="text-[11px] min-[360px]:text-[11.5px] sm:text-[13px] text-slate-500 leading-[1.45] sm:leading-relaxed">
                           {item.description}
                         </p>
                       </div>
@@ -1131,21 +1134,21 @@ export function HomePage({
       case 'team':
         if (team.length === 0) return null;
         return (
-          <section key="team" className="bg-white py-16 sm:py-20 border-b border-slate-100">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-10 sm:space-y-12">
-              <div className="text-center max-w-[580px] mx-auto space-y-2.5">
-                <p className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#2D73A5]">
+          <section key="team" className="bg-white py-10 sm:py-16 lg:py-20 border-b border-slate-100">
+            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-6 sm:space-y-10 lg:space-y-12">
+              <div className="text-center max-w-[330px] sm:max-w-[560px] mx-auto space-y-1.5 sm:space-y-2.5">
+                <p className="text-[10.5px] sm:text-[11px] font-bold tracking-[0.12em] uppercase text-[#2D73A5]">
                   {homepageSettings.team_kicker}
                 </p>
-                <h2 className="font-display font-extrabold text-[30px] sm:text-[38px] leading-[1.15] tracking-[-0.02em] text-[#0F172B]">
+                <h2 className="font-display font-extrabold text-[26px] sm:text-[34px] lg:text-[38px] leading-[1.15] tracking-[-0.02em] text-[#0B172A]">
                   {homepageSettings.team_title}
                 </h2>
-                <p className="text-[14.5px] sm:text-[15px] text-slate-500 leading-relaxed">
+                <p className="text-[13px] sm:text-[15px] text-slate-500 leading-[1.5] sm:leading-relaxed pt-0.5">
                   {homepageSettings.team_subtitle}
                 </p>
               </div>
 
-              <div className="max-w-[780px] mx-auto space-y-4">
+              <div className="max-w-[780px] mx-auto space-y-3 sm:space-y-4">
                 {team.map((member, idx) => {
                   const igHref = getSafeExternalInstagramUrl(member.instagram_url);
                   return (
@@ -1160,30 +1163,31 @@ export function HomePage({
                           setSelectedTeamMember(member);
                         }
                       }}
-                      className="group cursor-pointer px-5 py-4 sm:px-6 sm:py-5 rounded-2xl border border-slate-200/80 bg-white hover:border-[#2D73A5]/40 hover:shadow-[0_6px_22px_-8px_rgba(15,23,42,0.1)] transition-all flex items-center gap-4 sm:gap-5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2D73A5]/40"
+                      className="group cursor-pointer px-4 py-3.5 sm:px-6 sm:py-5 rounded-[18px] sm:rounded-2xl border border-slate-200/85 bg-white shadow-[0_3px_14px_-8px_rgba(15,23,42,0.12)] hover:border-[#2D73A5]/40 hover:shadow-[0_6px_22px_-8px_rgba(15,23,42,0.12)] transition-all flex items-center gap-3.5 sm:gap-5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2D73A5]/40"
                     >
                       <TeamMemberAvatar
                         member={member}
-                        sizeClass="w-16 h-16 sm:w-[72px] sm:h-[72px]"
-                        textClass="text-lg sm:text-xl"
+                        sizeClass="w-[62px] h-[62px] sm:w-[72px] sm:h-[72px]"
+                        textClass="text-base sm:text-xl"
+                        className="ring-1 ring-slate-200/60 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.12)]"
                         colorSeed={idx}
                       />
 
                       <div className="min-w-0 flex-1">
-                        <h3 className="font-display font-bold text-[15.5px] sm:text-[16px] leading-snug text-[#0F172B] truncate">
+                        <h3 className="font-display font-bold text-[15px] sm:text-[16px] leading-[1.3] text-[#0B172A] truncate">
                           {member.name}
                         </h3>
-                        <p className="text-[13px] font-semibold text-[#2D73A5] mt-0.5 truncate">
+                        <p className="text-[12.5px] sm:text-[13px] font-semibold text-[#2D73A5] leading-[1.3] mt-0.5 truncate">
                           {member.role}
                         </p>
                         {member.bio && (
-                          <p className="text-[13px] text-slate-500 line-clamp-2 leading-[1.55] mt-1.5">
+                          <p className="text-[12px] sm:text-[13px] text-slate-500 line-clamp-2 leading-[1.45] sm:leading-[1.55] mt-1.5">
                             {member.bio}
                           </p>
                         )}
                       </div>
 
-                      <div className="flex flex-col items-center justify-between self-stretch py-0.5 gap-3 shrink-0">
+                      <div className="flex flex-col items-center justify-between self-stretch py-0.5 gap-2.5 sm:gap-3 shrink-0">
                         {igHref ? (
                           <a
                             href={igHref}
@@ -1191,7 +1195,7 @@ export function HomePage({
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
                             onKeyDown={(e) => e.stopPropagation()}
-                            className="w-8 h-8 rounded-full border border-pink-200/90 bg-white hover:bg-pink-50 text-pink-500 hover:text-pink-600 flex items-center justify-center transition-colors"
+                            className="w-8 h-8 rounded-full border border-pink-200/95 bg-white hover:bg-pink-50 hover:border-pink-300 text-pink-500 hover:text-pink-600 flex items-center justify-center transition-colors"
                             aria-label={`Ouvrir le profil Instagram de ${member.name}`}
                           >
                             <Instagram className="w-3.5 h-3.5" />
@@ -1199,14 +1203,14 @@ export function HomePage({
                         ) : (
                           <span
                             onClick={(e) => e.stopPropagation()}
-                            className="w-8 h-8 rounded-full border border-pink-100 bg-pink-50/40 text-pink-300 flex items-center justify-center cursor-default"
+                            className="w-8 h-8 rounded-full border border-pink-200/80 bg-white text-pink-400 flex items-center justify-center cursor-default"
                             title="Lien Instagram non renseigné"
                             aria-hidden="true"
                           >
                             <Instagram className="w-3.5 h-3.5" />
                           </span>
                         )}
-                        <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#2D73A5] group-hover:translate-x-0.5 transition-all" />
+                        <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#2D73A5] group-hover:translate-x-0.5 transition-all" />
                       </div>
                     </div>
                   );
@@ -1218,7 +1222,7 @@ export function HomePage({
 
       case 'pillars':
         return (
-          <section key="pillars" className="bg-white py-14 lg:py-11">
+          <section key="pillars" className="hidden md:block bg-white py-14 lg:py-11">
             <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-10 lg:space-y-7">
               <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 text-center">
                 {homepageSettings.pillars_title}
@@ -1711,6 +1715,11 @@ export function HomePage({
         })
         .map((s) => renderSection(s.section_key))}
 
+      <PrivateTripModal
+        isOpen={privateModalOpen}
+        onClose={() => setPrivateModalOpen(false)}
+        siteSettings={siteSettings}
+      />
       <ReviewModal isOpen={reviewModalOpen} onClose={() => setReviewModalOpen(false)} />
       <TeamMemberModal
         member={selectedTeamMember}

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface HorizontalSectionRowProps {
@@ -31,6 +39,14 @@ export function HorizontalSectionRow({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
+  const dragStateRef = useRef({
+    active: false,
+    startX: 0,
+    startScrollLeft: 0,
+    moved: false,
+  });
+  const suppressClickRef = useRef(false);
 
   const updateScrollState = useCallback(() => {
     const el = scrollRef.current;
@@ -58,6 +74,63 @@ export function HorizontalSectionRow({
     const step = Math.max(260, Math.round(el.clientWidth * 0.72));
     el.scrollBy({ left: dir * step, behavior: 'smooth' });
   };
+
+  const handlePointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    const el = scrollRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startScrollLeft: el.scrollLeft,
+      moved: false,
+    };
+    suppressClickRef.current = false;
+
+    const handlePointerMove = (moveEvent: PointerEvent) => {
+      if (!dragStateRef.current.active) return;
+      const dx = moveEvent.clientX - dragStateRef.current.startX;
+      if (!dragStateRef.current.moved && Math.abs(dx) > 6) {
+        dragStateRef.current.moved = true;
+        setIsDragging(true);
+      }
+      if (dragStateRef.current.moved) {
+        el.scrollLeft = dragStateRef.current.startScrollLeft - dx;
+      }
+    };
+
+    const handlePointerEnd = () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerEnd);
+      window.removeEventListener('pointercancel', handlePointerEnd);
+      if (dragStateRef.current.moved) {
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+      dragStateRef.current.active = false;
+      dragStateRef.current.moved = false;
+      setIsDragging(false);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerEnd);
+    window.addEventListener('pointercancel', handlePointerEnd);
+  }, []);
+
+  const handleClickCapture = useCallback((e: ReactMouseEvent<HTMLDivElement>) => {
+    if (suppressClickRef.current) {
+      e.preventDefault();
+      e.stopPropagation();
+      suppressClickRef.current = false;
+    }
+  }, []);
+
+  const trackInteractionClass = isDragging
+    ? 'cursor-grabbing select-none'
+    : 'snap-x snap-mandatory scroll-smooth md:cursor-grab';
 
   if (variant === 'featured') {
     return (
@@ -117,7 +190,10 @@ export function HorizontalSectionRow({
           <div
             ref={scrollRef}
             onScroll={updateScrollState}
-            className="flex gap-3 sm:gap-4 lg:gap-4.5 overflow-x-auto no-scrollbar pb-1.5 snap-x snap-mandatory scroll-smooth items-stretch"
+            onPointerDown={handlePointerDown}
+            onClickCapture={handleClickCapture}
+            onDragStart={(e) => e.preventDefault()}
+            className={`flex gap-3 sm:gap-4 lg:gap-4.5 overflow-x-auto no-scrollbar pb-1.5 items-stretch touch-auto [-webkit-overflow-scrolling:touch] ${trackInteractionClass}`}
           >
             {children}
           </div>
@@ -184,7 +260,10 @@ export function HorizontalSectionRow({
         <div
           ref={scrollRef}
           onScroll={updateScrollState}
-          className="flex gap-3.5 lg:gap-5 overflow-x-auto no-scrollbar pb-1.5 snap-x snap-mandatory scroll-smooth items-stretch"
+          onPointerDown={handlePointerDown}
+          onClickCapture={handleClickCapture}
+          onDragStart={(e) => e.preventDefault()}
+          className={`flex gap-3.5 lg:gap-5 overflow-x-auto no-scrollbar pb-1.5 items-stretch touch-auto [-webkit-overflow-scrolling:touch] ${trackInteractionClass}`}
         >
           {children}
         </div>
