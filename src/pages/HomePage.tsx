@@ -1073,7 +1073,7 @@ export function HomePage({
             key="why_us"
             className="bg-white py-8 sm:py-12 lg:py-14 lg:border-b lg:border-slate-100"
           >
-            <div className="max-w-[1240px] mx-auto px-3.5 sm:px-6 space-y-6 sm:space-y-8 lg:space-y-10">
+            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-6 sm:space-y-8 lg:space-y-10">
               <div className="text-center max-w-2xl mx-auto space-y-2 sm:space-y-2.5">
                 <p className="text-[10.5px] sm:text-[11px] font-bold tracking-[0.06em] uppercase text-[#2C6289]">
                   {homepageSettings.why_kicker}
@@ -1357,7 +1357,7 @@ export function HomePage({
                       setActiveTestimonialIdx(closestIdx);
                     }
                   }}
-                  className="relative flex gap-5 lg:gap-6 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory pb-1 -mx-4 px-4 sm:mx-0 sm:px-0"
+                  className="relative flex gap-5 lg:gap-6 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory pb-1 -mx-4 px-4 scroll-pl-4 sm:mx-0 sm:px-0 sm:scroll-pl-0"
                 >
                   {testimonials.map((item, idx) => {
                     const initials = item.author_name

@@ -135,7 +135,7 @@ export function HorizontalSectionRow({
   if (variant === 'featured') {
     return (
       <section className={bgClassName}>
-        <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 xl:px-10 space-y-3 sm:space-y-3.5">
+        <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 xl:px-10 space-y-3 sm:space-y-3.5">
           <div className="space-y-1">
             <div className="w-9 h-[2px] bg-[#C97A1E] rounded-full mb-1.5" />
             {kicker && (
@@ -193,7 +193,7 @@ export function HorizontalSectionRow({
             onPointerDown={handlePointerDown}
             onClickCapture={handleClickCapture}
             onDragStart={(e) => e.preventDefault()}
-            className={`flex gap-3 sm:gap-4 lg:gap-4.5 overflow-x-auto no-scrollbar pb-1.5 items-stretch touch-auto [-webkit-overflow-scrolling:touch] ${trackInteractionClass}`}
+            className={`flex gap-3 sm:gap-4 lg:gap-4.5 overflow-x-auto no-scrollbar pb-1.5 -mx-4 px-4 scroll-pl-4 sm:mx-0 sm:px-0 sm:scroll-pl-0 items-stretch touch-auto [-webkit-overflow-scrolling:touch] ${trackInteractionClass}`}
           >
             {children}
           </div>
@@ -263,7 +263,7 @@ export function HorizontalSectionRow({
           onPointerDown={handlePointerDown}
           onClickCapture={handleClickCapture}
           onDragStart={(e) => e.preventDefault()}
-          className={`flex gap-3.5 lg:gap-5 overflow-x-auto no-scrollbar pb-1.5 items-stretch touch-auto [-webkit-overflow-scrolling:touch] ${trackInteractionClass}`}
+          className={`flex gap-3.5 lg:gap-5 overflow-x-auto no-scrollbar pb-1.5 -mx-4 px-4 scroll-pl-4 sm:mx-0 sm:px-0 sm:scroll-pl-0 items-stretch touch-auto [-webkit-overflow-scrolling:touch] ${trackInteractionClass}`}
         >
           {children}
         </div>
