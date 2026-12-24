@@ -3,6 +3,7 @@ import { Calendar, CheckCircle2, MessageCircle, Users, X } from 'lucide-react';
 import { FR_LOCALE } from '../i18n/fr';
 import { isReadOnlyPreview } from '../lib/supabaseClient';
 import type { SiteSettings, TripDeparture, TripPackage } from '../types/travel';
+import { OFFICIAL_BOOKING_WHATSAPP } from '../../shared/defaults';
 import { buildWhatsAppUrl, formatMad } from '../utils/format';
 
 interface BookingModalProps {
@@ -78,7 +79,7 @@ export function BookingModal({
     .join('\n');
 
   const whatsappUrl = buildWhatsAppUrl(
-    siteSettings.whatsapp || siteSettings.phone,
+    siteSettings.phone || OFFICIAL_BOOKING_WHATSAPP,
     waMessage
   );
 

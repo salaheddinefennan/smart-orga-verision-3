@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, MessageCircle, Sparkles, X } from 'lucide-react';
 import { isReadOnlyPreview } from '../lib/supabaseClient';
 import type { SiteSettings } from '../types/travel';
+import { OFFICIAL_BOOKING_WHATSAPP } from '../../shared/defaults';
 import { buildWhatsAppUrl } from '../utils/format';
 
 interface PrivateTripModalProps {
@@ -43,7 +44,7 @@ export function PrivateTripModal({ isOpen, onClose, siteSettings }: PrivateTripM
   if (!isOpen) return null;
 
   const whatsappUrl = buildWhatsAppUrl(
-    siteSettings.whatsapp || siteSettings.phone,
+    siteSettings.phone || OFFICIAL_BOOKING_WHATSAPP,
     `Bonjour ${siteSettings.agency_name}, je souhaite un devis sur-mesure pour un voyage privé (${destination || 'à définir'}, ${participants} personnes).`
   );
 

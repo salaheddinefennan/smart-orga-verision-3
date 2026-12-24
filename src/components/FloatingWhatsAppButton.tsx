@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { OFFICIAL_PRIMARY_WHATSAPP } from '../../shared/defaults';
 import { FR_LOCALE } from '../i18n/fr';
 import type { SiteSettings } from '../types/travel';
 import { buildWhatsAppUrl } from '../utils/format';
@@ -40,7 +41,7 @@ export function FloatingWhatsAppButton({
     ? `مرحباً ${agencyName}، أرغب في الحصول على معلومات حول رحلاتكم المنظمة.`
     : `Bonjour ${agencyName}, je souhaite obtenir des informations sur vos voyages organisés.`;
   const whatsappUrl = buildWhatsAppUrl(
-    siteSettings.whatsapp || siteSettings.phone,
+    siteSettings.whatsapp || OFFICIAL_PRIMARY_WHATSAPP,
     message
   );
 

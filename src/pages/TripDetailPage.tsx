@@ -24,6 +24,7 @@ import { FR_LOCALE } from '../i18n/fr';
 import { isFrontendSupabaseEnabled } from '../lib/supabaseClient';
 import { fetchSupabaseTripDetail } from '../lib/supabasePublicRead';
 import type { SiteSettings, TripDetail, TripSectionBlock, TripSummary } from '../types/travel';
+import { OFFICIAL_BOOKING_WHATSAPP } from '../../shared/defaults';
 import {
   buildWhatsAppUrl,
   formatMad,
@@ -172,7 +173,7 @@ export function TripDetailPage({
 
   const agencyName = siteSettings.agency_name || FR_LOCALE.brandFallback;
   const waDirectUrl = buildWhatsAppUrl(
-    siteSettings.whatsapp || siteSettings.phone,
+    siteSettings.phone || OFFICIAL_BOOKING_WHATSAPP,
     [
       `Bonjour ${agencyName}, je souhaite réserver ce séjour :`,
       `- Séjour : ${trip.title}`,

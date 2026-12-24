@@ -1,7 +1,12 @@
 import { Instagram, Lock, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
+import {
+  OFFICIAL_BOOKING_WHATSAPP,
+  OFFICIAL_EMAIL,
+  OFFICIAL_PRIMARY_WHATSAPP,
+} from '../../shared/defaults';
 import { FR_LOCALE } from '../i18n/fr';
 import type { SiteSettings } from '../types/travel';
-import { buildWhatsAppUrl, sanitizeHref } from '../utils/format';
+import { buildTelUrl, buildWhatsAppUrl, sanitizeHref } from '../utils/format';
 import { BrandLogo } from './BrandLogo';
 
 interface FooterProps {
@@ -11,11 +16,19 @@ interface FooterProps {
 
 export function Footer({ siteSettings, onNavigate }: FooterProps) {
   const agencyName = siteSettings.agency_name || FR_LOCALE.brandFallback;
-  const whatsappNumber = siteSettings.whatsapp || siteSettings.phone;
-  const whatsappUrl = buildWhatsAppUrl(
-    whatsappNumber,
+  const primaryNumber = siteSettings.whatsapp || OFFICIAL_PRIMARY_WHATSAPP;
+  const bookingNumber = siteSettings.phone || OFFICIAL_BOOKING_WHATSAPP;
+  const officialEmail = siteSettings.email || OFFICIAL_EMAIL;
+  const primaryWaUrl = buildWhatsAppUrl(
+    primaryNumber,
     `Bonjour ${agencyName}, je souhaite obtenir des renseignements sur vos voyages.`
   );
+  const primaryTelUrl = buildTelUrl(primaryNumber);
+  const bookingWaUrl = buildWhatsAppUrl(
+    bookingNumber,
+    `Bonjour ${agencyName}, je souhaite réserver ou me renseigner sur un voyage.`
+  );
+  const bookingTelUrl = buildTelUrl(bookingNumber);
   const igHandle = siteSettings.instagram_handle || '@smart_orga';
   const igHref = siteSettings.instagram_url ? sanitizeHref(siteSettings.instagram_url) : '';
 
@@ -148,42 +161,62 @@ export function Footer({ siteSettings, onNavigate }: FooterProps) {
               Contact & Assistance
             </h3>
             <ul className="space-y-3 text-[13.5px] text-slate-400">
-              {siteSettings.whatsapp && (
-                <li>
-                  {whatsappUrl ? (
+              {primaryNumber && (
+                <li className="flex items-center gap-2.5 flex-wrap">
+                  <a
+                    href={primaryTelUrl || '#'}
+                    className="inline-flex items-center gap-2 hover:text-white transition-colors tabular-nums"
+                  >
+                    <Phone className="w-4 h-4 text-[#109E61] shrink-0" />
+                    <span>{primaryNumber}</span>
+                  </a>
+                  {primaryWaUrl && (
                     <a
-                      href={whatsappUrl}
+                      href={primaryWaUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 hover:text-white transition-colors tabular-nums"
+                      className="text-[11px] font-medium text-[#25D366] hover:underline inline-flex items-center gap-1"
+                      aria-label={`Contacter ${primaryNumber} sur WhatsApp`}
                     >
-                      <MessageCircle className="w-4 h-4 text-[#109E61] shrink-0" />
-                      <span>{siteSettings.whatsapp}</span>
+                      <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>WhatsApp</span>
                     </a>
-                  ) : (
-                    <span className="inline-flex items-center gap-2 tabular-nums">
-                      <MessageCircle className="w-4 h-4 text-[#109E61] shrink-0" />
-                      <span>{siteSettings.whatsapp}</span>
-                    </span>
                   )}
                 </li>
               )}
 
-              {siteSettings.phone && siteSettings.phone !== siteSettings.whatsapp && (
-                <li className="inline-flex items-center gap-2 tabular-nums">
-                  <Phone className="w-4 h-4 text-[#109E61] shrink-0" />
-                  <span>{siteSettings.phone}</span>
+              {bookingNumber && bookingNumber !== primaryNumber && (
+                <li className="flex items-center gap-2.5 flex-wrap">
+                  <a
+                    href={bookingTelUrl || '#'}
+                    className="inline-flex items-center gap-2 hover:text-white transition-colors tabular-nums"
+                  >
+                    <Phone className="w-4 h-4 text-[#109E61] shrink-0" />
+                    <span>{bookingNumber}</span>
+                  </a>
+                  {bookingWaUrl && (
+                    <a
+                      href={bookingWaUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] font-medium text-[#25D366] hover:underline inline-flex items-center gap-1"
+                      aria-label={`Réserver via ${bookingNumber} sur WhatsApp`}
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                      <span>WhatsApp</span>
+                    </a>
+                  )}
                 </li>
               )}
 
-              {siteSettings.email && (
+              {officialEmail && (
                 <li>
                   <a
-                    href={`mailto:${siteSettings.email}`}
-                    className="inline-flex items-center gap-2 hover:text-white transition-colors"
+                    href={`mailto:${officialEmail}`}
+                    className="inline-flex items-center gap-2 hover:text-white transition-colors break-all"
                   >
                     <Mail className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span>{siteSettings.email}</span>
+                    <span>{officialEmail}</span>
                   </a>
                 </li>
               )}
@@ -192,12 +225,6 @@ export function Footer({ siteSettings, onNavigate }: FooterProps) {
                 <li className="inline-flex items-start gap-2">
                   <MapPin className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
                   <span>{siteSettings.address}</span>
-                </li>
-              )}
-
-              {!siteSettings.whatsapp && !siteSettings.phone && !siteSettings.email && !siteSettings.address && (
-                <li className="text-xs text-slate-500">
-                  Coordonnées de l&apos;agence à configurer dans l&apos;espace d&apos;administration.
                 </li>
               )}
             </ul>

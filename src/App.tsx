@@ -12,7 +12,12 @@ import { TripDetailPage } from './pages/TripDetailPage';
 import { isFrontendSupabaseEnabled } from './lib/supabaseClient';
 import { fetchSupabaseBootstrap } from './lib/supabasePublicRead';
 import type { BootstrapData, TripSummary } from './types/travel';
-import { updatePageSeo } from './utils/format';
+import {
+  OFFICIAL_BOOKING_WHATSAPP,
+  OFFICIAL_EMAIL,
+  OFFICIAL_PRIMARY_WHATSAPP,
+} from '../shared/defaults';
+import { buildTelUrl, updatePageSeo } from './utils/format';
 
 const LazyAdminPage = lazy(() =>
   import('./pages/AdminPage').then((mod) => ({ default: mod.AdminPage }))
@@ -122,6 +127,9 @@ export default function App() {
     const { pathname } = locationState;
 
     if (pathname === '/') {
+      const primaryPhone = bootstrap.siteSettings.whatsapp || OFFICIAL_PRIMARY_WHATSAPP;
+      const bookingPhone = bootstrap.siteSettings.phone || OFFICIAL_BOOKING_WHATSAPP;
+      const officialEmail = bootstrap.siteSettings.email || OFFICIAL_EMAIL;
       updatePageSeo({
         title: `${agency} — Voyages organisés, excursions et circuits sur-mesure`,
         description: bootstrap.homepageSettings.hero_description,
@@ -131,6 +139,20 @@ export default function App() {
           name: agency,
           description: bootstrap.siteSettings.footer_description,
           url: window.location.origin,
+          telephone: (buildTelUrl(primaryPhone) || '').replace(/^tel:/, ''),
+          email: officialEmail,
+          contactPoint: [
+            {
+              '@type': 'ContactPoint',
+              telephone: (buildTelUrl(primaryPhone) || '').replace(/^tel:/, ''),
+              contactType: 'customer support',
+            },
+            {
+              '@type': 'ContactPoint',
+              telephone: (buildTelUrl(bookingPhone) || '').replace(/^tel:/, ''),
+              contactType: 'reservations',
+            },
+          ],
         },
       });
     } else if (pathname === '/sejours') {

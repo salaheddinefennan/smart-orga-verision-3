@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Calendar, Globe, Menu, MessageCircle, X } from 'lucide-react';
+import { OFFICIAL_PRIMARY_WHATSAPP } from '../../shared/defaults';
 import { FR_LOCALE } from '../i18n/fr';
 import type { SiteSettings } from '../types/travel';
 import { buildWhatsAppUrl } from '../utils/format';
@@ -23,8 +24,9 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
   ];
 
   const agencyName = siteSettings.agency_name || FR_LOCALE.brandFallback;
+  const primaryWhatsapp = siteSettings.whatsapp || OFFICIAL_PRIMARY_WHATSAPP;
   const whatsappUrl = buildWhatsAppUrl(
-    siteSettings.whatsapp || siteSettings.phone,
+    primaryWhatsapp,
     `Bonjour ${agencyName}, je souhaite obtenir des informations sur vos voyages organisés.`
   );
 
@@ -56,7 +58,7 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
                 <MessageCircle className="w-3.5 h-3.5 text-[#109E61]" />
                 <span>Assistance WhatsApp :</span>
                 <span className="font-semibold text-slate-900 tabular-nums">
-                  {siteSettings.whatsapp || siteSettings.phone}
+                  {primaryWhatsapp}
                 </span>
               </a>
             ) : (

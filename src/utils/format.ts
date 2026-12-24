@@ -29,6 +29,12 @@ export function buildWhatsAppUrl(
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 
+export function buildTelUrl(rawPhone: string | undefined | null): string | null {
+  const digits = (rawPhone ?? '').replace(/[^\d]/g, '');
+  if (digits.length < 8) return null;
+  return `tel:+${digits}`;
+}
+
 const RECENTLY_VIEWED_KEY = 'al_tougha_recent_trips_v1';
 
 export function getRecentlyViewedTrips(): TripSummary[] {

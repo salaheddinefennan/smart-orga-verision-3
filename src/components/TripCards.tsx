@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { FR_LOCALE } from '../i18n/fr';
 import type { SiteSettings, TripSummary } from '../types/travel';
+import { OFFICIAL_BOOKING_WHATSAPP } from '../../shared/defaults';
 import { buildWhatsAppUrl, formatMad } from '../utils/format';
 import { SafeImage } from './SafeImage';
 
@@ -219,7 +220,7 @@ export function DetailedSimilarTripCard({
       : trip.destination;
 
   const whatsappUrl = buildWhatsAppUrl(
-    siteSettings.whatsapp || siteSettings.phone,
+    siteSettings.phone || OFFICIAL_BOOKING_WHATSAPP,
     `Bonjour ${siteSettings.agency_name}, je souhaite réserver le séjour « ${trip.title} » (${formatMad(trip.base_price)} MAD).`
   );
 

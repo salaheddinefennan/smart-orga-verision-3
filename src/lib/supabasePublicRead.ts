@@ -2,6 +2,7 @@ import {
   DEFAULT_HOMEPAGE_SECTIONS,
   DEFAULT_HOMEPAGE_SETTINGS,
   DEFAULT_SITE_SETTINGS,
+  normalizeOfficialSiteContacts,
 } from '../../shared/defaults';
 import type {
   BootstrapData,
@@ -92,6 +93,7 @@ function sanitizePublicSiteSettings(raw: Record<string, unknown> | null): SiteSe
   if (!String(merged.logo_url ?? '').trim()) {
     merged.logo_url = DEFAULT_SITE_SETTINGS.logo_url;
   }
+  normalizeOfficialSiteContacts(merged);
   delete merged.demo_seeded_at;
   delete merged.demo_seed_version;
   return merged as unknown as SiteSettings;

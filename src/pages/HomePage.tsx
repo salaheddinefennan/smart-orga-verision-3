@@ -48,6 +48,7 @@ import {
   DEFAULT_HOMEPAGE_SECTIONS,
   DEFAULT_HOMEPAGE_SETTINGS,
   DEMO_HERO_FALLBACK_IMAGE,
+  OFFICIAL_PRIMARY_WHATSAPP,
 } from '../../shared/defaults';
 import { FR_LOCALE } from '../i18n/fr';
 import type { BootstrapData, TeamMember, TripSummary } from '../types/travel';
@@ -140,7 +141,7 @@ export function HomePage({
 
   const agencyName = siteSettings.agency_name || FR_LOCALE.brandFallback;
   const whatsappFaqUrl = buildWhatsAppUrl(
-    siteSettings.whatsapp || siteSettings.phone,
+    siteSettings.whatsapp || OFFICIAL_PRIMARY_WHATSAPP,
     `Bonjour ${agencyName}, j'ai une question concernant l'un de vos voyages.`
   );
 

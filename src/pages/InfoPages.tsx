@@ -3,7 +3,12 @@ import { CheckCircle2, Mail, MapPin, MessageCircle, Phone } from 'lucide-react';
 import { SafeImage } from '../components/SafeImage';
 import { isReadOnlyPreview } from '../lib/supabaseClient';
 import type { BootstrapData } from '../types/travel';
-import { buildWhatsAppUrl } from '../utils/format';
+import {
+  OFFICIAL_BOOKING_WHATSAPP,
+  OFFICIAL_EMAIL,
+  OFFICIAL_PRIMARY_WHATSAPP,
+} from '../../shared/defaults';
+import { buildTelUrl, buildWhatsAppUrl } from '../utils/format';
 
 interface AboutPageProps {
   bootstrap: BootstrapData;
@@ -101,8 +106,18 @@ export function ContactPage({ bootstrap }: ContactPageProps) {
   const [sent, setSent] = useState(false);
   const [err, setErr] = useState('');
 
+  const primaryNumber = siteSettings.whatsapp || OFFICIAL_PRIMARY_WHATSAPP;
+  const bookingNumber = siteSettings.phone || OFFICIAL_BOOKING_WHATSAPP;
+  const officialEmail = siteSettings.email || OFFICIAL_EMAIL;
+
+  const primaryTelUrl = buildTelUrl(primaryNumber);
+  const bookingTelUrl = buildTelUrl(bookingNumber);
+  const bookingWhatsappUrl = buildWhatsAppUrl(
+    bookingNumber,
+    `Bonjour ${siteSettings.agency_name}, je souhaite réserver ou obtenir des informations sur vos séjours.`
+  );
   const whatsappUrl = buildWhatsAppUrl(
-    siteSettings.whatsapp || siteSettings.phone,
+    primaryNumber,
     `Bonjour ${siteSettings.agency_name}, je souhaite vous contacter.`
   );
 
@@ -154,47 +169,94 @@ export function ContactPage({ bootstrap }: ContactPageProps) {
           </p>
 
           <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-4 text-sm">
-            {siteSettings.whatsapp && (
-              <div className="flex items-center gap-3">
-                <MessageCircle className="w-5 h-5 text-[#109E61]" />
-                <div>
-                  <p className="text-xs text-slate-400">WhatsApp</p>
-                  <p className="font-semibold text-slate-900 tabular-nums">{siteSettings.whatsapp}</p>
+            {primaryNumber && (
+              <div className="flex items-start gap-3">
+                <MessageCircle className="w-5 h-5 text-[#109E61] shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-400">WhatsApp &amp; Téléphone (principal)</p>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                    {primaryTelUrl ? (
+                      <a
+                        href={primaryTelUrl}
+                        dir="ltr"
+                        className="font-semibold text-slate-900 hover:text-[#2C6289] transition-colors tabular-nums"
+                      >
+                        {primaryNumber}
+                      </a>
+                    ) : (
+                      <span dir="ltr" className="font-semibold text-slate-900 tabular-nums">
+                        {primaryNumber}
+                      </span>
+                    )}
+                    {whatsappUrl && (
+                      <a
+                        href={whatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-semibold text-[#109E61] hover:underline"
+                      >
+                        WhatsApp
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
-            {siteSettings.phone && (
-              <div className="flex items-center gap-3">
-                <Phone className="w-5 h-5 text-[#2C6289]" />
-                <div>
-                  <p className="text-xs text-slate-400">Téléphone</p>
-                  <p className="font-semibold text-slate-900 tabular-nums">{siteSettings.phone}</p>
+            {bookingNumber && bookingNumber !== primaryNumber && (
+              <div className="flex items-start gap-3">
+                <Phone className="w-5 h-5 text-[#2C6289] shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <p className="text-xs text-slate-400">Téléphone &amp; WhatsApp (réservations)</p>
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                    {bookingTelUrl ? (
+                      <a
+                        href={bookingTelUrl}
+                        dir="ltr"
+                        className="font-semibold text-slate-900 hover:text-[#2C6289] transition-colors tabular-nums"
+                      >
+                        {bookingNumber}
+                      </a>
+                    ) : (
+                      <span dir="ltr" className="font-semibold text-slate-900 tabular-nums">
+                        {bookingNumber}
+                      </span>
+                    )}
+                    {bookingWhatsappUrl && (
+                      <a
+                        href={bookingWhatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-semibold text-[#109E61] hover:underline"
+                      >
+                        WhatsApp
+                      </a>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
-            {siteSettings.email && (
-              <div className="flex items-center gap-3">
-                <Mail className="w-5 h-5 text-slate-500" />
-                <div>
+            {officialEmail && (
+              <div className="flex items-start gap-3">
+                <Mail className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+                <div className="min-w-0">
                   <p className="text-xs text-slate-400">E-mail</p>
-                  <p className="font-semibold text-slate-900">{siteSettings.email}</p>
+                  <a
+                    href={`mailto:${officialEmail}`}
+                    className="font-semibold text-slate-900 hover:text-[#2C6289] transition-colors break-all"
+                  >
+                    {officialEmail}
+                  </a>
                 </div>
               </div>
             )}
             {siteSettings.address && (
               <div className="flex items-start gap-3">
-                <MapPin className="w-5 h-5 text-slate-500 mt-0.5" />
-                <div>
+                <MapPin className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+                <div className="min-w-0">
                   <p className="text-xs text-slate-400">Adresse</p>
                   <p className="font-semibold text-slate-900">{siteSettings.address}</p>
                 </div>
               </div>
-            )}
-            {!siteSettings.whatsapp && !siteSettings.phone && !siteSettings.email && !siteSettings.address && (
-              <p className="text-xs text-slate-500">
-                Les coordonnées de contact de l&apos;agence peuvent être renseignées à tout moment
-                depuis les paramètres du tableau de bord d&apos;administration.
-              </p>
             )}
 
             {whatsappUrl && (
@@ -202,7 +264,7 @@ export function ContactPage({ bootstrap }: ContactPageProps) {
                 href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full py-2.5 px-4 rounded-xl bg-[#109E61] text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+                className="w-full py-2.5 px-4 rounded-xl bg-[#109E61] hover:bg-[#0D8A54] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <MessageCircle className="w-4 h-4" />
                 <span>Écrire sur WhatsApp</span>

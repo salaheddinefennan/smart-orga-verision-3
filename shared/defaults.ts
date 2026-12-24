@@ -12,6 +12,31 @@ export const DEMO_HERO_FALLBACK_IMAGE = '/src/assets/images/hero_merzouga_desert
 
 export const DEFAULT_MOBILE_HERO_FALLBACK_IMAGE = '/src/assets/images/trip_dakhla_lagoon_1797548137934.jpg';
 
+export const OFFICIAL_PRIMARY_WHATSAPP = '+212 690 060 366';
+export const OFFICIAL_BOOKING_WHATSAPP = '+212 663 400 968';
+export const OFFICIAL_EMAIL = 'smartorga.travel@gmail.com';
+
+const LEGACY_PLACEHOLDER_DIGITS = new Set(['212600000000', '0600000000']);
+const LEGACY_PLACEHOLDER_EMAILS = new Set([
+  'contact@al-tougha.ma',
+  'contact@smart-orga.ma',
+]);
+
+export function normalizeOfficialSiteContacts(merged: Record<string, unknown>): void {
+  const waDigits = String(merged.whatsapp ?? '').replace(/[^\d]/g, '');
+  if (!waDigits || LEGACY_PLACEHOLDER_DIGITS.has(waDigits)) {
+    merged.whatsapp = OFFICIAL_PRIMARY_WHATSAPP;
+  }
+  const phoneDigits = String(merged.phone ?? '').replace(/[^\d]/g, '');
+  if (!phoneDigits || LEGACY_PLACEHOLDER_DIGITS.has(phoneDigits)) {
+    merged.phone = OFFICIAL_BOOKING_WHATSAPP;
+  }
+  const emailLower = String(merged.email ?? '').trim().toLowerCase();
+  if (!emailLower || LEGACY_PLACEHOLDER_EMAILS.has(emailLower)) {
+    merged.email = OFFICIAL_EMAIL;
+  }
+}
+
 export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   id: 1,
   agency_name: 'SMART ORGA',
@@ -19,9 +44,9 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   tagline: 'Voyages organisés, excursions et séjours sur-mesure',
   top_bar_departures: 'Départs Garantis de Casablanca & Rabat',
   top_bar_destinations: 'Maroc : Désert, Plages, Montagnes & Cités Impériales',
-  phone: '+212 600 000 000',
-  whatsapp: '+212 600 000 000',
-  email: 'contact@smart-orga.ma',
+  phone: OFFICIAL_BOOKING_WHATSAPP,
+  whatsapp: OFFICIAL_PRIMARY_WHATSAPP,
+  email: OFFICIAL_EMAIL,
   address: 'Casablanca & Rabat, Maroc',
   instagram_url: '',
   instagram_handle: '@smart_orga',

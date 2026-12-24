@@ -2378,37 +2378,37 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Numéro WhatsApp (avec indicatif, ex. +212...)
+                    WhatsApp principal (bouton flottant &amp; contact général)
                   </label>
                   <input
                     type="text"
                     value={siteDraft.whatsapp}
                     onChange={(e) => setSiteDraft({ ...siteDraft, whatsapp: e.target.value })}
-                    placeholder="À configurer"
+                    placeholder="+212 690 060 366"
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Téléphone
+                    Téléphone &amp; WhatsApp réservations / séjours
                   </label>
                   <input
                     type="text"
                     value={siteDraft.phone}
                     onChange={(e) => setSiteDraft({ ...siteDraft, phone: e.target.value })}
-                    placeholder="À configurer"
+                    placeholder="+212 663 400 968"
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Adresse e-mail de contact
+                    Adresse e-mail officielle
                   </label>
                   <input
                     type="email"
                     value={siteDraft.email}
                     onChange={(e) => setSiteDraft({ ...siteDraft, email: e.target.value })}
-                    placeholder="À configurer"
+                    placeholder="smartorga.travel@gmail.com"
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                   />
                 </div>

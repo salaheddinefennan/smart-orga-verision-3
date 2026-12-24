@@ -2,6 +2,7 @@ import {
   DEFAULT_HOMEPAGE_SECTIONS,
   DEFAULT_HOMEPAGE_SETTINGS,
   DEFAULT_SITE_SETTINGS,
+  normalizeOfficialSiteContacts,
 } from '../shared/defaults.ts';
 import { db } from './db.ts';
 import { ensureDemoDataSeeded } from './demoSeed.ts';
@@ -241,6 +242,7 @@ function sanitizePublicSiteSettings(raw: Record<string, unknown> | null): Record
   if (!String(merged.agency_name ?? '').trim()) {
     merged.agency_name = 'SMART ORGA';
   }
+  normalizeOfficialSiteContacts(merged);
   // Ne jamais exposer les métadonnées techniques d'initialisation dans l'API publique
   delete merged.demo_seeded_at;
   delete merged.demo_seed_version;
