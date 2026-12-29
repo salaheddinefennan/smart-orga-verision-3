@@ -269,6 +269,7 @@ export function initDatabase(): void {
       trip_title TEXT NOT NULL DEFAULT '',
       rating INTEGER NOT NULL DEFAULT 5 CHECK (rating BETWEEN 1 AND 5),
       comment TEXT NOT NULL,
+      photo_url TEXT NOT NULL DEFAULT '',
       published_date TEXT NOT NULL DEFAULT '',
       is_verified INTEGER NOT NULL DEFAULT 1,
       is_published INTEGER NOT NULL DEFAULT 1,
@@ -316,6 +317,13 @@ export function initDatabase(): void {
     .all() as Array<{ name: string }>;
   if (!homepageColumns.some((col) => col.name === 'mobile_hero_image_url')) {
     db.exec("ALTER TABLE homepage_settings ADD COLUMN mobile_hero_image_url TEXT NOT NULL DEFAULT ''");
+  }
+
+  const testimonialColumns = db
+    .prepare('PRAGMA table_info(testimonials)')
+    .all() as Array<{ name: string }>;
+  if (!testimonialColumns.some((col) => col.name === 'photo_url')) {
+    db.exec("ALTER TABLE testimonials ADD COLUMN photo_url TEXT NOT NULL DEFAULT ''");
   }
 
   const tripColumns = db.prepare('PRAGMA table_info(trips)').all() as Array<{ name: string }>;

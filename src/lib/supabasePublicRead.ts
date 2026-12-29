@@ -483,6 +483,13 @@ export async function fetchSupabaseBootstrap(opts?: {
   const mobileHeroColumnReady = homeRow
     ? Object.prototype.hasOwnProperty.call(homeRow, 'mobile_hero_image_url')
     : true;
+  const testimonialPhotoColumnReady =
+    (testRes.data ?? []).length > 0
+      ? Object.prototype.hasOwnProperty.call(
+          testRes.data![0] as Record<string, unknown>,
+          'photo_url'
+        )
+      : true;
 
   return {
     siteSettings: sanitizePublicSiteSettings(
@@ -497,6 +504,7 @@ export async function fetchSupabaseBootstrap(opts?: {
     })),
     customSectionsTableReady,
     mobileHeroColumnReady,
+    testimonialPhotoColumnReady,
     categories: (catRes.data ?? []).map((c) => ({
       id: Number(c.id),
       title: replaceOldBrandText(c.title),
@@ -515,6 +523,7 @@ export async function fetchSupabaseBootstrap(opts?: {
       trip_title: replaceOldBrandText(t.trip_title),
       rating: Number(t.rating ?? 5),
       comment: replaceOldBrandText(t.comment),
+      photo_url: String((t as Record<string, unknown>).photo_url ?? ''),
       published_date: String(t.published_date ?? ''),
       is_verified: Boolean(t.is_verified),
       is_published: Boolean(t.is_published),

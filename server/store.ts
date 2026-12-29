@@ -485,6 +485,11 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
       ? Object.prototype.hasOwnProperty.call(homeRow, 'mobile_hero_image_url')
       : true;
 
+    const testimonialPhotoColumnReady =
+      (testRes.data ?? []).length > 0
+        ? Object.prototype.hasOwnProperty.call(testRes.data![0] as Record<string, unknown>, 'photo_url')
+        : true;
+
     return {
       siteSettings,
       homepageSettings,
@@ -492,6 +497,7 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
       customSections,
       customSectionsTableReady,
       mobileHeroColumnReady,
+      testimonialPhotoColumnReady,
       categories: (catRes.data ?? []).map((c) => ({
         ...c,
         is_active: Boolean(c.is_active),
@@ -500,6 +506,7 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
       })),
       testimonials: (testRes.data ?? []).map((t) => ({
         ...t,
+        photo_url: String((t as Record<string, unknown>).photo_url ?? ''),
         is_verified: Boolean(t.is_verified),
         is_published: Boolean(t.is_published),
         is_demo: Boolean(t.is_demo),
@@ -556,6 +563,7 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
     .all()
     .map((t: Record<string, unknown>) => ({
       ...t,
+      photo_url: String(t.photo_url ?? ''),
       is_verified: Boolean(t.is_verified),
       is_published: Boolean(t.is_published),
     }));
@@ -669,6 +677,8 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
     homepageSections,
     customSections,
     customSectionsTableReady: true,
+    mobileHeroColumnReady: true,
+    testimonialPhotoColumnReady: true,
     categories,
     testimonials,
     team,
@@ -2243,6 +2253,33 @@ export async function deleteAdminBooking(id: number): Promise<void> {
 // =============================================================================
 // TESTIMONIALS ADMIN
 // =============================================================================
+function isMissingTestimonialPhotoColumnError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; message?: string; details?: string };
+  const code = String(e.code ?? '');
+  const msg = `${e.message ?? ''} ${e.details ?? ''}`.toLowerCase();
+  return (code === 'PGRST204' || code === '42703') && msg.includes('photo_url');
+}
+
+const MISSING_TESTIMONIAL_PHOTO_MESSAGE =
+  "Impossible d'enregistrer la photo du client : la colonne photo_url est absente de la table testimonials dans Supabase.";
+const MISSING_TESTIMONIAL_PHOTO_DETAIL =
+  "Exécutez le fichier supabase/migrations/010_testimonial_photo.sql dans l'éditeur SQL Supabase, puis réessayez.";
+
+function validateOptionalPhotoUrl(raw: unknown, label: string): string {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return '';
+  const safe = sanitizeOptionalImageUrl(trimmed);
+  if (!safe) {
+    throw new StoreError(
+      `L'URL de ${label} est invalide.`,
+      400,
+      'Importez une image au format JPG, PNG ou WebP.'
+    );
+  }
+  return safe;
+}
+
 export async function listAdminTestimonials() {
   const supabase = getSupabaseAdmin();
   if (supabase) {
@@ -2254,6 +2291,7 @@ export async function listAdminTestimonials() {
     if (error) throw error;
     return (data ?? []).map((t) => ({
       ...t,
+      photo_url: String((t as Record<string, unknown>).photo_url ?? ''),
       is_verified: Boolean(t.is_verified),
       is_published: Boolean(t.is_published),
     }));
@@ -2263,6 +2301,7 @@ export async function listAdminTestimonials() {
     .all()
     .map((t: Record<string, unknown>) => ({
       ...t,
+      photo_url: String(t.photo_url ?? ''),
       is_verified: Boolean(t.is_verified),
       is_published: Boolean(t.is_published),
     }));
@@ -2272,29 +2311,53 @@ export async function createAdminTestimonial(b: Record<string, unknown>): Promis
   const pubDate =
     String(b.published_date ?? '').trim() ||
     new Intl.DateTimeFormat('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }).format(new Date());
+  const nextPhotoUrl = validateOptionalPhotoUrl(b.photo_url, 'la photo du client');
+
   const supabase = getSupabaseAdmin();
   if (supabase) {
-    const { data, error } = await supabase
+    const payload: Record<string, unknown> = {
+      author_name: String(b.author_name ?? '').trim(),
+      author_city: String(b.author_city ?? '').trim(),
+      trip_title: String(b.trip_title ?? '').trim(),
+      rating: Math.min(5, Math.max(1, Number(b.rating ?? 5) || 5)),
+      comment: String(b.comment ?? '').trim(),
+      photo_url: nextPhotoUrl,
+      published_date: pubDate,
+      is_verified: b.is_verified !== false,
+      is_published: b.is_published !== false,
+      sort_order: Number(b.sort_order ?? 0),
+    };
+    let { data, error } = await supabase
       .from('testimonials')
-      .insert({
-        author_name: String(b.author_name ?? '').trim(),
-        author_city: String(b.author_city ?? '').trim(),
-        trip_title: String(b.trip_title ?? '').trim(),
-        rating: Math.min(5, Math.max(1, Number(b.rating ?? 5) || 5)),
-        comment: String(b.comment ?? '').trim(),
-        published_date: pubDate,
-        is_verified: b.is_verified !== false,
-        is_published: b.is_published !== false,
-        sort_order: Number(b.sort_order ?? 0),
-      })
+      .insert(payload)
       .select('id')
       .single();
+
+    if (error && isMissingTestimonialPhotoColumnError(error)) {
+      if (nextPhotoUrl !== '') {
+        throw new StoreError(
+          MISSING_TESTIMONIAL_PHOTO_MESSAGE,
+          409,
+          MISSING_TESTIMONIAL_PHOTO_DETAIL
+        );
+      }
+      const { photo_url: _omit, ...fallbackPayload } = payload;
+      void _omit;
+      const retry = await supabase
+        .from('testimonials')
+        .insert(fallbackPayload)
+        .select('id')
+        .single();
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) throw error;
-    return Number(data.id);
+    return Number(data!.id);
   }
   const r = db
     .prepare(
-      'INSERT INTO testimonials (author_name, author_city, trip_title, rating, comment, published_date, is_verified, is_published, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO testimonials (author_name, author_city, trip_title, rating, comment, photo_url, published_date, is_verified, is_published, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     )
     .run(
       String(b.author_name ?? '').trim(),
@@ -2302,6 +2365,7 @@ export async function createAdminTestimonial(b: Record<string, unknown>): Promis
       String(b.trip_title ?? '').trim(),
       Math.min(5, Math.max(1, Number(b.rating ?? 5) || 5)),
       String(b.comment ?? '').trim(),
+      nextPhotoUrl,
       pubDate,
       b.is_verified === false ? 0 : 1,
       b.is_published === false ? 0 : 1,
@@ -2311,34 +2375,100 @@ export async function createAdminTestimonial(b: Record<string, unknown>): Promis
 }
 
 export async function updateAdminTestimonial(id: number, b: Record<string, unknown>): Promise<boolean> {
+  const hasPhotoField = Object.prototype.hasOwnProperty.call(b, 'photo_url');
+  const nextPhotoUrl = hasPhotoField
+    ? validateOptionalPhotoUrl(b.photo_url, 'la photo du client')
+    : '';
+
   const supabase = getSupabaseAdmin();
   if (supabase) {
-    const { data, error } = await supabase
+    let prevPhotoUrl = '';
+    let photoColumnReady = true;
+    if (hasPhotoField) {
+      const { data: prevRow, error: prevErr } = await supabase
+        .from('testimonials')
+        .select('photo_url')
+        .eq('id', id)
+        .maybeSingle();
+      if (prevErr && isMissingTestimonialPhotoColumnError(prevErr)) {
+        photoColumnReady = false;
+        if (nextPhotoUrl !== '') {
+          throw new StoreError(
+            MISSING_TESTIMONIAL_PHOTO_MESSAGE,
+            409,
+            MISSING_TESTIMONIAL_PHOTO_DETAIL
+          );
+        }
+      } else if (prevErr) {
+        throw prevErr;
+      } else if (prevRow) {
+        prevPhotoUrl = String((prevRow as Record<string, unknown>).photo_url ?? '');
+      }
+    }
+
+    const payload: Record<string, unknown> = {
+      author_name: String(b.author_name ?? '').trim(),
+      author_city: String(b.author_city ?? '').trim(),
+      trip_title: String(b.trip_title ?? '').trim(),
+      rating: Math.min(5, Math.max(1, Number(b.rating ?? 5) || 5)),
+      comment: String(b.comment ?? '').trim(),
+      published_date: String(b.published_date ?? '').trim(),
+      is_verified: Boolean(b.is_verified),
+      is_published: Boolean(b.is_published),
+      sort_order: Number(b.sort_order ?? 0),
+    };
+    if (hasPhotoField && photoColumnReady) {
+      payload.photo_url = nextPhotoUrl;
+    }
+
+    let { data, error } = await supabase
       .from('testimonials')
-      .update({
-        author_name: String(b.author_name ?? '').trim(),
-        author_city: String(b.author_city ?? '').trim(),
-        trip_title: String(b.trip_title ?? '').trim(),
-        rating: Math.min(5, Math.max(1, Number(b.rating ?? 5) || 5)),
-        comment: String(b.comment ?? '').trim(),
-        published_date: String(b.published_date ?? '').trim(),
-        is_verified: Boolean(b.is_verified),
-        is_published: Boolean(b.is_published),
-        sort_order: Number(b.sort_order ?? 0),
-      })
+      .update(payload)
       .eq('id', id)
       .select('id');
+
+    if (error && hasPhotoField && photoColumnReady && isMissingTestimonialPhotoColumnError(error)) {
+      photoColumnReady = false;
+      if (nextPhotoUrl !== '') {
+        throw new StoreError(
+          MISSING_TESTIMONIAL_PHOTO_MESSAGE,
+          409,
+          MISSING_TESTIMONIAL_PHOTO_DETAIL
+        );
+      }
+      const { photo_url: _omit, ...fallbackPayload } = payload;
+      void _omit;
+      const retry = await supabase
+        .from('testimonials')
+        .update(fallbackPayload)
+        .eq('id', id)
+        .select('id');
+      data = retry.data;
+      error = retry.error;
+    }
+
     if (error) throw error;
-    return (data ?? []).length > 0;
+    const updated = (data ?? []).length > 0;
+    if (updated && hasPhotoField && photoColumnReady && prevPhotoUrl && prevPhotoUrl !== nextPhotoUrl) {
+      await removeUnreferencedStorageUrls([prevPhotoUrl]);
+    }
+    return updated;
   }
+
+  const prevRow = db
+    .prepare('SELECT photo_url FROM testimonials WHERE id = ?')
+    .get(id) as { photo_url?: string } | undefined;
+  const photoToSave = hasPhotoField ? nextPhotoUrl : String(prevRow?.photo_url ?? '');
+
   const r = db.prepare(
-    'UPDATE testimonials SET author_name = ?, author_city = ?, trip_title = ?, rating = ?, comment = ?, published_date = ?, is_verified = ?, is_published = ?, sort_order = ? WHERE id = ?'
+    'UPDATE testimonials SET author_name = ?, author_city = ?, trip_title = ?, rating = ?, comment = ?, photo_url = ?, published_date = ?, is_verified = ?, is_published = ?, sort_order = ? WHERE id = ?'
   ).run(
     String(b.author_name ?? '').trim(),
     String(b.author_city ?? '').trim(),
     String(b.trip_title ?? '').trim(),
     Math.min(5, Math.max(1, Number(b.rating ?? 5) || 5)),
     String(b.comment ?? '').trim(),
+    photoToSave,
     String(b.published_date ?? '').trim(),
     b.is_verified ? 1 : 0,
     b.is_published ? 1 : 0,
@@ -2351,8 +2481,20 @@ export async function updateAdminTestimonial(id: number, b: Record<string, unkno
 export async function deleteAdminTestimonial(id: number): Promise<void> {
   const supabase = getSupabaseAdmin();
   if (supabase) {
+    let prevPhotoUrl = '';
+    const { data: prevRow, error: prevErr } = await supabase
+      .from('testimonials')
+      .select('photo_url')
+      .eq('id', id)
+      .maybeSingle();
+    if (!prevErr && prevRow) {
+      prevPhotoUrl = String((prevRow as Record<string, unknown>).photo_url ?? '');
+    }
     const { error } = await supabase.from('testimonials').delete().eq('id', id);
     if (error) throw error;
+    if (prevPhotoUrl) {
+      await removeUnreferencedStorageUrls([prevPhotoUrl]);
+    }
     return;
   }
   db.prepare('DELETE FROM testimonials WHERE id = ?').run(id);

@@ -161,13 +161,14 @@ export async function removeUnreferencedStorageUrls(
   if (candidateExactPaths.size === 0) return [];
 
   try {
-    const [siteRes, homeRes, catRes, imgRes, dayRes, teamRes, igRes] = await Promise.all([
+    const [siteRes, homeRes, catRes, imgRes, dayRes, teamRes, testRes, igRes] = await Promise.all([
       supabase.from('site_settings').select('logo_url'),
       supabase.from('homepage_settings').select('mobile_hero_image_url'),
       supabase.from('trip_categories').select('image_url'),
       supabase.from('trip_images').select('url_thumb, url_card, url_large'),
       supabase.from('trip_itinerary_days').select('image_url'),
       supabase.from('team_members').select('photo_url'),
+      supabase.from('testimonials').select('photo_url'),
       supabase.from('instagram_posts').select('image_url'),
     ]);
 
@@ -179,6 +180,14 @@ export async function removeUnreferencedStorageUrls(
       return (code === '42703' || code === 'PGRST204') && msg.includes('mobile_hero_image_url');
     })();
 
+    const isMissingTestimonialPhotoCol = (() => {
+      const err = testRes.error;
+      if (!err) return false;
+      const code = String(err.code ?? '');
+      const msg = `${err.message ?? ''} ${err.details ?? ''}`.toLowerCase();
+      return (code === '42703' || code === 'PGRST204') && msg.includes('photo_url');
+    })();
+
     const refError =
       siteRes.error ||
       (isMissingMobileHeroCol ? null : homeRes.error) ||
@@ -186,6 +195,7 @@ export async function removeUnreferencedStorageUrls(
       imgRes.error ||
       dayRes.error ||
       teamRes.error ||
+      (isMissingTestimonialPhotoCol ? null : testRes.error) ||
       igRes.error;
     if (refError) {
       // Par sécurité absolue : ne supprimer aucun fichier si la vérification des références échoue
@@ -218,6 +228,9 @@ export async function removeUnreferencedStorageUrls(
     }
     for (const r of dayRes.data ?? []) registerRef(r.image_url);
     for (const r of teamRes.data ?? []) registerRef(r.photo_url);
+    if (!isMissingTestimonialPhotoCol) {
+      for (const r of testRes.data ?? []) registerRef((r as Record<string, unknown>).photo_url);
+    }
     for (const r of igRes.data ?? []) registerRef(r.image_url);
 
     const toDelete = new Set<string>();

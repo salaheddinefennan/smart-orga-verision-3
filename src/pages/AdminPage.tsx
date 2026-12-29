@@ -39,6 +39,7 @@ import { TripEditorModal } from '../components/admin/TripEditorModal';
 import { BrandLogo } from '../components/BrandLogo';
 import { SafeImage } from '../components/SafeImage';
 import { TeamMemberAvatar, getSafeExternalInstagramUrl } from '../components/TeamMemberModal';
+import { TestimonialAvatar } from '../components/TestimonialAvatar';
 import { FR_LOCALE } from '../i18n/fr';
 import {
   getSupabaseBrowserClient,
@@ -174,6 +175,24 @@ export function AdminPage({
   const [newTestCity, setNewTestCity] = useState('');
   const [newTestTrip, setNewTestTrip] = useState('');
   const [newTestComment, setNewTestComment] = useState('');
+  const [newTestPhotoUrl, setNewTestPhotoUrl] = useState('');
+  const [newTestPhotoUploading, setNewTestPhotoUploading] = useState(false);
+  const [newTestSaving, setNewTestSaving] = useState(false);
+  const [editingTestId, setEditingTestId] = useState<number | null>(null);
+  const [editTestDraft, setEditTestDraft] = useState<{
+    author_name: string;
+    author_city: string;
+    trip_title: string;
+    rating: number;
+    comment: string;
+    photo_url: string;
+    published_date: string;
+    is_verified: boolean;
+    is_published: boolean;
+    sort_order: number;
+  } | null>(null);
+  const [editTestPhotoUploading, setEditTestPhotoUploading] = useState(false);
+  const [editTestSaving, setEditTestSaving] = useState(false);
 
   const clearExpiredSession = useCallback(async () => {
     if (authMode === 'supabase') {
@@ -222,6 +241,7 @@ export function AdminPage({
   const draftMobileHeroUrl = (homeDraft.mobile_hero_image_url || '').trim();
   const mobileHeroHasUnsavedChange = draftMobileHeroUrl !== savedMobileHeroUrl;
   const mobileHeroColumnReady = bootstrap.mobileHeroColumnReady !== false;
+  const testimonialPhotoColumnReady = bootstrap.testimonialPhotoColumnReady !== false;
 
   useEffect(() => {
     setHomeDraft(bootstrap.homepageSettings);
@@ -561,6 +581,15 @@ export function AdminPage({
       showToast(`Erreur réseau lors du téléversement de « ${file.name} ».`, 'error');
       return null;
     }
+  };
+
+  const handleTestimonialPhotoUpload = async (file: File): Promise<string | null> => {
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      showToast('Format non supporté. Utilisez JPG, PNG ou WebP.', 'error');
+      return null;
+    }
+    return uploadSingleImage(file, 'card');
   };
 
   if (!authChecked) {
@@ -2146,29 +2175,127 @@ export function AdminPage({
           {/* 6. TÉMOIGNAGES */}
           {activeSection === 'testimonials' && (
             <div className="space-y-6">
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
-                <h2 className="font-display font-bold text-sm text-slate-900">Ajouter un avis client</h2>
+              {!testimonialPhotoColumnReady && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5 leading-relaxed">
+                    <p className="font-bold">Migration SQL requise dans Supabase</p>
+                    <p>
+                      La colonne <code>photo_url</code> est absente de la table{' '}
+                      <code>testimonials</code>. Exécutez{' '}
+                      <code>supabase/migrations/010_testimonial_photo.sql</code> dans
+                      l&apos;éditeur SQL Supabase afin que les photos de profil des clients
+                      puissent être enregistrées et affichées sur le site.
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4">
+                <h2 className="font-display font-bold text-sm text-slate-900">
+                  Ajouter un avis client
+                </h2>
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                  <div className="relative shrink-0">
+                    <TestimonialAvatar
+                      name={newTestAuthor}
+                      photoUrl={newTestPhotoUrl}
+                      colorSeed={testimonials.length}
+                      sizeClass="w-14 h-14"
+                      textClass="text-sm"
+                    />
+                    {newTestPhotoUploading && (
+                      <div className="absolute inset-0 rounded-full bg-slate-900/55 flex items-center justify-center">
+                        <Loader2 className="w-5 h-5 text-white animate-spin" />
+                      </div>
+                    )}
+                  </div>
+                  <div className="space-y-1.5 min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-slate-800">
+                      Photo du client (optionnelle)
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
+                          isPreviewLocked || newTestPhotoUploading
+                            ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                            : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer'
+                        }`}
+                      >
+                        <ImagePlus className="w-3.5 h-3.5" />
+                        <span>
+                          {newTestPhotoUploading
+                            ? 'Téléversement...'
+                            : newTestPhotoUrl
+                              ? 'Remplacer la photo'
+                              : 'Importer une photo'}
+                        </span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="sr-only"
+                          disabled={isPreviewLocked || newTestPhotoUploading}
+                          onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            setNewTestPhotoUploading(true);
+                            try {
+                              const url = await handleTestimonialPhotoUpload(file);
+                              if (url) {
+                                setNewTestPhotoUrl(url);
+                                showToast('Photo du client importée — cliquez sur Ajouter l\'avis pour enregistrer.');
+                              }
+                            } finally {
+                              setNewTestPhotoUploading(false);
+                            }
+                          }}
+                        />
+                      </label>
+                      {newTestPhotoUrl && (
+                        <button
+                          type="button"
+                          disabled={isPreviewLocked || newTestPhotoUploading}
+                          onClick={() => setNewTestPhotoUrl('')}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-white text-red-600 text-xs font-semibold hover:bg-red-50 disabled:opacity-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Supprimer</span>
+                        </button>
+                      )}
+                    </div>
+                    <p className="text-[11px] text-slate-500">
+                      Formats acceptés : JPG, PNG, WebP. Sans photo, les initiales du client
+                      sont affichées automatiquement.
+                    </p>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input
                     type="text"
                     placeholder="Nom du client *"
                     value={newTestAuthor}
                     onChange={(e) => setNewTestAuthor(e.target.value)}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    disabled={isPreviewLocked}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
                   />
                   <input
                     type="text"
                     placeholder="Ville"
                     value={newTestCity}
                     onChange={(e) => setNewTestCity(e.target.value)}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    disabled={isPreviewLocked}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
                   />
                   <input
                     type="text"
                     placeholder="Voyage effectué"
                     value={newTestTrip}
                     onChange={(e) => setNewTestTrip(e.target.value)}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    disabled={isPreviewLocked}
+                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
                   />
                 </div>
                 <textarea
@@ -2176,117 +2303,447 @@ export function AdminPage({
                   placeholder="Commentaire du voyageur *"
                   value={newTestComment}
                   onChange={(e) => setNewTestComment(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  disabled={isPreviewLocked}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
                 />
                 <button
                   type="button"
+                  disabled={isPreviewLocked || newTestPhotoUploading || newTestSaving}
                   onClick={async () => {
                     if (!newTestAuthor.trim() || !newTestComment.trim()) {
                       showToast('Veuillez saisir le nom du client et le commentaire.', 'error');
                       return;
                     }
-                    const ok = await adminRequest('/api/admin/testimonials', {
-                      method: 'POST',
-                      headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${adminToken}`,
-                      },
-                      body: JSON.stringify({
-                        author_name: newTestAuthor,
-                        author_city: newTestCity,
-                        trip_title: newTestTrip,
-                        comment: newTestComment,
-                        rating: 5,
-                        is_published: true,
-                      }),
-                    });
-                    if (!ok) return;
-                    setNewTestAuthor('');
-                    setNewTestCity('');
-                    setNewTestTrip('');
-                    setNewTestComment('');
-                    await loadAdminData(adminToken);
-                    await onRefreshBootstrap();
-                    showToast('Avis client ajouté avec succès !');
+                    if (newTestPhotoUrl && !testimonialPhotoColumnReady) {
+                      showToast(
+                        "La colonne photo_url n'existe pas encore dans Supabase.",
+                        'error',
+                        "Exécutez supabase/migrations/010_testimonial_photo.sql dans l'éditeur SQL Supabase."
+                      );
+                      return;
+                    }
+                    setNewTestSaving(true);
+                    try {
+                      const ok = await adminRequest('/api/admin/testimonials', {
+                        method: 'POST',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${adminToken}`,
+                        },
+                        body: JSON.stringify({
+                          author_name: newTestAuthor,
+                          author_city: newTestCity,
+                          trip_title: newTestTrip,
+                          comment: newTestComment,
+                          photo_url: newTestPhotoUrl,
+                          rating: 5,
+                          is_published: true,
+                        }),
+                      });
+                      if (!ok) return;
+                      setNewTestAuthor('');
+                      setNewTestCity('');
+                      setNewTestTrip('');
+                      setNewTestComment('');
+                      setNewTestPhotoUrl('');
+                      await loadAdminData(adminToken);
+                      await onRefreshBootstrap();
+                      showToast('Avis client ajouté avec succès !');
+                    } finally {
+                      setNewTestSaving(false);
+                    }
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold hover:bg-[#234f6e] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  Ajouter l&apos;avis
+                  {newTestSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>{newTestSaving ? 'Enregistrement...' : "Ajouter l'avis"}</span>
                 </button>
               </div>
 
               <div className="space-y-3">
-                {testimonials.map((t) => (
-                  <div
-                    key={t.id}
-                    className="p-4 rounded-2xl bg-white border border-slate-200 flex items-start justify-between gap-4"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-slate-900">{t.author_name}</span>
-                        {t.is_demo && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-semibold">
-                            Démo
-                          </span>
-                        )}
-                        <span className="inline-flex items-center text-amber-500 text-xs">
-                          <Star className="w-3.5 h-3.5 fill-amber-400 mr-0.5" />
-                          {t.rating}
-                        </span>
-                        <span className="text-xs text-slate-400">
-                          {[t.author_city, t.trip_title].filter(Boolean).join(' · ')}
-                        </span>
+                {testimonials.map((t, idx) => {
+                  const isEditing = editingTestId === t.id && editTestDraft !== null;
+                  if (isEditing && editTestDraft) {
+                    const prevPhotoUrl = (t.photo_url || '').trim();
+                    const nextPhotoUrl = editTestDraft.photo_url.trim();
+                    return (
+                      <div
+                        key={t.id}
+                        className="p-4 sm:p-5 rounded-2xl bg-white border-2 border-[#2C6289]/30 shadow-xs space-y-4"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="font-display font-bold text-sm text-slate-900">
+                            Modifier l&apos;avis de {t.author_name}
+                          </h3>
+                          <button
+                            type="button"
+                            disabled={editTestSaving || editTestPhotoUploading}
+                            onClick={() => {
+                              setEditingTestId(null);
+                              setEditTestDraft(null);
+                            }}
+                            className="text-xs font-semibold text-slate-500 hover:text-slate-700 disabled:opacity-50"
+                          >
+                            Annuler
+                          </button>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                          <div className="relative shrink-0">
+                            <TestimonialAvatar
+                              name={editTestDraft.author_name}
+                              photoUrl={editTestDraft.photo_url}
+                              colorSeed={idx}
+                              sizeClass="w-14 h-14"
+                              textClass="text-sm"
+                            />
+                            {editTestPhotoUploading && (
+                              <div className="absolute inset-0 rounded-full bg-slate-900/55 flex items-center justify-center">
+                                <Loader2 className="w-5 h-5 text-white animate-spin" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="space-y-1.5 min-w-0 flex-1">
+                            <p className="text-xs font-semibold text-slate-800">
+                              Photo du client (optionnelle)
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
+                                  isPreviewLocked || editTestPhotoUploading
+                                    ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer'
+                                }`}
+                              >
+                                <ImagePlus className="w-3.5 h-3.5" />
+                                <span>
+                                  {editTestPhotoUploading
+                                    ? 'Téléversement...'
+                                    : editTestDraft.photo_url
+                                      ? 'Remplacer la photo'
+                                      : 'Importer une photo'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp"
+                                  className="sr-only"
+                                  disabled={isPreviewLocked || editTestPhotoUploading}
+                                  onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (!file) return;
+                                    setEditTestPhotoUploading(true);
+                                    try {
+                                      const url = await handleTestimonialPhotoUpload(file);
+                                      if (url) {
+                                        setEditTestDraft((prev) =>
+                                          prev ? { ...prev, photo_url: url } : prev
+                                        );
+                                        showToast(
+                                          'Nouvelle photo prête — cliquez sur Enregistrer pour confirmer.'
+                                        );
+                                      }
+                                    } finally {
+                                      setEditTestPhotoUploading(false);
+                                    }
+                                  }}
+                                />
+                              </label>
+                              {editTestDraft.photo_url && (
+                                <button
+                                  type="button"
+                                  disabled={isPreviewLocked || editTestPhotoUploading}
+                                  onClick={() =>
+                                    setEditTestDraft((prev) =>
+                                      prev ? { ...prev, photo_url: '' } : prev
+                                    )
+                                  }
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-white text-red-600 text-xs font-semibold hover:bg-red-50 disabled:opacity-50"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Supprimer</span>
+                                </button>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-500">
+                              JPG, PNG ou WebP. Supprimer la photo rétablit automatiquement les
+                              initiales du client.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                          <input
+                            type="text"
+                            placeholder="Nom du client *"
+                            value={editTestDraft.author_name}
+                            onChange={(e) =>
+                              setEditTestDraft((prev) =>
+                                prev ? { ...prev, author_name: e.target.value } : prev
+                              )
+                            }
+                            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Ville"
+                            value={editTestDraft.author_city}
+                            onChange={(e) =>
+                              setEditTestDraft((prev) =>
+                                prev ? { ...prev, author_city: e.target.value } : prev
+                              )
+                            }
+                            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Voyage effectué"
+                            value={editTestDraft.trip_title}
+                            onChange={(e) =>
+                              setEditTestDraft((prev) =>
+                                prev ? { ...prev, trip_title: e.target.value } : prev
+                              )
+                            }
+                            className="rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                          />
+                          <select
+                            value={editTestDraft.rating}
+                            onChange={(e) =>
+                              setEditTestDraft((prev) =>
+                                prev ? { ...prev, rating: Number(e.target.value) } : prev
+                              )
+                            }
+                            className="rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
+                          >
+                            {[5, 4, 3, 2, 1].map((n) => (
+                              <option key={n} value={n}>
+                                {n} étoile{n > 1 ? 's' : ''}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <textarea
+                          rows={3}
+                          placeholder="Commentaire du voyageur *"
+                          value={editTestDraft.comment}
+                          onChange={(e) =>
+                            setEditTestDraft((prev) =>
+                              prev ? { ...prev, comment: e.target.value } : prev
+                            )
+                          }
+                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={isPreviewLocked || editTestPhotoUploading || editTestSaving}
+                            onClick={async () => {
+                              if (
+                                !editTestDraft.author_name.trim() ||
+                                !editTestDraft.comment.trim()
+                              ) {
+                                showToast(
+                                  'Veuillez saisir le nom du client et le commentaire.',
+                                  'error'
+                                );
+                                return;
+                              }
+                              if (
+                                nextPhotoUrl &&
+                                nextPhotoUrl !== prevPhotoUrl &&
+                                !testimonialPhotoColumnReady
+                              ) {
+                                showToast(
+                                  "La colonne photo_url n'existe pas encore dans Supabase.",
+                                  'error',
+                                  "Exécutez supabase/migrations/010_testimonial_photo.sql dans l'éditeur SQL Supabase."
+                                );
+                                return;
+                              }
+                              const onlyPhotoChanged =
+                                nextPhotoUrl !== prevPhotoUrl &&
+                                editTestDraft.author_name.trim() === t.author_name.trim() &&
+                                editTestDraft.author_city.trim() === (t.author_city || '').trim() &&
+                                editTestDraft.trip_title.trim() === (t.trip_title || '').trim() &&
+                                editTestDraft.comment.trim() === t.comment.trim() &&
+                                editTestDraft.rating === t.rating;
+
+                              setEditTestSaving(true);
+                              try {
+                                const ok = await adminRequest(
+                                  `/api/admin/testimonials/${t.id}`,
+                                  {
+                                    method: 'PUT',
+                                    headers: {
+                                      'Content-Type': 'application/json',
+                                      Authorization: `Bearer ${adminToken}`,
+                                    },
+                                    body: JSON.stringify({
+                                      author_name: editTestDraft.author_name,
+                                      author_city: editTestDraft.author_city,
+                                      trip_title: editTestDraft.trip_title,
+                                      rating: editTestDraft.rating,
+                                      comment: editTestDraft.comment,
+                                      photo_url: editTestDraft.photo_url,
+                                      published_date: editTestDraft.published_date,
+                                      is_verified: editTestDraft.is_verified,
+                                      is_published: editTestDraft.is_published,
+                                      sort_order: editTestDraft.sort_order,
+                                    }),
+                                  }
+                                );
+                                if (!ok) return;
+                                setEditingTestId(null);
+                                setEditTestDraft(null);
+                                await loadAdminData(adminToken);
+                                await onRefreshBootstrap();
+                                if (onlyPhotoChanged) {
+                                  showToast(
+                                    nextPhotoUrl
+                                      ? 'Photo du client mise à jour avec succès !'
+                                      : 'Photo supprimée — initiales rétablies !'
+                                  );
+                                } else {
+                                  showToast('Avis client modifié avec succès !');
+                                }
+                              } finally {
+                                setEditTestSaving(false);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold hover:bg-[#234f6e] disabled:opacity-50"
+                          >
+                            {editTestSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                            <span>{editTestSaving ? 'Enregistrement...' : 'Enregistrer'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={editTestSaving || editTestPhotoUploading}
+                            onClick={() => {
+                              setEditingTestId(null);
+                              setEditTestDraft(null);
+                            }}
+                            className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50"
+                          >
+                            Annuler
+                          </button>
+                        </div>
                       </div>
-                      <p className="text-xs text-slate-600">{t.comment}</p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const ok = await adminRequest(`/api/admin/testimonials/${t.id}`, {
-                            method: 'PUT',
-                            headers: {
-                              'Content-Type': 'application/json',
-                              Authorization: `Bearer ${adminToken}`,
-                            },
-                            body: JSON.stringify({ ...t, is_published: !t.is_published }),
-                          });
-                          if (!ok) return;
-                          await loadAdminData(adminToken);
-                          await onRefreshBootstrap();
-                          showToast(
+                    );
+                  }
+
+                  return (
+                    <div
+                      key={t.id}
+                      className="p-4 rounded-2xl bg-white border border-slate-200 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                    >
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        <TestimonialAvatar
+                          name={t.author_name}
+                          photoUrl={t.photo_url}
+                          colorSeed={idx}
+                          sizeClass="w-11 h-11"
+                          textClass="text-[13px]"
+                        />
+                        <div className="space-y-1 min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold text-sm text-slate-900">
+                              {t.author_name}
+                            </span>
+                            {t.is_demo && (
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-semibold">
+                                Démo
+                              </span>
+                            )}
+                            <span className="inline-flex items-center text-amber-500 text-xs">
+                              <Star className="w-3.5 h-3.5 fill-amber-400 mr-0.5" />
+                              {t.rating}
+                            </span>
+                            <span className="text-xs text-slate-400">
+                              {[t.author_city, t.trip_title].filter(Boolean).join(' · ')}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600">{t.comment}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0 self-end sm:self-start">
+                        <button
+                          type="button"
+                          disabled={isPreviewLocked}
+                          onClick={() => {
+                            setEditingTestId(t.id);
+                            setEditTestDraft({
+                              author_name: t.author_name,
+                              author_city: t.author_city || '',
+                              trip_title: t.trip_title || '',
+                              rating: t.rating || 5,
+                              comment: t.comment,
+                              photo_url: t.photo_url || '',
+                              published_date: t.published_date,
+                              is_verified: t.is_verified,
+                              is_published: t.is_published,
+                              sort_order: t.sort_order ?? 0,
+                            });
+                          }}
+                          title="Modifier l'avis ou la photo"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                          <span>Modifier</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isPreviewLocked}
+                          onClick={async () => {
+                            const ok = await adminRequest(`/api/admin/testimonials/${t.id}`, {
+                              method: 'PUT',
+                              headers: {
+                                'Content-Type': 'application/json',
+                                Authorization: `Bearer ${adminToken}`,
+                              },
+                              body: JSON.stringify({ ...t, is_published: !t.is_published }),
+                            });
+                            if (!ok) return;
+                            await loadAdminData(adminToken);
+                            await onRefreshBootstrap();
+                            showToast(
+                              t.is_published
+                                ? 'Avis masqué avec succès !'
+                                : 'Avis publié avec succès !'
+                            );
+                          }}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-semibold border disabled:opacity-50 ${
                             t.is_published
-                              ? 'Avis masqué avec succès !'
-                              : 'Avis publié avec succès !'
-                          );
-                        }}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
-                          t.is_published
-                            ? 'bg-emerald-50 text-[#109E61] border-emerald-200'
-                            : 'bg-slate-100 text-slate-500 border-slate-200'
-                        }`}
-                      >
-                        {t.is_published ? 'Affiché' : 'Masqué'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const ok = await adminRequest(`/api/admin/testimonials/${t.id}`, {
-                            method: 'DELETE',
-                            headers: { Authorization: `Bearer ${adminToken}` },
-                          });
-                          if (!ok) return;
-                          await loadAdminData(adminToken);
-                          await onRefreshBootstrap();
-                          showToast('Avis supprimé avec succès !');
-                        }}
-                        className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                              ? 'bg-emerald-50 text-[#109E61] border-emerald-200'
+                              : 'bg-slate-100 text-slate-500 border-slate-200'
+                          }`}
+                        >
+                          {t.is_published ? 'Affiché' : 'Masqué'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isPreviewLocked}
+                          onClick={async () => {
+                            const ok = await adminRequest(`/api/admin/testimonials/${t.id}`, {
+                              method: 'DELETE',
+                              headers: { Authorization: `Bearer ${adminToken}` },
+                            });
+                            if (!ok) return;
+                            if (editingTestId === t.id) {
+                              setEditingTestId(null);
+                              setEditTestDraft(null);
+                            }
+                            await loadAdminData(adminToken);
+                            await onRefreshBootstrap();
+                            showToast('Avis supprimé avec succès !');
+                          }}
+                          className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg disabled:opacity-50"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

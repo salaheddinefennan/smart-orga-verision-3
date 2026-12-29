@@ -831,6 +831,13 @@ app.post('/api/admin/testimonials', requireAdmin, async (req, res) => {
     res.status(201).json({ id });
   } catch (error) {
     console.error('Create testimonial error:', error);
+    if (error instanceof StoreError) {
+      res.status(error.status).json({
+        error: error.message,
+        ...(error.detail ? { detail: error.detail } : {}),
+      });
+      return;
+    }
     res.status(500).json({ error: "Impossible d'ajouter le témoignage." });
   }
 });
@@ -855,6 +862,13 @@ app.put('/api/admin/testimonials/:id', requireAdmin, async (req, res) => {
     res.json({ ok: true });
   } catch (error) {
     console.error('Update testimonial error:', error);
+    if (error instanceof StoreError) {
+      res.status(error.status).json({
+        error: error.message,
+        ...(error.detail ? { detail: error.detail } : {}),
+      });
+      return;
+    }
     res.status(500).json({ error: 'Impossible de modifier le témoignage.' });
   }
 });

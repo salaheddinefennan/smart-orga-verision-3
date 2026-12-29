@@ -216,6 +216,7 @@ export interface Testimonial {
   trip_title: string;
   rating: number;
   comment: string;
+  photo_url?: string;
   published_date: string;
   is_verified: boolean;
   is_published: boolean;
@@ -296,6 +297,7 @@ export interface BootstrapData {
   customSections?: CustomHomepageSection[];
   customSectionsTableReady?: boolean;
   mobileHeroColumnReady?: boolean;
+  testimonialPhotoColumnReady?: boolean;
   categories: TripCategory[];
   testimonials: Testimonial[];
   team: TeamMember[];

@@ -39,6 +39,7 @@ import {
   TeamMemberModal,
   getSafeExternalInstagramUrl,
 } from '../components/TeamMemberModal';
+import { TestimonialAvatar } from '../components/TestimonialAvatar';
 import {
   DiscoveryBannerCard,
   FeaturedTripCompactCard,
@@ -1373,19 +1374,6 @@ export function HomePage({
                   className="relative flex gap-5 lg:gap-6 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory pb-1 -mx-4 px-4 scroll-pl-4 sm:mx-0 sm:px-0 sm:scroll-pl-0"
                 >
                   {testimonials.map((item, idx) => {
-                    const initials = item.author_name
-                      .split(/\s+/)
-                      .filter(Boolean)
-                      .slice(0, 2)
-                      .map((w) => w[0]?.toUpperCase())
-                      .join('');
-                    const avatarTones = [
-                      'bg-[#EDF3F7] text-[#2D73A5]',
-                      'bg-[#ECFDF5] text-[#109E61]',
-                      'bg-[#FEF3C7] text-[#B45309]',
-                      'bg-[#F3E8FF] text-[#7E22CE]',
-                    ];
-                    const avatarClass = avatarTones[idx % avatarTones.length];
                     return (
                       <article
                         key={item.id}
@@ -1420,11 +1408,13 @@ export function HomePage({
                         </div>
 
                         <div className="pt-4 flex items-center gap-3.5 mt-auto">
-                          <div
-                            className={`w-11 h-11 rounded-full font-display font-bold text-[13px] flex items-center justify-center shrink-0 ${avatarClass}`}
-                          >
-                            {initials || 'SO'}
-                          </div>
+                          <TestimonialAvatar
+                            name={item.author_name}
+                            photoUrl={item.photo_url}
+                            colorSeed={idx}
+                            sizeClass="w-11 h-11"
+                            textClass="text-[13px]"
+                          />
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-1.5 min-w-0">
                               <span className="font-display font-bold text-[14.5px] text-[#0F172B] truncate">
