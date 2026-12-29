@@ -66,10 +66,12 @@ export function FeaturedTripCompactCard({ trip, onOpenTrip }: CardNavProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-slate-500 min-w-0">
-            <span className="inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
-              <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" />
-              <span>{trip.duration_label}</span>
-            </span>
+            {trip.duration_label.trim() && (
+              <span className="inline-flex items-center gap-1 sm:gap-1.5 whitespace-nowrap">
+                <Clock className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" />
+                <span>{trip.duration_label}</span>
+              </span>
+            )}
             {compactCities && (
               <span className="inline-flex items-center gap-1 sm:gap-1.5 min-w-0 max-w-full">
                 <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-400 shrink-0" />
@@ -137,10 +139,12 @@ export function StandardTripCard({ trip, onOpenTrip }: CardNavProps) {
           </span>
         )}
 
-        <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900/80 backdrop-blur-xs text-white text-[11px] font-medium">
-          <Clock className="w-3 h-3" />
-          <span>{trip.duration_label}</span>
-        </span>
+        {trip.duration_label.trim() && (
+          <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900/80 backdrop-blur-xs text-white text-[11px] font-medium">
+            <Clock className="w-3 h-3" />
+            <span>{trip.duration_label}</span>
+          </span>
+        )}
       </div>
 
       <div className="p-3.5 sm:p-4 flex-1 flex flex-col">
@@ -256,10 +260,12 @@ export function DetailedSimilarTripCard({
           </span>
         )}
 
-        <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900/80 text-white text-[11px] font-medium">
-          <Clock className="w-3 h-3" />
-          <span>{trip.duration_label}</span>
-        </span>
+        {trip.duration_label.trim() && (
+          <span className="absolute bottom-3 right-3 inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-900/80 text-white text-[11px] font-medium">
+            <Clock className="w-3 h-3" />
+            <span>{trip.duration_label}</span>
+          </span>
+        )}
       </div>
 
       <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
@@ -276,16 +282,22 @@ export function DetailedSimilarTripCard({
             {trip.title}
           </h3>
 
-          <div className="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5 text-[12px] text-slate-600">
-            <div className="flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="font-medium text-slate-800 truncate">{trip.primary_departure_label}</span>
+          {(trip.primary_departure_label.trim() || trip.participants_range.trim()) && (
+            <div className="mt-3 p-2.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1.5 text-[12px] text-slate-600">
+              {trip.primary_departure_label.trim() && (
+                <div className="flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span className="font-medium text-slate-800 truncate">{trip.primary_departure_label}</span>
+                </div>
+              )}
+              {trip.participants_range.trim() && (
+                <div className="flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span className="truncate">{trip.participants_range}</span>
+                </div>
+              )}
             </div>
-            <div className="flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-              <span className="truncate">{trip.participants_range}</span>
-            </div>
-          </div>
+          )}
 
           {trip.highlights_preview.length > 0 && (
             <div className="mt-3 space-y-1.5">
@@ -299,7 +311,9 @@ export function DetailedSimilarTripCard({
             </div>
           )}
 
-          <p className="mt-3 text-[11.5px] text-slate-500 truncate">{trip.departure_cities}</p>
+          {trip.departure_cities.trim() && (
+            <p className="mt-3 text-[11.5px] text-slate-500 truncate">{trip.departure_cities}</p>
+          )}
         </div>
 
         <div className="pt-3 border-t border-slate-100 space-y-3">

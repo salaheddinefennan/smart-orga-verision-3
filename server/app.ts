@@ -455,6 +455,10 @@ app.post('/api/admin/trips', requireAdmin, async (req, res) => {
     const id = await saveTripRecord(payload);
     res.status(201).json({ trip: await getTripDetail(id, true) });
   } catch (error) {
+    if (error instanceof StoreError) {
+      res.status(error.status).json({ error: error.message, detail: error.detail });
+      return;
+    }
     console.error('Create trip error:', error);
     res.status(500).json({ error: 'Impossible de créer le voyage.' });
   }
@@ -475,6 +479,10 @@ app.put('/api/admin/trips/:id', requireAdmin, async (req, res) => {
     await saveTripRecord(payload, id);
     res.json({ trip: await getTripDetail(id, true) });
   } catch (error) {
+    if (error instanceof StoreError) {
+      res.status(error.status).json({ error: error.message, detail: error.detail });
+      return;
+    }
     if (error && typeof error === 'object' && 'status' in error && (error as { status?: number }).status === 404) {
       res.status(404).json({ error: 'Voyage introuvable.' });
       return;

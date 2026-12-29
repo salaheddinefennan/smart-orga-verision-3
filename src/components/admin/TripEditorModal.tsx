@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Calendar,
+  Check,
   ImagePlus,
   Plus,
   Star,
@@ -27,6 +29,13 @@ import {
   suggestRegionFromDestination,
   type DepartureMode,
 } from '../../../shared/tripSchedule';
+import {
+  DEFAULT_CANCELLATION_POLICY,
+  PRESET_DEPARTURE_CITIES,
+  formatDepartureCities,
+  formatLegacyItineraryDaysToText,
+  parseDepartureCities,
+} from '../../../shared/tripForm';
 import { SafeImage } from '../SafeImage';
 import type { ShowAdminToastFn } from './AdminToast';
 import type {
@@ -35,7 +44,6 @@ import type {
   TripDeparture,
   TripDetail,
   TripImage,
-  TripItineraryDay,
   TripPackage,
   TripSectionBlock,
 } from '../../types/travel';
@@ -56,16 +64,14 @@ const EMPTY_FORM = {
   category_id: '' as string | number,
   title: '',
   slug: '',
-  short_description: '',
-  full_description: '',
+  description: '',
   destination: '',
   region: '',
   itinerary_steps_text: '',
-  duration_label: '3 jours / 2 nuits',
-  participants_range: '1 à 40 personnes',
-  departure_cities: 'Casablanca · Rabat',
+  duration_label: '',
+  participants_range: '',
   promo_banner_text: '',
-  base_price: 990,
+  base_price: '' as string | number,
   old_price: '' as string | number,
   offer_valid_until: '',
   status: 'draft' as 'draft' | 'published',
@@ -76,7 +82,8 @@ const EMPTY_FORM = {
   sort_order: 10,
   seo_title: '',
   seo_description: '',
-  cancellation_policy: '',
+  cancellation_policy: DEFAULT_CANCELLATION_POLICY,
+  program_text: '',
 };
 
 export function TripEditorModal({
@@ -97,11 +104,20 @@ export function TripEditorModal({
   const [form, setForm] = useState(EMPTY_FORM);
   const [images, setImages] = useState<TripImage[]>([]);
   const [packages, setPackages] = useState<TripPackage[]>([]);
-  const [days, setDays] = useState<TripItineraryDay[]>([]);
   const [highlights, setHighlights] = useState<string[]>([]);
   const [inclusions, setInclusions] = useState<string[]>([]);
   const [exclusions, setExclusions] = useState<string[]>([]);
   const [sections, setSections] = useState<TripSectionBlock[]>([]);
+
+  // Villes de départ (sélection multiple + autre ville personnalisée)
+  const [selectedDepartureCities, setSelectedDepartureCities] = useState<string[]>([]);
+  const [showOtherCityInput, setShowOtherCityInput] = useState(false);
+  const [otherCityInput, setOtherCityInput] = useState('');
+
+  // Suivi migration program_text & conversion douce depuis les anciens jours
+  const [programColumnReady, setProgramColumnReady] = useState(true);
+  const [legacyProgramConverted, setLegacyProgramConverted] = useState(false);
+  const [legacyProgramInitialText, setLegacyProgramInitialText] = useState('');
 
   // Région auto-suggérée tant que l'admin n'a pas sélectionné manuellement
   const [regionManuallySet, setRegionManuallySet] = useState(false);
@@ -129,8 +145,15 @@ export function TripEditorModal({
       setForm({
         ...EMPTY_FORM,
         category_id: categories[0]?.id ?? '',
+        cancellation_policy: DEFAULT_CANCELLATION_POLICY,
       });
       setImages([]);
+      setSelectedDepartureCities([]);
+      setShowOtherCityInput(false);
+      setOtherCityInput('');
+      setProgramColumnReady(true);
+      setLegacyProgramConverted(false);
+      setLegacyProgramInitialText('');
       setDepartureMode('specific');
       setSpecificDates([]);
       setLegacyUndatedDepartures([]);
@@ -140,19 +163,7 @@ export function TripEditorModal({
       setRegionManuallySet(false);
       setRegionAutoSuggested(false);
       setLegacyRegionRaw('');
-      setPackages([
-        {
-          name: 'Formule Standard Tout Compris',
-          description: 'Transport touristique, hébergement et accompagnement.',
-          price: 990,
-          old_price: null,
-          included_services: '',
-          conditions: '',
-          is_default: true,
-          sort_order: 0,
-        },
-      ]);
-      setDays([]);
+      setPackages([]);
       setHighlights([]);
       setInclusions([]);
       setExclusions([]);
@@ -186,18 +197,30 @@ export function TripEditorModal({
         setRegionManuallySet(Boolean(normalizedRegion));
         setRegionAutoSuggested(!normalizedRegion && Boolean(fallbackRegion));
 
+        const mergedDescription = (t.full_description ?? '').trim()
+          ? t.full_description
+          : (t.short_description ?? '');
+        const existingProgramText = (t.program_text ?? '').trim();
+        const convertedLegacyText =
+          !existingProgramText && t.itinerary_days.length > 0
+            ? formatLegacyItineraryDaysToText(t.itinerary_days)
+            : '';
+        const isLegacyConverted = Boolean(!existingProgramText && convertedLegacyText);
+
+        setProgramColumnReady(t.program_column_ready !== false);
+        setLegacyProgramConverted(isLegacyConverted);
+        setLegacyProgramInitialText(isLegacyConverted ? convertedLegacyText : '');
+
         setForm({
           category_id: t.category_id ?? '',
           title: t.title,
           slug: t.slug,
-          short_description: t.short_description,
-          full_description: t.full_description,
+          description: mergedDescription,
           destination: t.destination,
           region: fallbackRegion,
           itinerary_steps_text: t.itinerary_steps.join(', '),
           duration_label: t.duration_label,
           participants_range: t.participants_range,
-          departure_cities: t.departure_cities,
           promo_banner_text: t.promo_banner_text,
           base_price: t.base_price,
           old_price: t.old_price ?? '',
@@ -210,8 +233,13 @@ export function TripEditorModal({
           sort_order: t.sort_order,
           seo_title: t.seo_title,
           seo_description: t.seo_description,
-          cancellation_policy: t.cancellation_policy,
+          cancellation_policy: t.cancellation_policy ?? '',
+          program_text: existingProgramText ? t.program_text ?? '' : convertedLegacyText,
         });
+
+        setSelectedDepartureCities(parseDepartureCities(t.departure_cities));
+        setShowOtherCityInput(false);
+        setOtherCityInput('');
 
         const savedMode = normalizeDepartureMode(t.departure_mode);
         const savedRecDays = normalizeRecurrenceDays(t.recurrence_days);
@@ -240,7 +268,6 @@ export function TripEditorModal({
 
         setImages(t.images);
         setPackages(t.packages);
-        setDays(t.itinerary_days);
         setHighlights(t.highlights.map((x) => x.label));
         setInclusions(t.inclusions.map((x) => x.label));
         setExclusions(t.exclusions.map((x) => x.label));
@@ -452,22 +479,40 @@ export function TripEditorModal({
 
     setSaving(true);
 
+    const descriptionValue = form.description.trim();
+    const programTextValue = form.program_text.trim();
+    const untouchedLegacyProgram =
+      !programColumnReady &&
+      legacyProgramConverted &&
+      programTextValue === legacyProgramInitialText.trim();
+
+    if (!programColumnReady && programTextValue && !untouchedLegacyProgram) {
+      const msg =
+        "Impossible d'enregistrer le programme : la colonne program_text est absente de la table trips dans Supabase.";
+      const detail =
+        "Exécutez le fichier supabase/migrations/011_trip_program_text.sql dans l'éditeur SQL Supabase, puis réessayez.";
+      setErrorMsg(`${msg} (${detail})`);
+      onNotify?.(msg, 'error', detail);
+      setSaving(false);
+      return;
+    }
+
     const payload = {
       category_id: form.category_id ? Number(form.category_id) : null,
       title: titleTrimmed,
       slug: form.slug.trim(),
-      short_description: form.short_description,
-      full_description: form.full_description,
+      short_description: descriptionValue,
+      full_description: descriptionValue,
       destination: destinationTrimmed,
       region: form.region,
       itinerary_steps: form.itinerary_steps_text
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
-      duration_label: form.duration_label,
-      participants_range: form.participants_range,
-      departure_cities: form.departure_cities,
-      promo_banner_text: form.promo_banner_text,
+      duration_label: form.duration_label.trim(),
+      participants_range: form.participants_range.trim(),
+      departure_cities: formatDepartureCities(selectedDepartureCities),
+      promo_banner_text: form.promo_banner_text.trim(),
       base_price: basePriceNum,
       old_price: oldPriceNum,
       offer_valid_until: form.offer_valid_until,
@@ -477,9 +522,11 @@ export function TripEditorModal({
       is_special_offer: form.is_special_offer,
       is_popular: form.is_popular,
       sort_order: Number(form.sort_order) || 0,
-      seo_title: form.seo_title,
-      seo_description: form.seo_description,
-      cancellation_policy: form.cancellation_policy,
+      seo_title: form.seo_title.trim(),
+      seo_description: form.seo_description.trim(),
+      cancellation_policy: form.cancellation_policy.trim(),
+      program_text: programTextValue,
+      preserve_legacy_itinerary_days: untouchedLegacyProgram,
       departure_mode: departureMode,
       recurrence_days: departureMode === 'recurring' ? normalizeRecurrenceDays(recurrenceDays) : [],
       recurrence_start: departureMode === 'recurring' ? recurrenceStart : '',
@@ -487,10 +534,10 @@ export function TripEditorModal({
       images: images.map((img, i) => ({ ...img, sort_order: i })),
       departures: departuresPayload,
       packages: packages.map((p, i) => ({ ...p, sort_order: i })),
-      itinerary_days: days.map((d, i) => ({ ...d, day_number: i + 1 })),
-      highlights: highlights.filter((s) => s.trim()).map((label, i) => ({ label, sort_order: i })),
-      inclusions: inclusions.filter((s) => s.trim()).map((label, i) => ({ label, sort_order: i })),
-      exclusions: exclusions.filter((s) => s.trim()).map((label, i) => ({ label, sort_order: i })),
+      itinerary_days: [],
+      highlights: highlights.filter((s) => s.trim()).map((label, i) => ({ label: label.trim(), sort_order: i })),
+      inclusions: inclusions.filter((s) => s.trim()).map((label, i) => ({ label: label.trim(), sort_order: i })),
+      exclusions: exclusions.filter((s) => s.trim()).map((label, i) => ({ label: label.trim(), sort_order: i })),
       sections: sections.map((s, i) => ({ ...s, sort_order: i })),
     };
 
@@ -557,7 +604,7 @@ export function TripEditorModal({
             { id: 'general', label: 'Général & SEO' },
             { id: 'packages', label: `Formules & Départs (${packages.length})` },
             { id: 'gallery', label: `Galerie WebP (${images.length})` },
-            { id: 'program', label: `Programme & Services (${days.length} j.)` },
+            { id: 'program', label: 'Programme & Services' },
             { id: 'blocks', label: `Blocs de contenu (${sections.length})` },
           ].map((t) => (
             <button
@@ -700,26 +747,146 @@ export function TripEditorModal({
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Villes de départ
-                        </label>
-                        <input
-                          type="text"
-                          value={form.departure_cities}
-                          onChange={(e) => setForm({ ...form, departure_cities: e.target.value })}
-                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
                           Taille du groupe
                         </label>
                         <input
                           type="text"
                           value={form.participants_range}
                           onChange={(e) => setForm({ ...form, participants_range: e.target.value })}
+                          placeholder="Ex. 1 à 40 personnes"
                           className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                         />
                       </div>
+                    </div>
+
+                    {/* Villes de départ — sélection multiple */}
+                    <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Villes de départ
+                        </label>
+                        {selectedDepartureCities.length > 0 && (
+                          <span className="text-[11px] font-medium text-[#2C6289]">
+                            {selectedDepartureCities.length} ville
+                            {selectedDepartureCities.length > 1 ? 's' : ''} sélectionnée
+                            {selectedDepartureCities.length > 1 ? 's' : ''}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2">
+                        {PRESET_DEPARTURE_CITIES.map((city) => {
+                          const isSelected = selectedDepartureCities.some(
+                            (c) => c.toLowerCase() === city.toLowerCase()
+                          );
+                          return (
+                            <button
+                              key={city}
+                              type="button"
+                              onClick={() => {
+                                setSelectedDepartureCities((prev) => {
+                                  const exists = prev.some(
+                                    (c) => c.toLowerCase() === city.toLowerCase()
+                                  );
+                                  if (exists) {
+                                    return prev.filter(
+                                      (c) => c.toLowerCase() !== city.toLowerCase()
+                                    );
+                                  }
+                                  return [...prev, city];
+                                });
+                              }}
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
+                                isSelected
+                                  ? 'bg-[#2C6289] text-white border-[#2C6289] shadow-xs'
+                                  : 'bg-white text-slate-700 border-slate-200 hover:border-[#2C6289]/50 hover:bg-[#EDF3F7]/40'
+                              }`}
+                            >
+                              {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                              <span>{city}</span>
+                            </button>
+                          );
+                        })}
+
+                        <button
+                          type="button"
+                          onClick={() => setShowOtherCityInput((prev) => !prev)}
+                          className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border border-dashed transition ${
+                            showOtherCityInput
+                              ? 'bg-[#EDF3F7] text-[#2C6289] border-[#2C6289]'
+                              : 'bg-white text-slate-600 border-slate-300 hover:border-[#2C6289] hover:text-[#2C6289]'
+                          }`}
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Autre ville</span>
+                        </button>
+                      </div>
+
+                      {showOtherCityInput && (
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            value={otherCityInput}
+                            onChange={(e) => setOtherCityInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                const clean = otherCityInput.trim();
+                                if (!clean) return;
+                                setSelectedDepartureCities((prev) =>
+                                  prev.some((c) => c.toLowerCase() === clean.toLowerCase())
+                                    ? prev
+                                    : [...prev, clean]
+                                );
+                                setOtherCityInput('');
+                              }
+                            }}
+                            placeholder="Saisir le nom d'une autre ville (ex. Tanger)"
+                            className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const clean = otherCityInput.trim();
+                              if (!clean) return;
+                              setSelectedDepartureCities((prev) =>
+                                prev.some((c) => c.toLowerCase() === clean.toLowerCase())
+                                  ? prev
+                                  : [...prev, clean]
+                              );
+                              setOtherCityInput('');
+                            }}
+                            className="px-3.5 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold hover:bg-[#234f6e] shrink-0"
+                          >
+                            Ajouter
+                          </button>
+                        </div>
+                      )}
+
+                      {selectedDepartureCities.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-2 border-t border-slate-200/80">
+                          {selectedDepartureCities.map((city) => (
+                            <span
+                              key={city}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white border border-slate-200 text-xs font-medium text-slate-700"
+                            >
+                              <span>{city}</span>
+                              <button
+                                type="button"
+                                aria-label={`Supprimer ${city}`}
+                                onClick={() =>
+                                  setSelectedDepartureCities((prev) =>
+                                    prev.filter((c) => c.toLowerCase() !== city.toLowerCase())
+                                  )
+                                }
+                                className="text-slate-400 hover:text-red-500 transition-colors"
+                              >
+                                <X className="w-3 h-3" />
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
@@ -731,7 +898,7 @@ export function TripEditorModal({
                           type="number"
                           min={0}
                           value={form.base_price}
-                          onChange={(e) => setForm({ ...form, base_price: Number(e.target.value) })}
+                          onChange={(e) => setForm({ ...form, base_price: e.target.value })}
                           className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm tabular-nums"
                         />
                       </div>
@@ -818,25 +985,14 @@ export function TripEditorModal({
 
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Description courte
+                        Description du voyage
                       </label>
                       <textarea
-                        rows={2}
-                        value={form.short_description}
-                        onChange={(e) => setForm({ ...form, short_description: e.target.value })}
-                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        Description complète
-                      </label>
-                      <textarea
-                        rows={4}
-                        value={form.full_description}
-                        onChange={(e) => setForm({ ...form, full_description: e.target.value })}
-                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                        rows={5}
+                        value={form.description}
+                        onChange={(e) => setForm({ ...form, description: e.target.value })}
+                        placeholder="Rédigez librement la description du voyage..."
+                        className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm leading-relaxed"
                       />
                     </div>
 
@@ -882,7 +1038,7 @@ export function TripEditorModal({
                               {
                                 name: '',
                                 description: '',
-                                price: form.base_price || 900,
+                                price: Number(form.base_price) || 0,
                                 old_price: null,
                                 included_services: '',
                                 conditions: '',
@@ -1364,99 +1520,43 @@ export function TripEditorModal({
 
                 {tab === 'program' && (
                   <div className="space-y-6">
-                    {/* Programme jour par jour */}
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-display font-bold text-sm text-slate-900">
-                          Programme jour par jour
-                        </h3>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDays((prev) => [
-                              ...prev,
-                              {
-                                day_number: prev.length + 1,
-                                title: '',
-                                description: '',
-                                activities: [],
-                                image_url: '',
-                              },
-                            ])
-                          }
-                          className="px-3 py-1.5 rounded-lg bg-[#EDF3F7] text-[#2C6289] text-xs font-semibold inline-flex items-center gap-1"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Ajouter un jour</span>
-                        </button>
-                      </div>
-
-                      {days.map((day, idx) => (
-                        <div key={idx} className="p-4 rounded-xl border border-slate-200 space-y-2.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-bold text-[#2C6289]">Jour {idx + 1}</span>
-                            <div className="flex items-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setDays(moveItem(days, idx, -1))}
-                                className="p-1 text-slate-500 hover:bg-slate-100 rounded"
-                              >
-                                <ArrowUp className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setDays(moveItem(days, idx, 1))}
-                                className="p-1 text-slate-500 hover:bg-slate-100 rounded"
-                              >
-                                <ArrowDown className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setDays(days.filter((_, i) => i !== idx))}
-                                className="p-1 text-red-500 hover:bg-red-50 rounded"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                          <input
-                            type="text"
-                            placeholder="Titre de la journée *"
-                            value={day.title}
-                            onChange={(e) => {
-                              const next = [...days];
-                              next[idx].title = e.target.value;
-                              setDays(next);
-                            }}
-                            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                          />
-                          <textarea
-                            rows={2}
-                            placeholder="Description détaillée de la journée"
-                            value={day.description}
-                            onChange={(e) => {
-                              const next = [...days];
-                              next[idx].description = e.target.value;
-                              setDays(next);
-                            }}
-                            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                          />
-                          <input
-                            type="text"
-                            placeholder="Activités (séparées par une virgule)"
-                            value={day.activities.join(', ')}
-                            onChange={(e) => {
-                              const next = [...days];
-                              next[idx].activities = e.target.value
-                                .split(',')
-                                .map((s) => s.trim())
-                                .filter(Boolean);
-                              setDays(next);
-                            }}
-                            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                          />
+                    {!programColumnReady && (
+                      <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                        <div className="space-y-0.5 leading-relaxed">
+                          <p className="font-bold">Migration SQL requise dans Supabase</p>
+                          <p>
+                            La colonne <code>program_text</code> est absente de la table{' '}
+                            <code>trips</code>. Exécutez{' '}
+                            <code>supabase/migrations/011_trip_program_text.sql</code> dans
+                            l&apos;éditeur SQL Supabase afin que le programme libre puisse être
+                            enregistré et affiché.
+                          </p>
                         </div>
-                      ))}
+                      </div>
+                    )}
+
+                    {/* Programme du voyage (texte libre complet) */}
+                    <div className="space-y-2">
+                      <label className="block font-display font-bold text-sm text-slate-900">
+                        Programme du voyage
+                      </label>
+                      {legacyProgramConverted && (
+                        <p className="text-[11.5px] text-slate-500">
+                          Le programme existant a été repris depuis l&apos;ancien format jour par
+                          jour. Vérifiez-le et cliquez sur Enregistrer pour sauvegarder cette
+                          version.
+                        </p>
+                      )}
+                      <textarea
+                        rows={10}
+                        value={form.program_text}
+                        onChange={(e) => setForm({ ...form, program_text: e.target.value })}
+                        placeholder={
+                          'Vendredi :\nDépart de Casablanca à 18h00...\n\nSamedi :\nArrivée à destination, petit-déjeuner, visites...\n\nDimanche :\nActivités, déjeuner et retour...'
+                        }
+                        className="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm leading-relaxed whitespace-pre-wrap"
+                      />
                     </div>
 
                     {/* Points forts, Inclus, Non inclus */}
@@ -1480,15 +1580,28 @@ export function TripEditorModal({
                       ))}
                     </div>
 
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                        Politique d&apos;annulation du voyage
-                      </label>
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="block text-xs font-semibold text-slate-700">
+                          Politique d&apos;annulation du voyage
+                        </label>
+                        {form.cancellation_policy.trim() !== DEFAULT_CANCELLATION_POLICY && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setForm({ ...form, cancellation_policy: DEFAULT_CANCELLATION_POLICY })
+                            }
+                            className="text-[11px] font-semibold text-[#2C6289] hover:underline"
+                          >
+                            Appliquer la politique standard
+                          </button>
+                        )}
+                      </div>
                       <textarea
-                        rows={3}
+                        rows={6}
                         value={form.cancellation_policy}
                         onChange={(e) => setForm({ ...form, cancellation_policy: e.target.value })}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs leading-relaxed"
                       />
                     </div>
                   </div>

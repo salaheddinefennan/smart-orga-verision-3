@@ -680,6 +680,7 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
     customSectionsTableReady: true,
     mobileHeroColumnReady: true,
     testimonialPhotoColumnReady: true,
+    tripProgramColumnReady: true,
     categories,
     testimonials,
     team,
@@ -1003,6 +1004,8 @@ async function buildPgTripDetailFromRow(row: Record<string, unknown>) {
     highlights_preview: highlights.slice(0, 3).map((h) => h.label),
     is_demo: Boolean(row.is_demo),
     full_description: String(row.full_description ?? ''),
+    program_text: String(row.program_text ?? ''),
+    program_column_ready: Object.prototype.hasOwnProperty.call(row, 'program_text'),
     seo_title: String(row.seo_title ?? ''),
     seo_description: String(row.seo_description ?? ''),
     cancellation_policy: String(row.cancellation_policy ?? ''),
@@ -1441,6 +1444,9 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
     cancellation_policy: (payload.cancellation_policy ?? '').trim(),
   };
 
+  const hasProgramTextField = Object.prototype.hasOwnProperty.call(payload, 'program_text');
+  const programTextValue = (payload.program_text ?? '').trim();
+
   const tripRowWithSchedule = {
     ...baseTripRow,
     departure_mode: normalizeDepartureMode(payload.departure_mode),
@@ -1448,6 +1454,20 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
     recurrence_start: normalizeDateOrNull(payload.recurrence_start),
     recurrence_end: normalizeDateOrNull(payload.recurrence_end),
   };
+
+  const tripRowWithProgram = hasProgramTextField
+    ? { ...tripRowWithSchedule, program_text: programTextValue }
+    : tripRowWithSchedule;
+
+  const isMissingProgramTextColumnError = (err: unknown): boolean => {
+    if (!err || typeof err !== 'object') return false;
+    const e = err as { code?: string; message?: string; details?: string };
+    const code = String(e.code ?? '');
+    const msg = `${e.message ?? ''} ${e.details ?? ''}`.toLowerCase();
+    return (code === 'PGRST204' || code === '42703') && msg.includes('program_text');
+  };
+
+  let programColumnMissing = false;
 
   const childTables = [
     'trip_images',
@@ -1486,22 +1506,56 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
 
     let { error: updErr } = await supabase
       .from('trips')
-      .update(tripRowWithSchedule)
+      .update(tripRowWithProgram)
       .eq('id', tripId);
-    if (updErr && isMissingColumnError(updErr)) {
-      const retry = await supabase.from('trips').update(baseTripRow).eq('id', tripId);
+    if (updErr && isMissingProgramTextColumnError(updErr)) {
+      if (programTextValue !== '' && !payload.preserve_legacy_itinerary_days) {
+        throw new StoreError(
+          "Impossible d'enregistrer le programme : la colonne program_text est absente de la table trips dans Supabase.",
+          409,
+          "Exécutez le fichier supabase/migrations/011_trip_program_text.sql dans l'éditeur SQL Supabase, puis réessayez."
+        );
+      }
+      programColumnMissing = true;
+      const retry = await supabase.from('trips').update(tripRowWithSchedule).eq('id', tripId);
       updErr = retry.error;
+    }
+    if (updErr && isMissingColumnError(updErr)) {
+      const fallbackRow =
+        hasProgramTextField && !programColumnMissing
+          ? { ...baseTripRow, program_text: programTextValue }
+          : baseTripRow;
+      const retry = await supabase.from('trips').update(fallbackRow).eq('id', tripId);
+      updErr = retry.error;
+      if (updErr && isMissingProgramTextColumnError(updErr)) {
+        if (programTextValue !== '' && !payload.preserve_legacy_itinerary_days) {
+          throw new StoreError(
+            "Impossible d'enregistrer le programme : la colonne program_text est absente de la table trips dans Supabase.",
+            409,
+            "Exécutez le fichier supabase/migrations/011_trip_program_text.sql dans l'éditeur SQL Supabase, puis réessayez."
+          );
+        }
+        programColumnMissing = true;
+        const retry2 = await supabase.from('trips').update(baseTripRow).eq('id', tripId);
+        updErr = retry2.error;
+      }
     }
     if (updErr) throw updErr;
 
+    const shouldPreserveLegacyDays =
+      programColumnMissing || Boolean(payload.preserve_legacy_itinerary_days);
+    const tablesToDelete = shouldPreserveLegacyDays
+      ? childTables.filter((tbl) => tbl !== 'trip_itinerary_days')
+      : childTables;
+
     const delResults = await Promise.all(
-      childTables.map((tbl) => supabase.from(tbl).delete().eq('trip_id', tripId!))
+      tablesToDelete.map((tbl) => supabase.from(tbl).delete().eq('trip_id', tripId!))
     );
     const delFail = delResults.find((r) => r.error);
     if (delFail?.error) {
       // Restauration défensive du voyage et des enfants en cas d'échec partiel de suppression
       await supabase.from('trips').update(prevTripRow).eq('id', tripId);
-      for (const tbl of childTables) {
+      for (const tbl of tablesToDelete) {
         const rows = prevChildren[tbl];
         if (rows && rows.length > 0) {
           await supabase.from(tbl).upsert(rows);
@@ -1512,13 +1566,47 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
   } else {
     let { data, error } = await supabase
       .from('trips')
-      .insert(tripRowWithSchedule)
+      .insert(tripRowWithProgram)
       .select('id')
       .single();
-    if (error && isMissingColumnError(error)) {
-      const retry = await supabase.from('trips').insert(baseTripRow).select('id').single();
+    if (error && isMissingProgramTextColumnError(error)) {
+      if (programTextValue !== '' && !payload.preserve_legacy_itinerary_days) {
+        throw new StoreError(
+          "Impossible d'enregistrer le programme : la colonne program_text est absente de la table trips dans Supabase.",
+          409,
+          "Exécutez le fichier supabase/migrations/011_trip_program_text.sql dans l'éditeur SQL Supabase, puis réessayez."
+        );
+      }
+      programColumnMissing = true;
+      const retry = await supabase
+        .from('trips')
+        .insert(tripRowWithSchedule)
+        .select('id')
+        .single();
       data = retry.data;
       error = retry.error;
+    }
+    if (error && isMissingColumnError(error)) {
+      const fallbackRow =
+        hasProgramTextField && !programColumnMissing
+          ? { ...baseTripRow, program_text: programTextValue }
+          : baseTripRow;
+      const retry = await supabase.from('trips').insert(fallbackRow).select('id').single();
+      data = retry.data;
+      error = retry.error;
+      if (error && isMissingProgramTextColumnError(error)) {
+        if (programTextValue !== '' && !payload.preserve_legacy_itinerary_days) {
+          throw new StoreError(
+            "Impossible d'enregistrer le programme : la colonne program_text est absente de la table trips dans Supabase.",
+            409,
+            "Exécutez le fichier supabase/migrations/011_trip_program_text.sql dans l'éditeur SQL Supabase, puis réessayez."
+          );
+        }
+        programColumnMissing = true;
+        const retry2 = await supabase.from('trips').insert(baseTripRow).select('id').single();
+        data = retry2.data;
+        error = retry2.error;
+      }
     }
     if (error || !data) throw error ?? new Error('Impossible de créer le voyage.');
     tripId = Number(data.id);
@@ -1582,7 +1670,7 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
     );
   }
   const days = (payload.itinerary_days ?? []).filter((d) => d.title.trim());
-  if (days.length > 0) {
+  if (!programColumnMissing && !payload.preserve_legacy_itinerary_days && days.length > 0) {
     ops.push(
       supabase.from('trip_itinerary_days').insert(
         days.map((day, idx) => ({

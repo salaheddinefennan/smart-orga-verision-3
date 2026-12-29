@@ -101,12 +101,15 @@ export function TripDetailPage({
         pushRecentlyViewedTrip(loadedTrip);
         updatePageSeo({
           title: loadedTrip.seo_title || `${loadedTrip.title} — ${siteSettings.agency_name}`,
-          description: loadedTrip.seo_description || loadedTrip.short_description,
+          description:
+            loadedTrip.seo_description ||
+            loadedTrip.full_description ||
+            loadedTrip.short_description,
           jsonLd: {
             '@context': 'https://schema.org',
             '@type': 'TouristTrip',
             name: loadedTrip.title,
-            description: loadedTrip.short_description,
+            description: loadedTrip.full_description || loadedTrip.short_description,
             touristType: 'Voyage organisé',
             offers: {
               '@type': 'Offer',
@@ -428,48 +431,61 @@ export function TripDetailPage({
                 </div>
               )}
 
-              {/* 4 Boîtes d'information */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
-                  <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
-                    <Clock className="w-3.5 h-3.5" />
-                    Durée
-                  </p>
-                  <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
-                    {trip.duration_label}
-                  </p>
-                </div>
+              {/* Boîtes d'information (uniquement les champs renseignés) */}
+              {(trip.duration_label.trim() ||
+                primaryDepartureLabel.trim() ||
+                trip.participants_range.trim() ||
+                trip.departure_cities.trim()) && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {trip.duration_label.trim() && (
+                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
+                      <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
+                        <Clock className="w-3.5 h-3.5" />
+                        Durée
+                      </p>
+                      <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
+                        {trip.duration_label}
+                      </p>
+                    </div>
+                  )}
 
-                <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
-                  <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
-                    <Calendar className="w-3.5 h-3.5" />
-                    Départs
-                  </p>
-                  <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
-                    {primaryDepartureLabel}
-                  </p>
-                </div>
+                  {primaryDepartureLabel.trim() && (
+                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
+                      <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
+                        <Calendar className="w-3.5 h-3.5" />
+                        Départs
+                      </p>
+                      <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
+                        {primaryDepartureLabel}
+                      </p>
+                    </div>
+                  )}
 
-                <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
-                  <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
-                    <Users className="w-3.5 h-3.5" />
-                    Taille du groupe
-                  </p>
-                  <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
-                    {trip.participants_range}
-                  </p>
-                </div>
+                  {trip.participants_range.trim() && (
+                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
+                      <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
+                        <Users className="w-3.5 h-3.5" />
+                        Taille du groupe
+                      </p>
+                      <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
+                        {trip.participants_range}
+                      </p>
+                    </div>
+                  )}
 
-                <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
-                  <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
-                    <MapPin className="w-3.5 h-3.5" />
-                    Villes de départ
-                  </p>
-                  <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
-                    {trip.departure_cities}
-                  </p>
+                  {trip.departure_cities.trim() && (
+                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
+                      <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
+                        <MapPin className="w-3.5 h-3.5" />
+                        Villes de départ
+                      </p>
+                      <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
+                        {trip.departure_cities}
+                      </p>
+                    </div>
+                  )}
                 </div>
-              </div>
+              )}
 
               {trip.promo_banner_text && (
                 <div className="px-4 py-3 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-xs sm:text-sm font-medium text-emerald-800 flex items-center gap-2.5">
@@ -520,14 +536,16 @@ export function TripDetailPage({
             </div>
 
             {/* Présentation du voyage */}
-            <section className="space-y-3 pt-2">
-              <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900">
-                Présentation du voyage
-              </h2>
-              <p className="text-sm sm:text-[15.5px] text-slate-600 leading-relaxed whitespace-pre-line">
-                {trip.full_description}
-              </p>
-            </section>
+            {(trip.full_description.trim() || trip.short_description.trim()) && (
+              <section className="space-y-3 pt-2">
+                <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900">
+                  Présentation du voyage
+                </h2>
+                <p className="text-sm sm:text-[15.5px] text-slate-600 leading-relaxed whitespace-pre-line">
+                  {trip.full_description.trim() ? trip.full_description : trip.short_description}
+                </p>
+              </section>
+            )}
 
             {/* Points forts */}
             {trip.highlights.length > 0 && (
@@ -633,8 +651,17 @@ export function TripDetailPage({
               </section>
             )}
 
-            {/* Programme jour par jour */}
-            {trip.itinerary_days.length > 0 && (
+            {/* Programme du voyage (texte libre ou reprise de l'ancien format jour par jour) */}
+            {(trip.program_text ?? '').trim() ? (
+              <section className="space-y-3">
+                <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900">
+                  Programme du voyage
+                </h2>
+                <div className="p-5 rounded-2xl border border-slate-200/80 bg-white text-sm text-slate-700 leading-relaxed whitespace-pre-line">
+                  {trip.program_text}
+                </div>
+              </section>
+            ) : trip.itinerary_days.length > 0 ? (
               <section className="space-y-4">
                 <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900">
                   Programme du voyage
@@ -652,9 +679,11 @@ export function TripDetailPage({
                           {day.title}
                         </h3>
                       </div>
-                      <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                        {day.description}
-                      </p>
+                      {day.description && (
+                        <p className="text-xs sm:text-sm text-slate-600 leading-relaxed whitespace-pre-line">
+                          {day.description}
+                        </p>
+                      )}
                       {day.activities.length > 0 && (
                         <ul className="flex flex-wrap gap-2 pt-1">
                           {day.activities.map((act, aIdx) => (
@@ -680,43 +709,59 @@ export function TripDetailPage({
                   ))}
                 </div>
               </section>
-            )}
+            ) : null}
 
             {/* Blocs de contenu réutilisables */}
             {trip.sections.map((sec) => renderCustomSection(sec))}
 
-            {/* Services inclus / Non inclus */}
+            {/* Services inclus / Non inclus (uniquement les colonnes renseignées) */}
             {(trip.inclusions.length > 0 || trip.exclusions.length > 0) && (
-              <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="p-5 rounded-2xl border border-emerald-200/90 bg-emerald-50/40 space-y-3">
-                  <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-[#109E61]" />
-                    <span>Ce qui est inclus</span>
-                  </h2>
-                  <ul className="space-y-2">
-                    {trip.inclusions.map((inc, idx) => (
-                      <li key={inc.id ?? idx} className="flex items-start gap-2 text-xs sm:text-sm text-slate-700">
-                        <Check className="w-4 h-4 text-[#109E61] shrink-0 mt-0.5" />
-                        <span>{inc.label}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+              <section
+                className={`grid grid-cols-1 gap-4 ${
+                  trip.inclusions.length > 0 && trip.exclusions.length > 0
+                    ? 'md:grid-cols-2'
+                    : ''
+                }`}
+              >
+                {trip.inclusions.length > 0 && (
+                  <div className="p-5 rounded-2xl border border-emerald-200/90 bg-emerald-50/40 space-y-3">
+                    <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-[#109E61]" />
+                      <span>Ce qui est inclus</span>
+                    </h2>
+                    <ul className="space-y-2">
+                      {trip.inclusions.map((inc, idx) => (
+                        <li
+                          key={inc.id ?? idx}
+                          className="flex items-start gap-2 text-xs sm:text-sm text-slate-700"
+                        >
+                          <Check className="w-4 h-4 text-[#109E61] shrink-0 mt-0.5" />
+                          <span>{inc.label}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
-                <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
-                  <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 text-slate-500" />
-                    <span>Non inclus</span>
-                  </h2>
-                  <ul className="space-y-2">
-                    {trip.exclusions.map((exc, idx) => (
-                      <li key={exc.id ?? idx} className="flex items-start gap-2 text-xs sm:text-sm text-slate-600">
-                        <X className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                        <span>{exc.label}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                {trip.exclusions.length > 0 && (
+                  <div className="p-5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
+                    <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-slate-500" />
+                      <span>Non inclus</span>
+                    </h2>
+                    <ul className="space-y-2">
+                      {trip.exclusions.map((exc, idx) => (
+                        <li
+                          key={exc.id ?? idx}
+                          className="flex items-start gap-2 text-xs sm:text-sm text-slate-600"
+                        >
+                          <X className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+                          <span>{exc.label}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </section>
             )}
 
@@ -766,18 +811,24 @@ export function TripDetailPage({
               </p>
 
               <div className="pt-2 border-t border-slate-100 space-y-2 text-xs text-slate-600">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>{trip.duration_label}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>{primaryDepartureLabel}</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>{trip.departure_cities}</span>
-                </div>
+                {trip.duration_label.trim() && (
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>{trip.duration_label}</span>
+                  </div>
+                )}
+                {primaryDepartureLabel.trim() && (
+                  <div className="flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>{primaryDepartureLabel}</span>
+                  </div>
+                )}
+                {trip.departure_cities.trim() && (
+                  <div className="flex items-center gap-2">
+                    <MapPin className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>{trip.departure_cities}</span>
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#109E61] shrink-0" />
                   <span>{FR_LOCALE.labels.freePreBooking}</span>

@@ -194,6 +194,8 @@ export interface TripSectionBlock {
 
 export interface TripDetail extends TripSummary {
   full_description: string;
+  program_text?: string;
+  program_column_ready?: boolean;
   seo_title: string;
   seo_description: string;
   cancellation_policy: string;
@@ -298,6 +300,7 @@ export interface BootstrapData {
   customSectionsTableReady?: boolean;
   mobileHeroColumnReady?: boolean;
   testimonialPhotoColumnReady?: boolean;
+  tripProgramColumnReady?: boolean;
   categories: TripCategory[];
   testimonials: Testimonial[];
   team: TeamMember[];

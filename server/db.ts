@@ -163,6 +163,7 @@ export function initDatabase(): void {
       seo_title TEXT NOT NULL DEFAULT '',
       seo_description TEXT NOT NULL DEFAULT '',
       cancellation_policy TEXT NOT NULL DEFAULT '',
+      program_text TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
@@ -338,6 +339,9 @@ export function initDatabase(): void {
   }
   if (!tripColumns.some((col) => col.name === 'recurrence_end')) {
     db.exec("ALTER TABLE trips ADD COLUMN recurrence_end TEXT NOT NULL DEFAULT ''");
+  }
+  if (!tripColumns.some((col) => col.name === 'program_text')) {
+    db.exec("ALTER TABLE trips ADD COLUMN program_text TEXT NOT NULL DEFAULT ''");
   }
 
   seedInitialData();

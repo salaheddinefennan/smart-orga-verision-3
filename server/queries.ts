@@ -270,6 +270,8 @@ export function getTripFullByIdOrSlug(idOrSlug: number | string, includeDrafts =
   return {
     ...hydrateTripSummary(row),
     full_description: String(row.full_description ?? ''),
+    program_text: String(row.program_text ?? ''),
+    program_column_ready: true,
     seo_title: String(row.seo_title ?? ''),
     seo_description: String(row.seo_description ?? ''),
     cancellation_policy: String(row.cancellation_policy ?? ''),
@@ -311,6 +313,8 @@ export interface TripWritePayload {
   seo_title?: string;
   seo_description?: string;
   cancellation_policy?: string;
+  program_text?: string;
+  preserve_legacy_itinerary_days?: boolean;
   departure_mode?: DepartureMode | null;
   recurrence_days?: number[];
   recurrence_start?: string;
@@ -388,6 +392,7 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
           base_price = ?, old_price = ?, offer_valid_until = ?, status = ?,
           is_featured = ?, is_weekly = ?, is_special_offer = ?, is_popular = ?,
           sort_order = ?, seo_title = ?, seo_description = ?, cancellation_policy = ?,
+          program_text = ?,
           departure_mode = ?, recurrence_days_json = ?, recurrence_start = ?, recurrence_end = ?,
           updated_at = datetime('now')
         WHERE id = ?
@@ -416,6 +421,7 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
         (payload.seo_title ?? '').trim(),
         (payload.seo_description ?? '').trim(),
         (payload.cancellation_policy ?? '').trim(),
+        (payload.program_text ?? '').trim(),
         normalizeDepartureMode(payload.departure_mode),
         JSON.stringify(normalizeRecurrenceDays(payload.recurrence_days)),
         normalizeIsoDate(payload.recurrence_start),
@@ -423,16 +429,17 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
         tripId
       );
 
-      for (const tbl of [
+      const tablesToClear = [
         'trip_images',
         'trip_departures',
         'trip_packages',
-        'trip_itinerary_days',
+        ...(payload.preserve_legacy_itinerary_days ? [] : ['trip_itinerary_days']),
         'trip_highlights',
         'trip_inclusions',
         'trip_exclusions',
         'trip_sections',
-      ]) {
+      ];
+      for (const tbl of tablesToClear) {
         db.prepare(`DELETE FROM ${tbl} WHERE trip_id = ?`).run(tripId);
       }
     } else {
@@ -445,8 +452,9 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
             base_price, old_price, offer_valid_until, status,
             is_featured, is_weekly, is_special_offer, is_popular,
             sort_order, seo_title, seo_description, cancellation_policy,
+            program_text,
             departure_mode, recurrence_days_json, recurrence_start, recurrence_end
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           payload.category_id ?? null,
@@ -473,6 +481,7 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
           (payload.seo_title ?? '').trim(),
           (payload.seo_description ?? '').trim(),
           (payload.cancellation_policy ?? '').trim(),
+          (payload.program_text ?? '').trim(),
           normalizeDepartureMode(payload.departure_mode),
           JSON.stringify(normalizeRecurrenceDays(payload.recurrence_days)),
           normalizeIsoDate(payload.recurrence_start),
@@ -528,20 +537,22 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
       );
     });
 
-    const dayStmt = db.prepare(
-      'INSERT INTO trip_itinerary_days (trip_id, day_number, title, description, activities_json, image_url) VALUES (?, ?, ?, ?, ?, ?)'
-    );
-    (payload.itinerary_days ?? []).forEach((day, idx) => {
-      if (!day.title.trim()) return;
-      dayStmt.run(
-        tripId!,
-        day.day_number || idx + 1,
-        day.title.trim(),
-        day.description ?? '',
-        JSON.stringify(day.activities ?? []),
-        day.image_url ?? ''
+    if (!payload.preserve_legacy_itinerary_days) {
+      const dayStmt = db.prepare(
+        'INSERT INTO trip_itinerary_days (trip_id, day_number, title, description, activities_json, image_url) VALUES (?, ?, ?, ?, ?, ?)'
       );
-    });
+      (payload.itinerary_days ?? []).forEach((day, idx) => {
+        if (!day.title.trim()) return;
+        dayStmt.run(
+          tripId!,
+          day.day_number || idx + 1,
+          day.title.trim(),
+          day.description ?? '',
+          JSON.stringify(day.activities ?? []),
+          day.image_url ?? ''
+        );
+      });
+    }
 
     const hiStmt = db.prepare('INSERT INTO trip_highlights (trip_id, label, sort_order) VALUES (?, ?, ?)');
     (payload.highlights ?? []).forEach((item, idx) => {

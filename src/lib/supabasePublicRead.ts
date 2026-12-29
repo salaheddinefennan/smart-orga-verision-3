@@ -859,6 +859,8 @@ export async function fetchSupabaseTripDetail(slug: string): Promise<{
     highlights_preview: highlights.slice(0, 3).map((h) => h.label),
     is_demo: Boolean(row.is_demo),
     full_description: replaceOldBrandText(row.full_description),
+    program_text: replaceOldBrandText(row.program_text),
+    program_column_ready: Object.prototype.hasOwnProperty.call(row, 'program_text'),
     seo_title: replaceOldBrandText(row.seo_title),
     seo_description: replaceOldBrandText(row.seo_description),
     cancellation_policy: replaceOldBrandText(row.cancellation_policy),

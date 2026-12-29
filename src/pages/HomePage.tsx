@@ -707,13 +707,18 @@ export function HomePage({
                         {currentHeroSlide.title}
                       </h2>
 
-                      <p className="text-[13.5px] text-slate-100/90 line-clamp-2 leading-relaxed">
-                        {currentHeroSlide.short_description}
-                      </p>
+                      {currentHeroSlide.short_description.trim() && (
+                        <p className="text-[13.5px] text-slate-100/90 line-clamp-2 leading-relaxed">
+                          {currentHeroSlide.short_description}
+                        </p>
+                      )}
 
                       <div className="pt-3 border-t border-white/15 flex items-center justify-between gap-4 text-[13.5px]">
                         <span className="font-semibold text-white tabular-nums">
-                          {currentHeroSlide.duration_label} · {formatMad(currentHeroSlide.base_price)} MAD
+                          {currentHeroSlide.duration_label.trim()
+                            ? `${currentHeroSlide.duration_label} · `
+                            : ''}
+                          {formatMad(currentHeroSlide.base_price)} MAD
                         </span>
                         <span className="inline-flex items-center gap-1.5 font-semibold text-white group-hover:translate-x-0.5 transition-transform">
                           <span>{FR_LOCALE.labels.seeProgram}</span>
