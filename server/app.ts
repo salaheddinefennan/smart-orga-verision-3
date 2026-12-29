@@ -51,6 +51,7 @@ import {
   toggleCustomSection,
   updateAdminBooking,
   updateAdminFaq,
+  updateAdminInstagram,
   updateAdminTeamMember,
   updateAdminTestimonial,
   updateCategory,
@@ -1037,7 +1038,30 @@ app.post('/api/admin/instagram', requireAdmin, async (req, res) => {
     res.status(201).json({ id });
   } catch (error) {
     console.error('Create instagram error:', error);
+    if (error instanceof StoreError) {
+      res.status(error.status).json({ error: error.message, detail: error.detail });
+      return;
+    }
     res.status(500).json({ error: "Impossible d'ajouter la photo Instagram." });
+  }
+});
+
+app.put('/api/admin/instagram/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = parsePositiveIntId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: 'Identifiant de publication invalide.' });
+      return;
+    }
+    await updateAdminInstagram(id, req.body as Record<string, unknown>);
+    res.json({ ok: true });
+  } catch (error) {
+    console.error('Update instagram error:', error);
+    if (error instanceof StoreError) {
+      res.status(error.status).json({ error: error.message, detail: error.detail });
+      return;
+    }
+    res.status(500).json({ error: 'Impossible de modifier la publication Instagram.' });
   }
 });
 

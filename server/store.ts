@@ -12,6 +12,7 @@ import {
   pickPrimaryDepartureLabel,
   type DepartureLike,
 } from '../shared/tripSchedule.ts';
+import { validateInstagramPostUrl } from '../shared/instagram.ts';
 import { db } from './db.ts';
 import { ensureDemoDataSeeded } from './demoSeed.ts';
 import {
@@ -2768,16 +2769,49 @@ export async function listAdminInstagram() {
     .map((p: Record<string, unknown>) => ({ ...p, is_published: Boolean(p.is_published) }));
 }
 
+function validateInstagramPostUrlOrThrow(raw: unknown): string {
+  const result = validateInstagramPostUrl(raw === undefined || raw === null ? '' : String(raw));
+  if (!result.valid) {
+    throw new StoreError(
+      result.error || "L'URL de la publication Instagram est invalide.",
+      400,
+      'Exemple : https://www.instagram.com/p/C9xyz123/'
+    );
+  }
+  return result.normalizedUrl;
+}
+
 export async function createAdminInstagram(b: Record<string, unknown>): Promise<number> {
+  const imageUrl = validateOptionalPhotoUrl(b.image_url, 'la photo Instagram');
+  if (!imageUrl) {
+    throw new StoreError("L'URL de l'image est obligatoire.", 400);
+  }
+  const postUrl = validateInstagramPostUrlOrThrow(b.post_url);
+  const caption = String(b.caption ?? '').trim() || 'Souvenir SMART ORGA';
+  const hasExplicitSort =
+    b.sort_order !== undefined && b.sort_order !== null && b.sort_order !== '' && Number.isFinite(Number(b.sort_order));
+
   const supabase = getSupabaseAdmin();
   if (supabase) {
+    let sortOrder = hasExplicitSort ? Number(b.sort_order) : 1;
+    if (!hasExplicitSort) {
+      const { data: maxRow } = await supabase
+        .from('instagram_posts')
+        .select('sort_order')
+        .order('sort_order', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (maxRow && typeof maxRow.sort_order === 'number') {
+        sortOrder = maxRow.sort_order + 1;
+      }
+    }
     const { data, error } = await supabase
       .from('instagram_posts')
       .insert({
-        image_url: String(b.image_url ?? '').trim(),
-        caption: String(b.caption ?? '').trim(),
-        post_url: String(b.post_url ?? '').trim(),
-        sort_order: Number(b.sort_order ?? 0),
+        image_url: imageUrl,
+        caption,
+        post_url: postUrl,
+        sort_order: sortOrder,
         is_published: b.is_published !== false,
       })
       .select('id')
@@ -2785,16 +2819,118 @@ export async function createAdminInstagram(b: Record<string, unknown>): Promise<
     if (error) throw error;
     return Number(data.id);
   }
+
+  let sortOrder = hasExplicitSort ? Number(b.sort_order) : 1;
+  if (!hasExplicitSort) {
+    const row = db
+      .prepare('SELECT COALESCE(MAX(sort_order), 0) AS max_order FROM instagram_posts')
+      .get() as { max_order: number } | undefined;
+    sortOrder = Number(row?.max_order ?? 0) + 1;
+  }
   const r = db
     .prepare('INSERT INTO instagram_posts (image_url, caption, post_url, sort_order, is_published) VALUES (?, ?, ?, ?, ?)')
     .run(
-      String(b.image_url ?? '').trim(),
-      String(b.caption ?? '').trim(),
-      String(b.post_url ?? '').trim(),
-      Number(b.sort_order ?? 0),
+      imageUrl,
+      caption,
+      postUrl,
+      sortOrder,
       b.is_published === false ? 0 : 1
     );
   return Number(r.lastInsertRowid);
+}
+
+export async function updateAdminInstagram(id: number, b: Record<string, unknown>): Promise<void> {
+  const hasImageField = Object.prototype.hasOwnProperty.call(b, 'image_url');
+  const hasPostUrlField = Object.prototype.hasOwnProperty.call(b, 'post_url');
+  const hasCaptionField = Object.prototype.hasOwnProperty.call(b, 'caption');
+  const hasSortField =
+    Object.prototype.hasOwnProperty.call(b, 'sort_order') &&
+    b.sort_order !== undefined &&
+    b.sort_order !== null &&
+    b.sort_order !== '' &&
+    Number.isFinite(Number(b.sort_order));
+  const hasPublishedField = Object.prototype.hasOwnProperty.call(b, 'is_published');
+
+  const supabase = getSupabaseAdmin();
+  if (supabase) {
+    const { data: prev, error: prevError } = await supabase
+      .from('instagram_posts')
+      .select('id, image_url, caption, post_url, sort_order, is_published')
+      .eq('id', id)
+      .maybeSingle();
+    if (prevError) throw prevError;
+    if (!prev) {
+      throw new StoreError('Publication Instagram introuvable.', 404);
+    }
+
+    const nextImageUrl = hasImageField
+      ? validateOptionalPhotoUrl(b.image_url, 'la photo Instagram')
+      : String(prev.image_url ?? '').trim();
+    if (!nextImageUrl) {
+      throw new StoreError("L'URL de l'image est obligatoire.", 400);
+    }
+    const nextPostUrl = hasPostUrlField
+      ? validateInstagramPostUrlOrThrow(b.post_url)
+      : String(prev.post_url ?? '').trim();
+    const nextCaption = hasCaptionField
+      ? String(b.caption ?? '').trim()
+      : String(prev.caption ?? '').trim();
+    const nextSortOrder = hasSortField ? Number(b.sort_order) : Number(prev.sort_order ?? 0);
+    const nextPublished = hasPublishedField ? Boolean(b.is_published) : Boolean(prev.is_published);
+
+    const { error } = await supabase
+      .from('instagram_posts')
+      .update({
+        image_url: nextImageUrl,
+        caption: nextCaption,
+        post_url: nextPostUrl,
+        sort_order: nextSortOrder,
+        is_published: nextPublished,
+      })
+      .eq('id', id);
+    if (error) throw error;
+
+    const prevImageUrl = String(prev.image_url ?? '').trim();
+    if (prevImageUrl && prevImageUrl !== nextImageUrl) {
+      await removeUnreferencedStorageUrls([prevImageUrl]);
+    }
+    return;
+  }
+
+  const prev = db
+    .prepare('SELECT id, image_url, caption, post_url, sort_order, is_published FROM instagram_posts WHERE id = ?')
+    .get(id) as
+    | {
+        id: number;
+        image_url: string;
+        caption: string;
+        post_url: string;
+        sort_order: number;
+        is_published: number;
+      }
+    | undefined;
+  if (!prev) {
+    throw new StoreError('Publication Instagram introuvable.', 404);
+  }
+
+  const nextImageUrl = hasImageField
+    ? validateOptionalPhotoUrl(b.image_url, 'la photo Instagram')
+    : String(prev.image_url ?? '').trim();
+  if (!nextImageUrl) {
+    throw new StoreError("L'URL de l'image est obligatoire.", 400);
+  }
+  const nextPostUrl = hasPostUrlField
+    ? validateInstagramPostUrlOrThrow(b.post_url)
+    : String(prev.post_url ?? '').trim();
+  const nextCaption = hasCaptionField
+    ? String(b.caption ?? '').trim()
+    : String(prev.caption ?? '').trim();
+  const nextSortOrder = hasSortField ? Number(b.sort_order) : Number(prev.sort_order ?? 0);
+  const nextPublished = hasPublishedField ? (b.is_published ? 1 : 0) : Number(prev.is_published ?? 1);
+
+  db.prepare(
+    'UPDATE instagram_posts SET image_url = ?, caption = ?, post_url = ?, sort_order = ?, is_published = ? WHERE id = ?'
+  ).run(nextImageUrl, nextCaption, nextPostUrl, nextSortOrder, nextPublished, id);
 }
 
 export async function deleteAdminInstagram(id: number): Promise<void> {

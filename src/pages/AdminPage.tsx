@@ -7,6 +7,7 @@ import {
   CalendarCheck,
   Compass,
   Edit3,
+  ExternalLink,
   Eye,
   EyeOff,
   FolderTree,
@@ -17,6 +18,7 @@ import {
   Instagram,
   Layers,
   LayoutDashboard,
+  Link2,
   Loader2,
   Lock,
   LogOut,
@@ -40,6 +42,7 @@ import { BrandLogo } from '../components/BrandLogo';
 import { SafeImage } from '../components/SafeImage';
 import { TeamMemberAvatar, getSafeExternalInstagramUrl } from '../components/TeamMemberModal';
 import { TestimonialAvatar } from '../components/TestimonialAvatar';
+import { getSafeInstagramPostUrl, validateInstagramPostUrl } from '../../shared/instagram';
 import { FR_LOCALE } from '../i18n/fr';
 import {
   getSupabaseBrowserClient,
@@ -193,6 +196,21 @@ export function AdminPage({
   } | null>(null);
   const [editTestPhotoUploading, setEditTestPhotoUploading] = useState(false);
   const [editTestSaving, setEditTestSaving] = useState(false);
+  const [newIgImageUrl, setNewIgImageUrl] = useState('');
+  const [newIgPostUrl, setNewIgPostUrl] = useState('');
+  const [newIgCaption, setNewIgCaption] = useState('');
+  const [newIgUploading, setNewIgUploading] = useState(false);
+  const [newIgSaving, setNewIgSaving] = useState(false);
+  const [editingIgId, setEditingIgId] = useState<number | null>(null);
+  const [editIgDraft, setEditIgDraft] = useState<{
+    image_url: string;
+    post_url: string;
+    caption: string;
+    sort_order: number;
+    is_published: boolean;
+  } | null>(null);
+  const [editIgUploading, setEditIgUploading] = useState(false);
+  const [editIgSaving, setEditIgSaving] = useState(false);
 
   const clearExpiredSession = useCallback(async () => {
     if (authMode === 'supabase') {
@@ -3011,64 +3029,503 @@ export function AdminPage({
               </div>
 
               {/* Galerie Instagram */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-                <div className="flex items-center justify-between">
+              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+                <div className="space-y-1">
                   <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
                     <Instagram className="w-4 h-4 text-pink-600" />
-                    <span>Galerie Instagram</span>
+                    <span>Galerie Instagram ({instagram.length})</span>
                   </h2>
-                  <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-pink-600 text-white text-xs font-semibold inline-flex items-center gap-1.5">
-                    <ImagePlus className="w-4 h-4" />
-                    <span>Ajouter une photo</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/avif"
-                      className="sr-only"
-                      onChange={async (e: ChangeEvent<HTMLInputElement>) => {
-                        const file = e.target.files?.[0];
-                        e.target.value = '';
-                        if (!file) return;
-                        const url = await uploadSingleImage(file);
-                        if (!url) return;
-                        const ok = await adminRequest('/api/admin/instagram', {
-                          method: 'POST',
-                          headers: {
-                            'Content-Type': 'application/json',
-                            Authorization: `Bearer ${adminToken}`,
-                          },
-                          body: JSON.stringify({ image_url: url, caption: 'Souvenir SMART ORGA' }),
-                        });
-                        if (!ok) return;
-                        await loadAdminData(adminToken);
-                        await onRefreshBootstrap();
-                        showToast('Photo Instagram ajoutée avec succès !');
-                      }}
-                    />
-                  </label>
+                  <p className="text-xs text-slate-500">
+                    Associez chaque photo à sa publication Instagram spécifique. Sur le site
+                    public, seules les images ayant un lien valide sont cliquables.
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-3">
-                  {instagram.map((p) => (
-                    <div key={p.id} className="relative aspect-square rounded-xl overflow-hidden group">
-                      <SafeImage src={p.image_url} alt={p.caption} className="w-full h-full object-cover" />
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const ok = await adminRequest(`/api/admin/instagram/${p.id}`, {
-                            method: 'DELETE',
-                            headers: { Authorization: `Bearer ${adminToken}` },
-                          });
-                          if (!ok) return;
-                          await loadAdminData(adminToken);
-                          await onRefreshBootstrap();
-                          showToast('Photo Instagram supprimée avec succès !');
-                        }}
-                        className="absolute top-1.5 right-1.5 p-1.5 rounded-full bg-red-600 text-white opacity-90"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
+                {/* Formulaire d'ajout */}
+                {(() => {
+                  const newIgUrlCheck = validateInstagramPostUrl(newIgPostUrl);
+                  const newIgHasUrlError =
+                    Boolean(newIgPostUrl.trim()) && !newIgUrlCheck.valid;
+                  return (
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+                      <h3 className="text-xs font-bold text-slate-800">
+                        Ajouter une photo Instagram
+                      </h3>
+                      <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+                        <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-white border border-slate-200 shrink-0 flex items-center justify-center">
+                          {newIgImageUrl ? (
+                            <SafeImage
+                              src={newIgImageUrl}
+                              alt={newIgCaption || 'Aperçu photo Instagram'}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <ImagePlus className="w-6 h-6 text-slate-300" />
+                          )}
+                          {newIgUploading && (
+                            <div className="absolute inset-0 bg-slate-900/55 flex items-center justify-center">
+                              <Loader2 className="w-5 h-5 text-white animate-spin" />
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="flex-1 min-w-0 space-y-2.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label
+                              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                                isPreviewLocked || newIgUploading
+                                  ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                  : 'bg-pink-600 text-white hover:bg-pink-700 cursor-pointer'
+                              }`}
+                            >
+                              <ImagePlus className="w-3.5 h-3.5" />
+                              <span>
+                                {newIgUploading
+                                  ? 'Téléversement...'
+                                  : newIgImageUrl
+                                    ? 'Remplacer la photo'
+                                    : 'Importer une photo'}
+                              </span>
+                              <input
+                                type="file"
+                                accept="image/jpeg,image/png,image/webp,image/avif"
+                                className="sr-only"
+                                disabled={isPreviewLocked || newIgUploading}
+                                onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                                  const file = e.target.files?.[0];
+                                  e.target.value = '';
+                                  if (!file) return;
+                                  setNewIgUploading(true);
+                                  try {
+                                    const url = await uploadSingleImage(file);
+                                    if (url) {
+                                      setNewIgImageUrl(url);
+                                      showToast(
+                                        'Photo importée — ajoutez le lien de la publication puis enregistrez.'
+                                      );
+                                    }
+                                  } finally {
+                                    setNewIgUploading(false);
+                                  }
+                                }}
+                              />
+                            </label>
+                            {newIgImageUrl && (
+                              <button
+                                type="button"
+                                disabled={isPreviewLocked || newIgUploading}
+                                onClick={() => setNewIgImageUrl('')}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-red-200 bg-white text-red-600 text-xs font-semibold hover:bg-red-50 disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Retirer</span>
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-semibold text-slate-700">
+                                Lien de la publication Instagram
+                              </label>
+                              <input
+                                type="url"
+                                value={newIgPostUrl}
+                                disabled={isPreviewLocked}
+                                onChange={(e) => setNewIgPostUrl(e.target.value)}
+                                placeholder="https://www.instagram.com/p/..."
+                                className={`w-full rounded-xl border px-3 py-2 text-xs bg-white disabled:bg-slate-100 ${
+                                  newIgHasUrlError
+                                    ? 'border-red-300 focus:outline-none focus:ring-2 focus:ring-red-200'
+                                    : 'border-slate-200 focus:outline-none focus:ring-2 focus:ring-pink-200'
+                                }`}
+                              />
+                              {newIgHasUrlError && (
+                                <p className="text-[11px] text-red-600">
+                                  {newIgUrlCheck.error}
+                                </p>
+                              )}
+                            </div>
+                            <div className="space-y-1">
+                              <label className="block text-[11px] font-semibold text-slate-700">
+                                Légende (optionnelle)
+                              </label>
+                              <input
+                                type="text"
+                                value={newIgCaption}
+                                disabled={isPreviewLocked}
+                                onChange={(e) => setNewIgCaption(e.target.value)}
+                                placeholder="Ex : Excursion à Merzouga"
+                                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-pink-200"
+                              />
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={
+                              isPreviewLocked ||
+                              newIgUploading ||
+                              newIgSaving ||
+                              !newIgImageUrl ||
+                              newIgHasUrlError
+                            }
+                            onClick={async () => {
+                              if (!newIgImageUrl) {
+                                showToast("Veuillez d'abord importer une photo.", 'error');
+                                return;
+                              }
+                              const check = validateInstagramPostUrl(newIgPostUrl);
+                              if (!check.valid) {
+                                showToast(
+                                  check.error || 'Lien Instagram invalide.',
+                                  'error',
+                                  'Exemple : https://www.instagram.com/p/C9xyz123/'
+                                );
+                                return;
+                              }
+                              setNewIgSaving(true);
+                              try {
+                                const ok = await adminRequest('/api/admin/instagram', {
+                                  method: 'POST',
+                                  headers: {
+                                    'Content-Type': 'application/json',
+                                    Authorization: `Bearer ${adminToken}`,
+                                  },
+                                  body: JSON.stringify({
+                                    image_url: newIgImageUrl,
+                                    post_url: check.normalizedUrl,
+                                    caption: newIgCaption.trim() || 'Souvenir SMART ORGA',
+                                  }),
+                                });
+                                if (!ok) return;
+                                setNewIgImageUrl('');
+                                setNewIgPostUrl('');
+                                setNewIgCaption('');
+                                await loadAdminData(adminToken);
+                                await onRefreshBootstrap();
+                                showToast('Photo Instagram ajoutée avec succès !');
+                              } finally {
+                                setNewIgSaving(false);
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold hover:bg-[#234f6e] disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {newIgSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                            <span>
+                              {newIgSaving ? 'Enregistrement...' : 'Ajouter à la galerie'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  ))}
+                  );
+                })()}
+
+                {/* Panneau d'édition */}
+                {editingIgId !== null &&
+                  editIgDraft &&
+                  (() => {
+                    const editingItem = instagram.find((item) => item.id === editingIgId);
+                    const editUrlCheck = validateInstagramPostUrl(editIgDraft.post_url);
+                    const editHasUrlError =
+                      Boolean(editIgDraft.post_url.trim()) && !editUrlCheck.valid;
+                    return (
+                      <div className="p-4 rounded-xl bg-white border-2 border-pink-300 shadow-xs space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <h3 className="text-xs font-bold text-slate-900">
+                            Modifier la photo Instagram
+                            {editingItem?.caption ? ` — ${editingItem.caption}` : ''}
+                          </h3>
+                          <button
+                            type="button"
+                            disabled={editIgSaving || editIgUploading}
+                            onClick={() => {
+                              setEditingIgId(null);
+                              setEditIgDraft(null);
+                            }}
+                            className="text-xs font-semibold text-slate-500 hover:text-slate-700 disabled:opacity-50"
+                          >
+                            Annuler
+                          </button>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+                          <div className="relative w-24 h-24 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0">
+                            <SafeImage
+                              src={editIgDraft.image_url}
+                              alt={editIgDraft.caption || 'Photo Instagram'}
+                              className="w-full h-full object-cover"
+                            />
+                            {editIgUploading && (
+                              <div className="absolute inset-0 bg-slate-900/55 flex items-center justify-center">
+                                <Loader2 className="w-5 h-5 text-white animate-spin" />
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex-1 min-w-0 space-y-2.5">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <label
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition ${
+                                  isPreviewLocked || editIgUploading
+                                    ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer'
+                                }`}
+                              >
+                                <ImagePlus className="w-3.5 h-3.5" />
+                                <span>
+                                  {editIgUploading
+                                    ? 'Téléversement...'
+                                    : 'Remplacer la photo'}
+                                </span>
+                                <input
+                                  type="file"
+                                  accept="image/jpeg,image/png,image/webp,image/avif"
+                                  className="sr-only"
+                                  disabled={isPreviewLocked || editIgUploading}
+                                  onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                                    const file = e.target.files?.[0];
+                                    e.target.value = '';
+                                    if (!file) return;
+                                    setEditIgUploading(true);
+                                    try {
+                                      const url = await uploadSingleImage(file);
+                                      if (url) {
+                                        setEditIgDraft((prev) =>
+                                          prev ? { ...prev, image_url: url } : prev
+                                        );
+                                        showToast(
+                                          'Nouvelle photo prête — cliquez sur Enregistrer.'
+                                        );
+                                      }
+                                    } finally {
+                                      setEditIgUploading(false);
+                                    }
+                                  }}
+                                />
+                              </label>
+                              {editIgDraft.post_url && !editHasUrlError && (
+                                <a
+                                  href={editUrlCheck.normalizedUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-pink-200 bg-pink-50 text-pink-700 text-xs font-semibold hover:bg-pink-100"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  <span>Tester le lien</span>
+                                </a>
+                              )}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <div className="space-y-1">
+                                <label className="block text-[11px] font-semibold text-slate-700">
+                                  Lien de la publication Instagram
+                                </label>
+                                <input
+                                  type="url"
+                                  value={editIgDraft.post_url}
+                                  disabled={isPreviewLocked}
+                                  onChange={(e) =>
+                                    setEditIgDraft((prev) =>
+                                      prev ? { ...prev, post_url: e.target.value } : prev
+                                    )
+                                  }
+                                  placeholder="https://www.instagram.com/p/..."
+                                  className={`w-full rounded-xl border px-3 py-2 text-xs bg-white disabled:bg-slate-100 ${
+                                    editHasUrlError
+                                      ? 'border-red-300 focus:outline-none focus:ring-2 focus:ring-red-200'
+                                      : 'border-slate-200 focus:outline-none focus:ring-2 focus:ring-pink-200'
+                                  }`}
+                                />
+                                {editHasUrlError && (
+                                  <p className="text-[11px] text-red-600">
+                                    {editUrlCheck.error}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="space-y-1">
+                                <label className="block text-[11px] font-semibold text-slate-700">
+                                  Légende
+                                </label>
+                                <input
+                                  type="text"
+                                  value={editIgDraft.caption}
+                                  disabled={isPreviewLocked}
+                                  onChange={(e) =>
+                                    setEditIgDraft((prev) =>
+                                      prev ? { ...prev, caption: e.target.value } : prev
+                                    )
+                                  }
+                                  placeholder="Ex : Excursion à Merzouga"
+                                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs bg-white disabled:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-pink-200"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={
+                                  isPreviewLocked ||
+                                  editIgUploading ||
+                                  editIgSaving ||
+                                  editHasUrlError
+                                }
+                                onClick={async () => {
+                                  const check = validateInstagramPostUrl(editIgDraft.post_url);
+                                  if (!check.valid) {
+                                    showToast(
+                                      check.error || 'Lien Instagram invalide.',
+                                      'error',
+                                      'Exemple : https://www.instagram.com/p/C9xyz123/'
+                                    );
+                                    return;
+                                  }
+                                  setEditIgSaving(true);
+                                  try {
+                                    const ok = await adminRequest(
+                                      `/api/admin/instagram/${editingIgId}`,
+                                      {
+                                        method: 'PUT',
+                                        headers: {
+                                          'Content-Type': 'application/json',
+                                          Authorization: `Bearer ${adminToken}`,
+                                        },
+                                        body: JSON.stringify({
+                                          image_url: editIgDraft.image_url,
+                                          post_url: check.normalizedUrl,
+                                          caption: editIgDraft.caption,
+                                          sort_order: editIgDraft.sort_order,
+                                          is_published: editIgDraft.is_published,
+                                        }),
+                                      }
+                                    );
+                                    if (!ok) return;
+                                    setEditingIgId(null);
+                                    setEditIgDraft(null);
+                                    await loadAdminData(adminToken);
+                                    await onRefreshBootstrap();
+                                    showToast('Publication Instagram mise à jour avec succès !');
+                                  } finally {
+                                    setEditIgSaving(false);
+                                  }
+                                }}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold hover:bg-[#234f6e] disabled:opacity-50"
+                              >
+                                {editIgSaving && (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                )}
+                                <span>
+                                  {editIgSaving ? 'Enregistrement...' : 'Enregistrer'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={editIgSaving || editIgUploading}
+                                onClick={() => {
+                                  setEditingIgId(null);
+                                  setEditIgDraft(null);
+                                }}
+                                className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold hover:bg-slate-50 disabled:opacity-50"
+                              >
+                                Annuler
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                {/* Grille des photos existantes */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                  {instagram.map((p) => {
+                    const safePostUrl = getSafeInstagramPostUrl(p.post_url);
+                    const isSelected = editingIgId === p.id;
+                    return (
+                      <div
+                        key={p.id}
+                        className={`space-y-1.5 rounded-xl transition ${
+                          isSelected ? 'ring-2 ring-pink-400 p-1 -m-1 bg-pink-50/40' : ''
+                        }`}
+                      >
+                        <div className="relative aspect-square rounded-xl overflow-hidden bg-slate-100 group">
+                          <SafeImage
+                            src={p.image_url}
+                            alt={p.caption || 'Photo Instagram'}
+                            className="w-full h-full object-cover"
+                          />
+                          <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={isPreviewLocked}
+                              title="Modifier la photo ou son lien Instagram"
+                              onClick={() => {
+                                setEditingIgId(p.id);
+                                setEditIgDraft({
+                                  image_url: p.image_url,
+                                  post_url: p.post_url || '',
+                                  caption: p.caption || '',
+                                  sort_order: p.sort_order ?? 0,
+                                  is_published: p.is_published,
+                                });
+                              }}
+                              className="p-1.5 rounded-full bg-white/95 text-slate-700 hover:bg-white shadow-xs disabled:opacity-50"
+                            >
+                              <Edit3 className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isPreviewLocked}
+                              title="Supprimer cette photo"
+                              onClick={async () => {
+                                const ok = await adminRequest(
+                                  `/api/admin/instagram/${p.id}`,
+                                  {
+                                    method: 'DELETE',
+                                    headers: { Authorization: `Bearer ${adminToken}` },
+                                  }
+                                );
+                                if (!ok) return;
+                                if (editingIgId === p.id) {
+                                  setEditingIgId(null);
+                                  setEditIgDraft(null);
+                                }
+                                await loadAdminData(adminToken);
+                                await onRefreshBootstrap();
+                                showToast('Photo Instagram supprimée avec succès !');
+                              }}
+                              className="p-1.5 rounded-full bg-red-600 text-white opacity-95 hover:bg-red-700 shadow-xs disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </button>
+                          </div>
+                          {safePostUrl && (
+                            <a
+                              href={safePostUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              title="Ouvrir la publication Instagram"
+                              className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-600/90 text-white text-[10px] font-semibold backdrop-blur-xs hover:bg-emerald-700"
+                            >
+                              <Link2 className="w-2.5 h-2.5" />
+                              <span>Liée</span>
+                            </a>
+                          )}
+                          {!safePostUrl && (
+                            <span className="absolute bottom-1.5 left-1.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/55 text-white/90 text-[10px] font-medium backdrop-blur-xs">
+                              <span>Sans lien</span>
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-600 truncate px-0.5">
+                          {p.caption || 'Sans légende'}
+                        </p>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>

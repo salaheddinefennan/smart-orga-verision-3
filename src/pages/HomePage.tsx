@@ -51,6 +51,7 @@ import {
   DEMO_HERO_FALLBACK_IMAGE,
   OFFICIAL_PRIMARY_WHATSAPP,
 } from '../../shared/defaults';
+import { getSafeInstagramPostUrl } from '../../shared/instagram';
 import { FR_LOCALE } from '../i18n/fr';
 import type { BootstrapData, TeamMember, TripSummary } from '../types/travel';
 import {
@@ -1511,30 +1512,55 @@ export function HomePage({
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-3.5">
-                {instagram.slice(0, 6).map((post) => (
-                  <a
-                    key={post.id}
-                    href={post.post_url ? sanitizeHref(post.post_url) : igHref || '#'}
-                    target={post.post_url || igHref ? '_blank' : undefined}
-                    rel="noopener noreferrer"
-                    onClick={(e) => {
-                      if (!post.post_url && !igHref) {
-                        e.preventDefault();
-                        onNavigate('/sejours');
+                {instagram.slice(0, 6).map((post) => {
+                  const postHref = getSafeInstagramPostUrl(post.post_url);
+                  if (!postHref) {
+                    return (
+                      <div
+                        key={post.id}
+                        className="relative aspect-square rounded-[14px] sm:rounded-2xl overflow-hidden bg-slate-100"
+                      >
+                        <SafeImage
+                          src={post.image_url}
+                          alt={post.caption || 'Photo voyage SMART ORGA'}
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-black/55 backdrop-blur-xs text-white flex items-center justify-center">
+                          <Instagram className="w-3.5 h-3.5" />
+                        </div>
+                      </div>
+                    );
+                  }
+                  return (
+                    <a
+                      key={post.id}
+                      href={postHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={
+                        post.caption
+                          ? `Voir la publication Instagram : ${post.caption}`
+                          : 'Voir la publication sur Instagram'
                       }
-                    }}
-                    className="group relative aspect-square rounded-[14px] sm:rounded-2xl overflow-hidden bg-slate-100"
-                  >
-                    <SafeImage
-                      src={post.image_url}
-                      alt={post.caption || 'Photo voyage SMART ORGA'}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <div className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-black/55 backdrop-blur-xs text-white flex items-center justify-center">
-                      <Instagram className="w-3.5 h-3.5" />
-                    </div>
-                  </a>
-                ))}
+                      className="group relative aspect-square rounded-[14px] sm:rounded-2xl overflow-hidden bg-slate-100 cursor-pointer ring-0 hover:ring-2 hover:ring-pink-400/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 transition-all duration-200"
+                    >
+                      <SafeImage
+                        src={post.image_url}
+                        alt={post.caption || 'Photo voyage SMART ORGA'}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/28 transition-colors duration-200 flex items-center justify-center pointer-events-none">
+                        <span className="opacity-0 group-hover:opacity-100 scale-95 group-hover:scale-100 transition-all duration-200 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-xs text-white text-[11px] font-semibold">
+                          <ExternalLink className="w-3 h-3 shrink-0" />
+                          <span>Instagram</span>
+                        </span>
+                      </div>
+                      <div className="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-black/55 backdrop-blur-xs text-white flex items-center justify-center">
+                        <Instagram className="w-3.5 h-3.5" />
+                      </div>
+                    </a>
+                  );
+                })}
               </div>
 
               <div className="pt-1 sm:pt-0">
