@@ -1899,7 +1899,7 @@ export interface UpdateHomepageResult {
 const MISSING_MOBILE_HERO_MESSAGE =
   "Impossible d'enregistrer l'image Hero mobile : la colonne mobile_hero_image_url est absente de la table homepage_settings dans Supabase.";
 const MISSING_MOBILE_HERO_DETAIL =
-  "Exécutez le fichier supabase/migrations/007_mobile_hero_image.sql dans l'éditeur SQL Supabase, puis réessayez.";
+  "Exécutez le fichier supabase/migrations/008_mobile_hero_image.sql dans l'éditeur SQL Supabase, puis réessayez.";
 
 export async function updateHomepage(
   settings: Record<string, unknown> | undefined,

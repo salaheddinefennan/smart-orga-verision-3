@@ -1325,7 +1325,7 @@ export function AdminPage({
                         <p>
                           La colonne <code>mobile_hero_image_url</code> est absente de la table{' '}
                           <code>homepage_settings</code>. Exécutez{' '}
-                          <code>supabase/migrations/007_mobile_hero_image.sql</code> dans
+                          <code>supabase/migrations/008_mobile_hero_image.sql</code> dans
                           l&apos;éditeur SQL Supabase afin que l&apos;image mobile puisse être
                           enregistrée et affichée sur le site.
                         </p>
@@ -1861,7 +1861,7 @@ export function AdminPage({
                       showToast(
                         "Impossible d'enregistrer l'image Hero mobile : la colonne mobile_hero_image_url est absente de Supabase.",
                         'error',
-                        "Exécutez supabase/migrations/007_mobile_hero_image.sql dans l'éditeur SQL Supabase."
+                        "Exécutez supabase/migrations/008_mobile_hero_image.sql dans l'éditeur SQL Supabase."
                       );
                       return;
                     }
