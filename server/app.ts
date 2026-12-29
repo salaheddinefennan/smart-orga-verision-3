@@ -47,6 +47,7 @@ import {
   patchTripFlags,
   reorderCustomSections,
   saveTripRecord,
+  StoreError,
   toggleCustomSection,
   updateAdminBooking,
   updateAdminFaq,
@@ -584,15 +585,27 @@ app.delete('/api/admin/categories/:id', requireAdmin, async (req, res) => {
 app.put('/api/admin/homepage', requireAdmin, async (req, res) => {
   try {
     const b = req.body as Record<string, unknown>;
-    await updateHomepage(
+    const result = await updateHomepage(
       b.settings as Record<string, unknown> | undefined,
       b.sections as Array<Record<string, unknown>> | undefined
     );
-    res.json({ ok: true });
+    res.json({ ok: true, ...result });
   } catch (error) {
     console.error('Update homepage error:', error);
+    if (error instanceof StoreError) {
+      res.status(error.status).json({
+        error: error.message,
+        ...(error.detail ? { detail: error.detail } : {}),
+      });
+      return;
+    }
+    const detail =
+      error && typeof error === 'object' && 'message' in error
+        ? String((error as { message?: unknown }).message ?? '').trim()
+        : '';
     res.status(500).json({
       error: "Impossible d'enregistrer les modifications de la page d'accueil.",
+      ...(detail ? { detail } : {}),
     });
   }
 });

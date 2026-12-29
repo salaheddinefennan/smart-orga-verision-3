@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Camera, Instagram, Loader2, Trash2, Upload, X } from 'lucide-react';
 import { TeamMemberAvatar } from '../TeamMemberModal';
 import type { TeamMember } from '../../types/travel';
+import type { ShowAdminToastFn } from './AdminToast';
 
 export interface TeamMemberFormPayload {
   name: string;
@@ -21,6 +22,7 @@ interface TeamMemberEditorModalProps {
   onClose: () => void;
   onUploadPhoto: (file: File) => Promise<string | null>;
   onSave: (payload: TeamMemberFormPayload, memberId: number | null) => Promise<boolean>;
+  onNotify?: ShowAdminToastFn;
 }
 
 export function TeamMemberEditorModal({
@@ -30,6 +32,7 @@ export function TeamMemberEditorModal({
   onClose,
   onUploadPhoto,
   onSave,
+  onNotify,
 }: TeamMemberEditorModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -91,10 +94,17 @@ export function TeamMemberEditorModal({
 
     setError('');
     setUploading(true);
+    const hadPreviousPhoto = Boolean(photoUrl);
     try {
       const uploadedUrl = await onUploadPhoto(file);
       if (uploadedUrl) {
         setPhotoUrl(uploadedUrl);
+        onNotify?.(
+          hadPreviousPhoto
+            ? 'Photo remplacée — pensez à enregistrer le membre.'
+            : 'Photo importée — pensez à enregistrer le membre.',
+          'success'
+        );
       }
     } finally {
       setUploading(false);
@@ -108,12 +118,16 @@ export function TeamMemberEditorModal({
     const cleanInstagram = instagramUrl.trim();
 
     if (!cleanName || !cleanRole) {
-      setError('Le nom complet et la fonction du membre sont obligatoires.');
+      const msg = 'Le nom complet et la fonction du membre sont obligatoires.';
+      setError(msg);
+      onNotify?.(msg, 'error');
       return;
     }
 
     if (cleanInstagram && !/^https?:\/\//i.test(cleanInstagram)) {
-      setError("L'URL Instagram doit commencer par https:// ou http://.");
+      const msg = "L'URL Instagram doit commencer par https:// ou http://.";
+      setError(msg);
+      onNotify?.(msg, 'error');
       return;
     }
 

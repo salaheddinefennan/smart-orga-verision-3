@@ -481,12 +481,17 @@ export async function getBootstrapData(opts?: { includeTrips?: boolean }) {
       is_visible: Boolean(s.is_visible),
     }));
 
+    const mobileHeroColumnReady = homeRow
+      ? Object.prototype.hasOwnProperty.call(homeRow, 'mobile_hero_image_url')
+      : true;
+
     return {
       siteSettings,
       homepageSettings,
       homepageSections: dbSections.length > 0 ? dbSections : DEFAULT_HOMEPAGE_SECTIONS,
       customSections,
       customSectionsTableReady,
+      mobileHeroColumnReady,
       categories: (catRes.data ?? []).map((c) => ({
         ...c,
         is_active: Boolean(c.is_active),
@@ -1874,20 +1879,56 @@ function isMissingMobileHeroImageColumnError(err: unknown): boolean {
   return (code === 'PGRST204' || code === '42703') && msg.includes('mobile_hero_image_url');
 }
 
+export class StoreError extends Error {
+  status: number;
+  detail?: string;
+
+  constructor(message: string, status = 400, detail?: string) {
+    super(message);
+    this.name = 'StoreError';
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+export interface UpdateHomepageResult {
+  mobile_hero_image_url: string;
+  mobileHeroColumnReady: boolean;
+}
+
+const MISSING_MOBILE_HERO_MESSAGE =
+  "Impossible d'enregistrer l'image Hero mobile : la colonne mobile_hero_image_url est absente de la table homepage_settings dans Supabase.";
+const MISSING_MOBILE_HERO_DETAIL =
+  "Exécutez le fichier supabase/migrations/007_mobile_hero_image.sql dans l'éditeur SQL Supabase, puis réessayez.";
+
 export async function updateHomepage(
   settings: Record<string, unknown> | undefined,
   sections: Array<Record<string, unknown>> | undefined
-): Promise<void> {
+): Promise<UpdateHomepageResult> {
   const supabase = getSupabaseAdmin();
   if (supabase) {
+    let finalMobileHeroUrl = '';
+    let mobileHeroColumnReady = true;
+
     if (settings) {
       const hasMobileHeroField = Object.prototype.hasOwnProperty.call(
         settings,
         'mobile_hero_image_url'
       );
-      const nextMobileHeroUrl = hasMobileHeroField
-        ? sanitizeOptionalImageUrl(settings.mobile_hero_image_url)
+      const rawMobileHeroUrl = hasMobileHeroField
+        ? String(settings.mobile_hero_image_url ?? '').trim()
         : '';
+      const nextMobileHeroUrl = hasMobileHeroField
+        ? sanitizeOptionalImageUrl(rawMobileHeroUrl)
+        : '';
+
+      if (hasMobileHeroField && rawMobileHeroUrl !== '' && nextMobileHeroUrl === '') {
+        throw new StoreError(
+          "L'URL de l'image de fond Hero mobile est invalide.",
+          400,
+          'Utilisez une image téléversée via le bouton « Importer une image » (JPG, PNG, WebP ou AVIF).'
+        );
+      }
 
       let prevMobileHeroUrl = '';
       if (hasMobileHeroField) {
@@ -1896,7 +1937,18 @@ export async function updateHomepage(
           .select('mobile_hero_image_url')
           .eq('id', 1)
           .maybeSingle();
-        if (!prevErr && prevRow) {
+        if (prevErr && isMissingMobileHeroImageColumnError(prevErr)) {
+          mobileHeroColumnReady = false;
+          if (nextMobileHeroUrl !== '') {
+            throw new StoreError(
+              MISSING_MOBILE_HERO_MESSAGE,
+              409,
+              MISSING_MOBILE_HERO_DETAIL
+            );
+          }
+        } else if (prevErr) {
+          throw prevErr;
+        } else if (prevRow) {
           prevMobileHeroUrl = String(
             (prevRow as Record<string, unknown>).mobile_hero_image_url ?? ''
           );
@@ -1944,7 +1996,7 @@ export async function updateHomepage(
         faq_title: String(settings.faq_title ?? ''),
         faq_subtitle: String(settings.faq_subtitle ?? ''),
       };
-      if (hasMobileHeroField) {
+      if (hasMobileHeroField && mobileHeroColumnReady) {
         payload.mobile_hero_image_url = nextMobileHeroUrl;
       }
       // Préserve les colonnes hero_title_* existantes en base si absentes de la requête Dashboard
@@ -1958,15 +2010,23 @@ export async function updateHomepage(
         payload.hero_title_line2 = settings.hero_title_line2;
       }
 
-      let persistedMobileHeroColumn = hasMobileHeroField;
+      let persistedMobileHeroColumn = hasMobileHeroField && mobileHeroColumnReady;
       let { data: updatedRows, error: updateErr } = await supabase
         .from('homepage_settings')
         .update(payload)
         .eq('id', 1)
         .select('id');
 
-      if (updateErr && hasMobileHeroField && isMissingMobileHeroImageColumnError(updateErr)) {
+      if (updateErr && persistedMobileHeroColumn && isMissingMobileHeroImageColumnError(updateErr)) {
+        mobileHeroColumnReady = false;
         persistedMobileHeroColumn = false;
+        if (nextMobileHeroUrl !== '') {
+          throw new StoreError(
+            MISSING_MOBILE_HERO_MESSAGE,
+            409,
+            MISSING_MOBILE_HERO_DETAIL
+          );
+        }
         const { mobile_hero_image_url: _omit, ...fallbackPayload } = payload;
         void _omit;
         const retryRes = await supabase
@@ -1992,7 +2052,15 @@ export async function updateHomepage(
         }
         let { error: insertErr } = await supabase.from('homepage_settings').insert(insertPayload);
         if (insertErr && persistedMobileHeroColumn && isMissingMobileHeroImageColumnError(insertErr)) {
+          mobileHeroColumnReady = false;
           persistedMobileHeroColumn = false;
+          if (nextMobileHeroUrl !== '') {
+            throw new StoreError(
+              MISSING_MOBILE_HERO_MESSAGE,
+              409,
+              MISSING_MOBILE_HERO_DETAIL
+            );
+          }
           delete insertPayload.mobile_hero_image_url;
           const retryIns = await supabase.from('homepage_settings').insert(insertPayload);
           insertErr = retryIns.error;
@@ -2000,12 +2068,11 @@ export async function updateHomepage(
         if (insertErr) throw insertErr;
       }
 
-      if (
-        persistedMobileHeroColumn &&
-        prevMobileHeroUrl &&
-        prevMobileHeroUrl !== nextMobileHeroUrl
-      ) {
-        await removeUnreferencedStorageUrls([prevMobileHeroUrl]);
+      if (persistedMobileHeroColumn) {
+        finalMobileHeroUrl = nextMobileHeroUrl;
+        if (prevMobileHeroUrl && prevMobileHeroUrl !== nextMobileHeroUrl) {
+          await removeUnreferencedStorageUrls([prevMobileHeroUrl]);
+        }
       }
     }
     if (Array.isArray(sections)) {
@@ -2022,20 +2089,39 @@ export async function updateHomepage(
         if (error) throw error;
       }
     }
-    return;
+    return {
+      mobile_hero_image_url: finalMobileHeroUrl,
+      mobileHeroColumnReady,
+    };
   }
 
+  let sqliteMobileHeroUrl = '';
   if (settings) {
     const hasMobileHeroField = Object.prototype.hasOwnProperty.call(
       settings,
       'mobile_hero_image_url'
     );
+    const rawMobileHeroUrl = hasMobileHeroField
+      ? String(settings.mobile_hero_image_url ?? '').trim()
+      : '';
+    const sanitizedMobileHeroUrl = hasMobileHeroField
+      ? sanitizeOptionalImageUrl(rawMobileHeroUrl)
+      : '';
+    if (hasMobileHeroField && rawMobileHeroUrl !== '' && sanitizedMobileHeroUrl === '') {
+      throw new StoreError(
+        "L'URL de l'image de fond Hero mobile est invalide.",
+        400,
+        'Utilisez une image téléversée via le bouton « Importer une image » (JPG, PNG, WebP ou AVIF).'
+      );
+    }
+
     const existingHome = db
       .prepare('SELECT mobile_hero_image_url FROM homepage_settings WHERE id = 1')
       .get() as { mobile_hero_image_url?: string } | undefined;
     const mobileHeroUrlToSave = hasMobileHeroField
-      ? sanitizeOptionalImageUrl(settings.mobile_hero_image_url)
+      ? sanitizedMobileHeroUrl
       : String(existingHome?.mobile_hero_image_url ?? '');
+    sqliteMobileHeroUrl = mobileHeroUrlToSave;
 
     db.prepare(`
       UPDATE homepage_settings SET
@@ -2098,6 +2184,10 @@ export async function updateHomepage(
       stmt.run(s.is_visible ? 1 : 0, Number(s.sort_order ?? 0), Number(s.id));
     }
   }
+  return {
+    mobile_hero_image_url: sqliteMobileHeroUrl,
+    mobileHeroColumnReady: true,
+  };
 }
 
 // =============================================================================

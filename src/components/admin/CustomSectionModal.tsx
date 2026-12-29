@@ -140,18 +140,22 @@ export function CustomSectionModal({
 
       if (!res.ok) {
         let msg = "Impossible d'enregistrer la section.";
+        let detail = '';
         try {
-          const data = (await res.json()) as { error?: string };
+          const data = (await res.json()) as { error?: string; detail?: string };
           if (data?.error) msg = data.error;
+          if (data?.detail) detail = data.detail;
         } catch {
           // Ignore parse error
         }
-        onError(msg);
+        onError(detail ? `${msg} — ${detail}` : msg);
         return;
       }
 
       await onSaved(
-        isEditing ? 'Section personnalisée mise à jour' : 'Nouvelle section personnalisée créée'
+        isEditing
+          ? 'Section personnalisée modifiée avec succès !'
+          : 'Section personnalisée créée avec succès !'
       );
       onClose();
     } catch {

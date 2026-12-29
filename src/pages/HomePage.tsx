@@ -620,6 +620,7 @@ export function HomePage({
                     {/* Image mobile (<768px) : URL dédiée Dashboard (Supabase Storage) ou image côtière de catégorie Supabase */}
                     {mobileEffectiveImageUrl && (
                       <SafeImage
+                        key={mobileEffectiveImageUrl}
                         src={mobileEffectiveImageUrl}
                         alt={homepageSettings.hero_badge || agencyName}
                         loading="eager"

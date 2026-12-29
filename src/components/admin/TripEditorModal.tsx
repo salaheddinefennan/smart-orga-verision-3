@@ -28,6 +28,7 @@ import {
   type DepartureMode,
 } from '../../../shared/tripSchedule';
 import { SafeImage } from '../SafeImage';
+import type { ShowAdminToastFn } from './AdminToast';
 import type {
   TripBlockType,
   TripCategory,
@@ -45,7 +46,8 @@ interface TripEditorModalProps {
   categories: TripCategory[];
   adminToken: string;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (created: boolean) => void | Promise<void>;
+  onNotify?: ShowAdminToastFn;
 }
 
 type EditorTab = 'general' | 'packages' | 'gallery' | 'program' | 'blocks';
@@ -84,6 +86,7 @@ export function TripEditorModal({
   adminToken,
   onClose,
   onSaved,
+  onNotify,
 }: TripEditorModalProps) {
   const [tab, setTab] = useState<EditorTab>('general');
   const [loading, setLoading] = useState(false);
@@ -322,10 +325,11 @@ export function TripEditorModal({
           // Ignore parse error
         }
         if (!res.ok) {
-          setErrorMsg(
+          const uploadErr =
             data.error ||
-              `Échec du téléversement du lot (${chunk.map((f) => f.name).join(', ')}).`
-          );
+            `Échec du téléversement du lot (${chunk.map((f) => f.name).join(', ')}).`;
+          setErrorMsg(uploadErr);
+          onNotify?.(uploadErr, 'error');
           break;
         }
         if (Array.isArray(data.images)) {
@@ -342,9 +346,17 @@ export function TripEditorModal({
           }));
           return [...prev, ...added];
         });
+        onNotify?.(
+          collected.length > 1
+            ? `${collected.length} images importées avec succès !`
+            : 'Image importée avec succès !',
+          'success'
+        );
       }
     } catch {
-      setErrorMsg('Erreur réseau lors du téléversement.');
+      const netErr = 'Erreur réseau lors du téléversement.';
+      setErrorMsg(netErr);
+      onNotify?.(netErr, 'error');
     } finally {
       setUploading(false);
       e.target.value = '';
@@ -491,20 +503,24 @@ export function TripEditorModal({
         },
         body: JSON.stringify(payload),
       });
-      let data: { error?: string } = {};
+      let data: { error?: string; detail?: string } = {};
       try {
         data = await res.json();
       } catch {
         // Ignore parse error
       }
       if (!res.ok) {
-        setErrorMsg(data.error || "Impossible d'enregistrer le voyage.");
+        const msg = data.error || "Impossible d'enregistrer le voyage.";
+        setErrorMsg(data.detail ? `${msg} (${data.detail})` : msg);
+        onNotify?.(msg, 'error', data.detail);
       } else {
-        onSaved();
+        await onSaved(!tripId);
         onClose();
       }
     } catch {
-      setErrorMsg("Erreur réseau lors de l'enregistrement.");
+      const netErr = "Erreur réseau lors de l'enregistrement du voyage.";
+      setErrorMsg(netErr);
+      onNotify?.(netErr, 'error');
     } finally {
       setSaving(false);
     }

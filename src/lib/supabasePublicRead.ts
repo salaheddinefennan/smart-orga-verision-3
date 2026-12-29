@@ -480,6 +480,10 @@ export async function fetchSupabaseBootstrap(opts?: {
     sort_order: Number(s.sort_order ?? 0),
   }));
 
+  const mobileHeroColumnReady = homeRow
+    ? Object.prototype.hasOwnProperty.call(homeRow, 'mobile_hero_image_url')
+    : true;
+
   return {
     siteSettings: sanitizePublicSiteSettings(
       (siteRes.data as Record<string, unknown> | null) ?? null
@@ -492,6 +496,7 @@ export async function fetchSupabaseBootstrap(opts?: {
       description: replaceOldBrandText(s.description),
     })),
     customSectionsTableReady,
+    mobileHeroColumnReady,
     categories: (catRes.data ?? []).map((c) => ({
       id: Number(c.id),
       title: replaceOldBrandText(c.title),

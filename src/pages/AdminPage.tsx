@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -16,6 +17,7 @@ import {
   Instagram,
   Layers,
   LayoutDashboard,
+  Loader2,
   Lock,
   LogOut,
   MessageCircle,
@@ -27,6 +29,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { AdminToastViewport, useAdminToasts } from '../components/admin/AdminToast';
 import { CustomSectionModal } from '../components/admin/CustomSectionModal';
 import {
   TeamMemberEditorModal,
@@ -115,8 +118,9 @@ export function AdminPage({
   const isActiveStaging = Boolean(envStatus?.stagingReady && envStatus?.appEnv === 'staging');
 
   const [activeSection, setActiveSection] = useState<AdminSection>('overview');
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
+  const { toasts, showToast, dismissToast } = useAdminToasts();
+  const [mobileHeroUploading, setMobileHeroUploading] = useState(false);
+  const [homepageSaving, setHomepageSaving] = useState(false);
 
   // Données Admin
   const [kpis, setKpis] = useState({
@@ -171,25 +175,6 @@ export function AdminPage({
   const [newTestTrip, setNewTestTrip] = useState('');
   const [newTestComment, setNewTestComment] = useState('');
 
-  useEffect(() => {
-    return () => {
-      if (toastTimerRef.current !== null) {
-        window.clearTimeout(toastTimerRef.current);
-      }
-    };
-  }, []);
-
-  const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
-    if (toastTimerRef.current !== null) {
-      window.clearTimeout(toastTimerRef.current);
-    }
-    setToast({ message, type });
-    toastTimerRef.current = window.setTimeout(() => {
-      setToast(null);
-      toastTimerRef.current = null;
-    }, type === 'error' ? 4500 : 3200);
-  }, []);
-
   const clearExpiredSession = useCallback(async () => {
     if (authMode === 'supabase') {
       const sb = getSupabaseBrowserClient();
@@ -214,14 +199,16 @@ export function AdminPage({
         return false;
       }
       if (!res.ok) {
-        let errMsg = "Erreur lors de l'enregistrement.";
+        let errMsg = "Une erreur est survenue lors de l'enregistrement.";
+        let errDetail: string | undefined;
         try {
-          const j = (await res.json()) as { error?: string };
+          const j = (await res.json()) as { error?: string; detail?: string };
           if (j?.error) errMsg = j.error;
+          if (j?.detail) errDetail = j.detail;
         } catch {
           // Ignore parse error
         }
-        showToast(errMsg, 'error');
+        showToast(errMsg, 'error', errDetail);
         return false;
       }
       return true;
@@ -230,6 +217,11 @@ export function AdminPage({
       return false;
     }
   };
+
+  const savedMobileHeroUrl = (bootstrap.homepageSettings.mobile_hero_image_url || '').trim();
+  const draftMobileHeroUrl = (homeDraft.mobile_hero_image_url || '').trim();
+  const mobileHeroHasUnsavedChange = draftMobileHeroUrl !== savedMobileHeroUrl;
+  const mobileHeroColumnReady = bootstrap.mobileHeroColumnReady !== false;
 
   useEffect(() => {
     setHomeDraft(bootstrap.homepageSettings);
@@ -544,6 +536,7 @@ export function AdminPage({
       }
       let data: {
         error?: string;
+        detail?: string;
         images?: Array<{ url_card?: string; url_large?: string }>;
       } = {};
       try {
@@ -556,7 +549,11 @@ export function AdminPage({
           ? data.images?.[0]?.url_large || data.images?.[0]?.url_card
           : data.images?.[0]?.url_card;
       if (!res.ok || !pickedUrl) {
-        showToast(data.error || `Échec du téléversement de « ${file.name} ».`, 'error');
+        showToast(
+          data.error || `Échec du téléversement de « ${file.name} ».`,
+          'error',
+          data.detail
+        );
         return null;
       }
       return pickedUrl;
@@ -806,18 +803,6 @@ export function AdminPage({
             {navItems.find((n) => n.id === activeSection)?.label}
           </h1>
           <div className="flex items-center gap-3">
-            {toast && (
-              <span
-                role="status"
-                className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${
-                  toast.type === 'error'
-                    ? 'bg-red-50 border-red-200 text-red-700'
-                    : 'bg-emerald-50 border-emerald-200 text-[#109E61]'
-                }`}
-              >
-                {toast.message}
-              </span>
-            )}
             {isPreviewLocked ? (
               <span className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap">
                 <Lock className="w-3.5 h-3.5 shrink-0" />
@@ -1015,8 +1000,8 @@ export function AdminPage({
                               await onRefreshBootstrap();
                               showToast(
                                 t.status === 'published'
-                                  ? 'Voyage passé en brouillon'
-                                  : 'Voyage publié'
+                                  ? 'Voyage passé en brouillon avec succès !'
+                                  : 'Voyage publié avec succès !'
                               );
                             }}
                             className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
@@ -1052,7 +1037,7 @@ export function AdminPage({
                                     if (!ok) return;
                                     await loadAdminData(adminToken);
                                     await onRefreshBootstrap();
-                                    showToast('Mise en avant mise à jour');
+                                    showToast('Mise en avant enregistrée avec succès !');
                                   }}
                                   className={`px-2 py-0.5 rounded border font-semibold ${
                                     active
@@ -1088,7 +1073,7 @@ export function AdminPage({
                               if (!ok) return;
                               await loadAdminData(adminToken);
                               await onRefreshBootstrap();
-                              showToast('Voyage supprimé');
+                              showToast('Voyage supprimé avec succès !');
                             }}
                             className="p-2 rounded-lg text-red-500 hover:bg-red-50"
                             title="Supprimer"
@@ -1146,7 +1131,7 @@ export function AdminPage({
                     setNewCategoryDesc('');
                     await loadAdminData(adminToken);
                     await onRefreshBootstrap();
-                    showToast('Catégorie ajoutée');
+                    showToast('Catégorie créée avec succès !');
                   }}
                   className="px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold whitespace-nowrap"
                 >
@@ -1179,7 +1164,11 @@ export function AdminPage({
                             if (!ok) return;
                             await loadAdminData(adminToken);
                             await onRefreshBootstrap();
-                            showToast(cat.is_active ? 'Catégorie masquée' : 'Catégorie activée');
+                            showToast(
+                              cat.is_active
+                                ? 'Catégorie masquée avec succès !'
+                                : 'Catégorie activée avec succès !'
+                            );
                           }}
                           className="p-1.5 rounded-lg border border-slate-200 text-slate-600"
                           title={cat.is_active ? 'Désactiver' : 'Activer'}
@@ -1200,7 +1189,7 @@ export function AdminPage({
                             if (!ok) return;
                             await loadAdminData(adminToken);
                             await onRefreshBootstrap();
-                            showToast('Catégorie supprimée');
+                            showToast('Catégorie supprimée avec succès !');
                           }}
                           className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
                         >
@@ -1214,7 +1203,7 @@ export function AdminPage({
                       <span>Changer l&apos;image</span>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp,image/avif"
                         className="sr-only"
                         onChange={async (e: ChangeEvent<HTMLInputElement>) => {
                           const file = e.target.files?.[0];
@@ -1233,7 +1222,7 @@ export function AdminPage({
                           if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
-                          showToast('Image mise à jour');
+                          showToast('Image remplacée avec succès !');
                         }}
                       />
                     </label>
@@ -1302,19 +1291,54 @@ export function AdminPage({
 
                 {/* Image de fond Hero — Mobile uniquement (< 768px) */}
                 <div className="pt-4 border-t border-slate-100 space-y-3">
-                  <div className="space-y-0.5">
-                    <label className="block text-xs font-semibold text-slate-800">
-                      Image de fond Hero — Mobile uniquement (&lt; 768px)
-                    </label>
-                    <p className="text-[11px] text-slate-500">
-                      Utilisée exclusivement sur mobile. Privilégiez une photo propre sans texte incrusté. N&apos;affecte ni la tablette ni le bureau.
-                    </p>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="space-y-0.5">
+                      <label className="block text-xs font-semibold text-slate-800">
+                        Image de fond Hero — Mobile uniquement (&lt; 768px)
+                      </label>
+                      <p className="text-[11px] text-slate-500">
+                        Utilisée exclusivement sur mobile. Privilégiez une photo propre sans texte incrusté (JPG, PNG, WebP ou AVIF). N&apos;affecte ni la tablette ni le bureau.
+                      </p>
+                    </div>
+                    {mobileHeroHasUnsavedChange ? (
+                      <span className="px-2.5 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10.5px] font-semibold whitespace-nowrap">
+                        {draftMobileHeroUrl
+                          ? 'Nouvelle image (non enregistrée)'
+                          : 'Suppression en attente'}
+                      </span>
+                    ) : savedMobileHeroUrl ? (
+                      <span className="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-[#109E61] text-[10.5px] font-semibold whitespace-nowrap">
+                        Image enregistrée
+                      </span>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[10.5px] font-semibold whitespace-nowrap">
+                        Image par défaut
+                      </span>
+                    )}
                   </div>
+
+                  {!mobileHeroColumnReady && (
+                    <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div className="space-y-0.5 leading-relaxed">
+                        <p className="font-bold">Migration SQL requise dans Supabase</p>
+                        <p>
+                          La colonne <code>mobile_hero_image_url</code> est absente de la table{' '}
+                          <code>homepage_settings</code>. Exécutez{' '}
+                          <code>supabase/migrations/007_mobile_hero_image.sql</code> dans
+                          l&apos;éditeur SQL Supabase afin que l&apos;image mobile puisse être
+                          enregistrée et affichée sur le site.
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                    <div className="w-28 h-36 rounded-xl border border-slate-200 overflow-hidden bg-slate-100 shrink-0">
-                      {homeDraft.mobile_hero_image_url ? (
+                    <div className="relative w-28 h-36 rounded-xl border border-slate-200 overflow-hidden bg-slate-100 shrink-0">
+                      {draftMobileHeroUrl ? (
                         <SafeImage
-                          src={homeDraft.mobile_hero_image_url}
+                          key={draftMobileHeroUrl}
+                          src={draftMobileHeroUrl}
                           alt="Aperçu fond Hero mobile"
                           className="w-full h-full object-cover"
                         />
@@ -1324,39 +1348,81 @@ export function AdminPage({
                           <span>Image Supabase par défaut</span>
                         </div>
                       )}
+                      {mobileHeroUploading && (
+                        <div className="absolute inset-0 bg-slate-900/55 flex flex-col items-center justify-center gap-1.5 text-white">
+                          <Loader2 className="w-5 h-5 animate-spin" />
+                          <span className="text-[10px] font-semibold">Import...</span>
+                        </div>
+                      )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold transition-colors">
-                        <ImagePlus className="w-3.5 h-3.5" />
-                        <span>
-                          {homeDraft.mobile_hero_image_url ? 'Changer l’image' : 'Importer une image'}
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="sr-only"
-                          onChange={async (e: ChangeEvent<HTMLInputElement>) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = '';
-                            if (!file) return;
-                            const url = await uploadSingleImage(file, 'large');
-                            if (!url) return;
-                            setHomeDraft((prev) => ({ ...prev, mobile_hero_image_url: url }));
-                            showToast('Image mobile importée — pensez à enregistrer');
-                          }}
-                        />
-                      </label>
-                      {homeDraft.mobile_hero_image_url && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setHomeDraft((prev) => ({ ...prev, mobile_hero_image_url: '' }))
-                          }
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-slate-600 text-xs font-semibold transition-colors"
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <label
+                          className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold transition-colors ${
+                            mobileHeroUploading || homepageSaving || isPreviewLocked
+                              ? 'opacity-60 cursor-not-allowed pointer-events-none'
+                              : 'cursor-pointer'
+                          }`}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Supprimer</span>
-                        </button>
+                          {mobileHeroUploading ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <ImagePlus className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {mobileHeroUploading
+                              ? 'Téléversement...'
+                              : draftMobileHeroUrl
+                                ? 'Changer l’image'
+                                : 'Importer une image'}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/avif"
+                            disabled={mobileHeroUploading || homepageSaving || isPreviewLocked}
+                            className="sr-only"
+                            onChange={async (e: ChangeEvent<HTMLInputElement>) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              setMobileHeroUploading(true);
+                              const hadImage = Boolean(draftMobileHeroUrl);
+                              try {
+                                const url = await uploadSingleImage(file, 'large');
+                                if (!url) return;
+                                setHomeDraft((prev) => ({ ...prev, mobile_hero_image_url: url }));
+                                showToast(
+                                  hadImage
+                                    ? 'Nouvelle image importée — cliquez sur « Enregistrer la page d’accueil » pour l’appliquer.'
+                                    : 'Image importée — cliquez sur « Enregistrer la page d’accueil » pour l’appliquer.'
+                                );
+                              } finally {
+                                setMobileHeroUploading(false);
+                              }
+                            }}
+                          />
+                        </label>
+                        {draftMobileHeroUrl && (
+                          <button
+                            type="button"
+                            disabled={mobileHeroUploading || homepageSaving || isPreviewLocked}
+                            onClick={() => {
+                              setHomeDraft((prev) => ({ ...prev, mobile_hero_image_url: '' }));
+                              showToast(
+                                'Image retirée du brouillon — cliquez sur « Enregistrer la page d’accueil » pour revenir à l’image par défaut.'
+                              );
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-red-50 hover:border-red-200 hover:text-red-600 text-slate-600 text-xs font-semibold transition-colors disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Supprimer</span>
+                          </button>
+                        )}
+                      </div>
+                      {mobileHeroHasUnsavedChange && (
+                        <p className="text-[11px] text-amber-700 font-medium">
+                          Modification non enregistrée. Cliquez sur « Enregistrer la page d&apos;accueil » ci-dessous pour publier.
+                        </p>
                       )}
                     </div>
                   </div>
@@ -1446,7 +1512,7 @@ export function AdminPage({
                               return;
                             }
                             await onRefreshBootstrap();
-                            showToast('Ordre des sections mis à jour');
+                            showToast('Ordre des sections enregistré avec succès !');
                           };
 
                           const moveCustomSection = (dir: -1 | 1) => {
@@ -1582,7 +1648,11 @@ export function AdminPage({
                                     if (!ok) return;
                                     await loadAdminData(adminToken);
                                     await onRefreshBootstrap();
-                                    showToast(sec.is_active ? 'Section désactivée' : 'Section activée');
+                                    showToast(
+                                      sec.is_active
+                                        ? 'Section désactivée avec succès !'
+                                        : 'Section activée avec succès !'
+                                    );
                                   }}
                                   className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600"
                                   title={sec.is_active ? 'Désactiver' : 'Activer'}
@@ -1637,7 +1707,7 @@ export function AdminPage({
                                         if (!ok) return;
                                         await loadAdminData(adminToken);
                                         await onRefreshBootstrap();
-                                        showToast('Section supprimée (les voyages restent intacts)');
+                                        showToast('Section supprimée avec succès !');
                                       }}
                                       className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold"
                                     >
@@ -1776,36 +1846,101 @@ export function AdminPage({
 
                 <button
                   type="button"
+                  disabled={homepageSaving || mobileHeroUploading || isPreviewLocked}
                   onClick={async () => {
-                    const ok = await adminRequest('/api/admin/homepage', {
-                      method: 'PUT',
-                      headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${adminToken}`,
-                      },
-                      body: JSON.stringify({
-                        settings: (() => {
-                          const {
-                            hero_title_line1: _l1,
-                            hero_title_highlight: _lh,
-                            hero_title_line2: _l2,
-                            ...rest
-                          } = homeDraft;
-                          void _l1;
-                          void _lh;
-                          void _l2;
-                          return rest;
-                        })(),
-                        sections: sectionsDraft,
-                      }),
-                    });
-                    if (!ok) return;
-                    await onRefreshBootstrap();
-                    showToast("Page d'accueil enregistrée");
+                    if (isPreviewLocked) {
+                      showToast(
+                        'Mode lecture seule : aucune modification possible dans cet aperçu.',
+                        'error'
+                      );
+                      return;
+                    }
+                    const prevUrl = savedMobileHeroUrl;
+                    const nextUrl = draftMobileHeroUrl;
+                    if (nextUrl && nextUrl !== prevUrl && !mobileHeroColumnReady) {
+                      showToast(
+                        "Impossible d'enregistrer l'image Hero mobile : la colonne mobile_hero_image_url est absente de Supabase.",
+                        'error',
+                        "Exécutez supabase/migrations/007_mobile_hero_image.sql dans l'éditeur SQL Supabase."
+                      );
+                      return;
+                    }
+                    setHomepageSaving(true);
+                    try {
+                      const res = await fetch('/api/admin/homepage', {
+                        method: 'PUT',
+                        headers: {
+                          'Content-Type': 'application/json',
+                          Authorization: `Bearer ${adminToken}`,
+                        },
+                        body: JSON.stringify({
+                          settings: (() => {
+                            const {
+                              hero_title_line1: _l1,
+                              hero_title_highlight: _lh,
+                              hero_title_line2: _l2,
+                              ...rest
+                            } = homeDraft;
+                            void _l1;
+                            void _lh;
+                            void _l2;
+                            return rest;
+                          })(),
+                          sections: sectionsDraft,
+                        }),
+                      });
+                      if (res.status === 401) {
+                        await clearExpiredSession();
+                        showToast('Session expirée. Veuillez vous reconnecter.', 'error');
+                        return;
+                      }
+                      let data: {
+                        ok?: boolean;
+                        error?: string;
+                        detail?: string;
+                        mobile_hero_image_url?: string;
+                      } = {};
+                      try {
+                        data = await res.json();
+                      } catch {
+                        // Ignore parse error
+                      }
+                      if (!res.ok || !data.ok) {
+                        showToast(
+                          data.error ||
+                            "Une erreur est survenue lors de l'enregistrement de la page d'accueil.",
+                          'error',
+                          data.detail
+                        );
+                        return;
+                      }
+                      await onRefreshBootstrap();
+                      if (nextUrl !== prevUrl) {
+                        showToast(
+                          nextUrl
+                            ? 'Image de fond mobile remplacée avec succès !'
+                            : 'Image de fond mobile supprimée — image par défaut rétablie !'
+                        );
+                      } else {
+                        showToast('Modifications enregistrées avec succès !');
+                      }
+                    } catch {
+                      showToast(
+                        "Erreur réseau lors de l'enregistrement de la page d'accueil.",
+                        'error'
+                      );
+                    } finally {
+                      setHomepageSaving(false);
+                    }
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold"
+                  className="px-5 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  Enregistrer la page d&apos;accueil
+                  {homepageSaving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>
+                    {homepageSaving
+                      ? 'Enregistrement...'
+                      : "Enregistrer la page d'accueil"}
+                  </span>
                 </button>
               </div>
             </div>
@@ -1913,7 +2048,7 @@ export function AdminPage({
                                 });
                                 if (!ok) return;
                                 await loadAdminData(adminToken);
-                                showToast('Statut mis à jour');
+                                showToast('Statut de réservation mis à jour avec succès !');
                               }}
                               className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${statusBadgeClass(
                                 b.status
@@ -1947,7 +2082,7 @@ export function AdminPage({
                                 });
                                 if (!ok) return;
                                 await loadAdminData(adminToken);
-                                showToast('Réservation supprimée');
+                                showToast('Réservation supprimée avec succès !');
                               }}
                               className="p-2 rounded-lg text-red-500 hover:bg-red-50"
                               title="Supprimer"
@@ -1992,7 +2127,7 @@ export function AdminPage({
                               });
                               if (!ok) return;
                               await loadAdminData(adminToken);
-                              showToast('Note interne enregistrée');
+                              showToast('Note interne enregistrée avec succès !');
                             }}
                             className="px-3.5 py-2 rounded-lg bg-[#EDF3F7] text-[#2C6289] hover:bg-[#D2DDE6] text-xs font-semibold whitespace-nowrap"
                           >
@@ -2072,7 +2207,7 @@ export function AdminPage({
                     setNewTestComment('');
                     await loadAdminData(adminToken);
                     await onRefreshBootstrap();
-                    showToast('Avis ajouté');
+                    showToast('Avis client ajouté avec succès !');
                   }}
                   className="px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold"
                 >
@@ -2119,7 +2254,11 @@ export function AdminPage({
                           if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
-                          showToast(t.is_published ? 'Avis masqué' : 'Avis publié');
+                          showToast(
+                            t.is_published
+                              ? 'Avis masqué avec succès !'
+                              : 'Avis publié avec succès !'
+                          );
                         }}
                         className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
                           t.is_published
@@ -2139,7 +2278,7 @@ export function AdminPage({
                           if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
-                          showToast('Avis supprimé');
+                          showToast('Avis supprimé avec succès !');
                         }}
                         className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
                       >
@@ -2272,7 +2411,11 @@ export function AdminPage({
                                 if (!ok) return;
                                 await loadAdminData(adminToken);
                                 await onRefreshBootstrap();
-                                showToast(m.is_active ? 'Membre masqué' : 'Membre activé');
+                                showToast(
+                                  m.is_active
+                                    ? 'Membre masqué avec succès !'
+                                    : 'Membre activé avec succès !'
+                                );
                               }}
                               className="p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors"
                             >
@@ -2305,7 +2448,7 @@ export function AdminPage({
                                 if (!ok) return;
                                 await loadAdminData(adminToken);
                                 await onRefreshBootstrap();
-                                showToast('Membre supprimé');
+                                showToast('Membre supprimé avec succès !');
                               }}
                               className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
                             >
@@ -2364,7 +2507,7 @@ export function AdminPage({
                       setNewFaqA('');
                       await loadAdminData(adminToken);
                       await onRefreshBootstrap();
-                      showToast('Question ajoutée');
+                      showToast('Question ajoutée avec succès !');
                     }}
                     className="px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold"
                   >
@@ -2399,7 +2542,7 @@ export function AdminPage({
                           if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
-                          showToast('Question supprimée');
+                          showToast('Question supprimée avec succès !');
                         }}
                         className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg"
                       >
@@ -2422,7 +2565,7 @@ export function AdminPage({
                     <span>Ajouter une photo</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/avif"
                       className="sr-only"
                       onChange={async (e: ChangeEvent<HTMLInputElement>) => {
                         const file = e.target.files?.[0];
@@ -2441,7 +2584,7 @@ export function AdminPage({
                         if (!ok) return;
                         await loadAdminData(adminToken);
                         await onRefreshBootstrap();
-                        showToast('Photo Instagram ajoutée');
+                        showToast('Photo Instagram ajoutée avec succès !');
                       }}
                     />
                   </label>
@@ -2461,7 +2604,7 @@ export function AdminPage({
                           if (!ok) return;
                           await loadAdminData(adminToken);
                           await onRefreshBootstrap();
-                          showToast('Photo Instagram supprimée');
+                          showToast('Photo Instagram supprimée avec succès !');
                         }}
                         className="absolute top-1.5 right-1.5 p-1.5 rounded-full bg-red-600 text-white opacity-90"
                       >
@@ -2496,7 +2639,7 @@ export function AdminPage({
                     <span>Téléverser le logo officiel</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/avif"
                       className="sr-only"
                       onChange={async (e: ChangeEvent<HTMLInputElement>) => {
                         const file = e.target.files?.[0];
@@ -2505,7 +2648,7 @@ export function AdminPage({
                         const url = await uploadSingleImage(file);
                         if (url) {
                           setSiteDraft({ ...siteDraft, logo_url: url });
-                          showToast('Logo téléversé — pensez à enregistrer les paramètres');
+                          showToast('Logo importé — pensez à enregistrer les paramètres.');
                         }
                       }}
                     />
@@ -2700,7 +2843,7 @@ export function AdminPage({
                   });
                   if (!ok) return;
                   await onRefreshBootstrap();
-                  showToast('Paramètres enregistrés');
+                  showToast('Paramètres enregistrés avec succès !');
                 }}
                 className="px-5 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
               >
@@ -2717,11 +2860,16 @@ export function AdminPage({
         categories={categories}
         adminToken={adminToken}
         onClose={() => setTripEditorOpen(false)}
-        onSaved={async () => {
+        onSaved={async (created) => {
           await loadAdminData(adminToken);
           await onRefreshBootstrap();
-          showToast('Voyage enregistré');
+          showToast(
+            created
+              ? 'Voyage créé avec succès !'
+              : 'Modifications enregistrées avec succès !'
+          );
         }}
+        onNotify={showToast}
       />
 
       <CustomSectionModal
@@ -2746,6 +2894,7 @@ export function AdminPage({
         defaultSortOrder={team.length + 1}
         onClose={() => setTeamEditorOpen(false)}
         onUploadPhoto={uploadSingleImage}
+        onNotify={showToast}
         onSave={async (payload: TeamMemberFormPayload, memberId: number | null) => {
           if (isPreviewLocked) {
             showToast('Mode lecture seule : aucune modification possible dans cet aperçu.', 'error');
@@ -2764,10 +2913,16 @@ export function AdminPage({
           if (!ok) return false;
           await loadAdminData(adminToken);
           await onRefreshBootstrap();
-          showToast(memberId ? 'Membre mis à jour' : 'Membre ajouté');
+          showToast(
+            memberId
+              ? 'Membre modifié avec succès !'
+              : 'Membre ajouté avec succès !'
+          );
           return true;
         }}
       />
+
+      <AdminToastViewport toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

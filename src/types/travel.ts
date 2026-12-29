@@ -295,6 +295,7 @@ export interface BootstrapData {
   homepageSections: HomepageSectionConfig[];
   customSections?: CustomHomepageSection[];
   customSectionsTableReady?: boolean;
+  mobileHeroColumnReady?: boolean;
   categories: TripCategory[];
   testimonials: Testimonial[];
   team: TeamMember[];
