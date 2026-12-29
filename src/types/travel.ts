@@ -127,6 +127,10 @@ export interface TripSummary {
   primary_image_large: string;
   image_count: number;
   primary_departure_label: string;
+  departure_mode?: 'specific' | 'recurring' | null;
+  recurrence_days?: number[];
+  recurrence_start?: string;
+  recurrence_end?: string;
   highlights_preview: string[];
   is_demo?: boolean;
 }

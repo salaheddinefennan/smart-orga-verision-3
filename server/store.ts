@@ -4,6 +4,14 @@ import {
   DEFAULT_SITE_SETTINGS,
   normalizeOfficialSiteContacts,
 } from '../shared/defaults.ts';
+import {
+  dedupeDeparturesForSave,
+  normalizeDepartureMode,
+  normalizeIsoDate,
+  normalizeRecurrenceDays,
+  pickPrimaryDepartureLabel,
+  type DepartureLike,
+} from '../shared/tripSchedule.ts';
 import { db } from './db.ts';
 import { ensureDemoDataSeeded } from './demoSeed.ts';
 import {
@@ -53,6 +61,19 @@ function isMissingRelationError(err: unknown): boolean {
   );
 }
 
+function isMissingColumnError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: unknown; message?: unknown; details?: unknown };
+  const code = String(e.code ?? '');
+  const text = `${String(e.message ?? '')} ${String(e.details ?? '')}`.toLowerCase();
+  return (
+    code === '42703' ||
+    code === 'PGRST204' ||
+    text.includes('does not exist') ||
+    text.includes('could not find the')
+  );
+}
+
 function normalizeUniquePositiveIds(raw: unknown): number[] {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<number>();
@@ -71,7 +92,7 @@ function mapPgTripSummary(
   row: Record<string, unknown>,
   catMap: Map<number, { title: string; slug: string }>,
   imagesByTrip: Map<number, Array<{ url_thumb: string; url_card: string; url_large: string; is_primary: boolean }>>,
-  departuresByTrip: Map<number, string>,
+  departuresByTrip: Map<number, DepartureLike[]>,
   highlightsByTrip: Map<number, string[]>
 ): TripSummaryRow {
   const tripId = Number(row.id);
@@ -82,6 +103,13 @@ function mapPgTripSummary(
   const steps = Array.isArray(row.itinerary_steps)
     ? (row.itinerary_steps as string[])
     : parseSafeJson<string[]>(String(row.itinerary_steps_json ?? '[]'), []);
+
+  const schedule = {
+    departure_mode: normalizeDepartureMode(row.departure_mode),
+    recurrence_days: normalizeRecurrenceDays(row.recurrence_days ?? row.recurrence_days_json),
+    recurrence_start: normalizeIsoDate(row.recurrence_start),
+    recurrence_end: normalizeIsoDate(row.recurrence_end),
+  };
 
   return {
     id: tripId,
@@ -111,7 +139,11 @@ function mapPgTripSummary(
     primary_image_card: primary?.url_card ?? '',
     primary_image_large: primary?.url_large ?? '',
     image_count: imgs.length,
-    primary_departure_label: departuresByTrip.get(tripId) ?? 'Départs programmés',
+    primary_departure_label: pickPrimaryDepartureLabel(departuresByTrip.get(tripId) ?? [], schedule),
+    departure_mode: schedule.departure_mode,
+    recurrence_days: schedule.recurrence_days,
+    recurrence_start: schedule.recurrence_start,
+    recurrence_end: schedule.recurrence_end,
     highlights_preview: (highlightsByTrip.get(tripId) ?? []).slice(0, 3),
     is_demo: Boolean(row.is_demo),
   } as TripSummaryRow;
@@ -134,7 +166,7 @@ async function hydratePgTripSummaries(
     .order('id', { ascending: true });
   const depPromise = supabase
     .from('trip_departures')
-    .select('trip_id, label, sort_order, id')
+    .select('trip_id, departure_date, label, is_active, sort_order, id')
     .in('trip_id', tripIds)
     .eq('is_active', true)
     .order('sort_order', { ascending: true })
@@ -181,10 +213,17 @@ async function hydratePgTripSummaries(
     imagesByTrip.set(tid, list);
   }
 
-  const departuresByTrip = new Map<number, string>();
+  const departuresByTrip = new Map<number, DepartureLike[]>();
   for (const d of depRes.data ?? []) {
     const tid = Number(d.trip_id);
-    if (!departuresByTrip.has(tid)) departuresByTrip.set(tid, String(d.label));
+    const list = departuresByTrip.get(tid) ?? [];
+    list.push({
+      departure_date: String(d.departure_date ?? ''),
+      label: String(d.label ?? ''),
+      is_active: Boolean(d.is_active),
+      sort_order: Number(d.sort_order ?? 0),
+    });
+    departuresByTrip.set(tid, list);
   }
 
   const highlightsByTrip = new Map<number, string[]>();
@@ -902,7 +941,12 @@ async function buildPgTripDetailFromRow(row: Record<string, unknown>) {
   }));
 
   const primaryImg = images[0];
-  const firstActiveDep = departures.find((d) => d.is_active);
+  const schedule = {
+    departure_mode: normalizeDepartureMode(row.departure_mode),
+    recurrence_days: normalizeRecurrenceDays(row.recurrence_days ?? row.recurrence_days_json),
+    recurrence_start: normalizeIsoDate(row.recurrence_start),
+    recurrence_end: normalizeIsoDate(row.recurrence_end),
+  };
   const steps = Array.isArray(row.itinerary_steps)
     ? (row.itinerary_steps as string[])
     : parseSafeJson<string[]>(String(row.itinerary_steps_json ?? '[]'), []);
@@ -935,7 +979,11 @@ async function buildPgTripDetailFromRow(row: Record<string, unknown>) {
     primary_image_card: primaryImg?.url_card ?? '',
     primary_image_large: primaryImg?.url_large ?? '',
     image_count: images.length,
-    primary_departure_label: firstActiveDep?.label ?? 'Départs programmés',
+    primary_departure_label: pickPrimaryDepartureLabel(departures, schedule),
+    departure_mode: schedule.departure_mode,
+    recurrence_days: schedule.recurrence_days,
+    recurrence_start: schedule.recurrence_start,
+    recurrence_end: schedule.recurrence_end,
     highlights_preview: highlights.slice(0, 3).map((h) => h.label),
     is_demo: Boolean(row.is_demo),
     full_description: String(row.full_description ?? ''),
@@ -1347,7 +1395,7 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
     uniqueSlug = `${baseSlug}-${counter++}`;
   }
 
-  const tripRow = {
+  const baseTripRow = {
     category_id: payload.category_id ?? null,
     title: payload.title.trim(),
     slug: uniqueSlug,
@@ -1375,6 +1423,14 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
     seo_title: (payload.seo_title ?? '').trim(),
     seo_description: (payload.seo_description ?? '').trim(),
     cancellation_policy: (payload.cancellation_policy ?? '').trim(),
+  };
+
+  const tripRowWithSchedule = {
+    ...baseTripRow,
+    departure_mode: normalizeDepartureMode(payload.departure_mode),
+    recurrence_days: normalizeRecurrenceDays(payload.recurrence_days),
+    recurrence_start: normalizeDateOrNull(payload.recurrence_start),
+    recurrence_end: normalizeDateOrNull(payload.recurrence_end),
   };
 
   const childTables = [
@@ -1412,7 +1468,14 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
       prevChildren[tbl] = (snapshots[idx].data ?? []) as Array<Record<string, unknown>>;
     });
 
-    const { error: updErr } = await supabase.from('trips').update(tripRow).eq('id', tripId);
+    let { error: updErr } = await supabase
+      .from('trips')
+      .update(tripRowWithSchedule)
+      .eq('id', tripId);
+    if (updErr && isMissingColumnError(updErr)) {
+      const retry = await supabase.from('trips').update(baseTripRow).eq('id', tripId);
+      updErr = retry.error;
+    }
     if (updErr) throw updErr;
 
     const delResults = await Promise.all(
@@ -1431,8 +1494,17 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
       throw delFail.error;
     }
   } else {
-    const { data, error } = await supabase.from('trips').insert(tripRow).select('id').single();
-    if (error) throw error;
+    let { data, error } = await supabase
+      .from('trips')
+      .insert(tripRowWithSchedule)
+      .select('id')
+      .single();
+    if (error && isMissingColumnError(error)) {
+      const retry = await supabase.from('trips').insert(baseTripRow).select('id').single();
+      data = retry.data;
+      error = retry.error;
+    }
+    if (error || !data) throw error ?? new Error('Impossible de créer le voyage.');
     tripId = Number(data.id);
   }
 
@@ -1458,17 +1530,17 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
       )
     );
   }
-  const departures = (payload.departures ?? []).filter((d) => d.label.trim());
+  const departures = dedupeDeparturesForSave(payload.departures ?? []);
   if (departures.length > 0) {
     ops.push(
       supabase.from('trip_departures').insert(
-        departures.map((dep, idx) => ({
+        departures.map((dep) => ({
           trip_id: tripId!,
           departure_date: normalizeDateOrNull(dep.departure_date),
-          label: dep.label.trim(),
-          seats_info: dep.seats_info ?? '',
-          is_active: dep.is_active !== false,
-          sort_order: dep.sort_order ?? idx,
+          label: dep.label,
+          seats_info: dep.seats_info,
+          is_active: dep.is_active,
+          sort_order: dep.sort_order,
         }))
       )
     );

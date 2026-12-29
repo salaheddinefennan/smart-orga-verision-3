@@ -26,6 +26,13 @@ import { fetchSupabaseTripDetail } from '../lib/supabasePublicRead';
 import type { SiteSettings, TripDetail, TripSectionBlock, TripSummary } from '../types/travel';
 import { OFFICIAL_BOOKING_WHATSAPP } from '../../shared/defaults';
 import {
+  filterUpcomingDepartures,
+  formatDateFr,
+  formatRecurrenceSummary,
+  normalizeIsoDate,
+  pickPrimaryDepartureLabel,
+} from '../../shared/tripSchedule';
+import {
   buildWhatsAppUrl,
   formatMad,
   pushRecentlyViewedTrip,
@@ -56,6 +63,7 @@ export function TripDetailPage({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedPackageId, setSelectedPackageId] = useState<number | null>(null);
   const [bookingOpen, setBookingOpen] = useState(false);
+  const [showAllDates, setShowAllDates] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -63,6 +71,7 @@ export function TripDetailPage({
       setLoading(true);
       setNotFound(false);
       setActiveImageIdx(0);
+      setShowAllDates(false);
       try {
         let data: { trip: TripDetail; similarTrips: TripSummary[] } | null = null;
         if (isFrontendSupabaseEnabled) {
@@ -172,13 +181,21 @@ export function TripDetailPage({
   const activeOldPrice = selectedPackage ? selectedPackage.old_price : trip.old_price;
 
   const agencyName = siteSettings.agency_name || FR_LOCALE.brandFallback;
+  const upcomingDepartures = filterUpcomingDepartures(trip.departures);
+  const upcomingDated = upcomingDepartures.filter((d) => Boolean(normalizeIsoDate(d.departure_date)));
+  const primaryDepartureLabel = pickPrimaryDepartureLabel(trip.departures, trip);
+  const recurrenceText =
+    trip.departure_mode === 'recurring' && (trip.recurrence_days?.length ?? 0) > 0
+      ? formatRecurrenceSummary(trip.recurrence_days ?? [])
+      : '';
+  const visibleDated = showAllDates ? upcomingDated : upcomingDated.slice(0, 8);
   const waDirectUrl = buildWhatsAppUrl(
     siteSettings.phone || OFFICIAL_BOOKING_WHATSAPP,
     [
       `Bonjour ${agencyName}, je souhaite réserver ce séjour :`,
       `- Séjour : ${trip.title}`,
       selectedPackage ? `- Formule : ${selectedPackage.name} (${formatMad(activePrice)} MAD)` : `- Tarif : ${formatMad(activePrice)} MAD`,
-      `- Départ : ${trip.primary_departure_label}`,
+      `- Départ : ${primaryDepartureLabel}`,
     ].join('\n')
   );
 
@@ -429,7 +446,7 @@ export function TripDetailPage({
                     Départs
                   </p>
                   <p className="font-display font-bold text-xs sm:text-sm text-slate-900">
-                    {trip.primary_departure_label}
+                    {primaryDepartureLabel}
                   </p>
                 </div>
 
@@ -458,6 +475,46 @@ export function TripDetailPage({
                 <div className="px-4 py-3 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-xs sm:text-sm font-medium text-emerald-800 flex items-center gap-2.5">
                   <Tag className="w-4 h-4 text-[#109E61] shrink-0" />
                   <span>{trip.promo_banner_text}</span>
+                </div>
+              )}
+
+              {upcomingDated.length > 0 && (
+                <div className="p-4 rounded-xl border border-slate-200/80 bg-[#F8FAFC] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                      <Calendar className="w-3.5 h-3.5 text-[#2C6289]" />
+                      <span>Prochaines dates de départ</span>
+                    </p>
+                    {recurrenceText && (
+                      <span className="text-[11px] font-medium text-[#2C6289]">
+                        {recurrenceText}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {visibleDated.map((dep, idx) => {
+                      const fr = formatDateFr(dep.departure_date);
+                      return (
+                        <span
+                          key={dep.id ?? `${dep.departure_date}-${idx}`}
+                          className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 tabular-nums"
+                        >
+                          {fr}
+                        </span>
+                      );
+                    })}
+                    {upcomingDated.length > 8 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllDates((prev) => !prev)}
+                        className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[#2C6289] hover:bg-[#EDF3F7] transition-colors"
+                      >
+                        {showAllDates
+                          ? 'Réduire'
+                          : `+ ${upcomingDated.length - 8} autre${upcomingDated.length - 8 > 1 ? 's' : ''} date${upcomingDated.length - 8 > 1 ? 's' : ''}`}
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -715,7 +772,7 @@ export function TripDetailPage({
                 </div>
                 <div className="flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
-                  <span>{trip.primary_departure_label}</span>
+                  <span>{primaryDepartureLabel}</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <MapPin className="w-4 h-4 text-slate-400 shrink-0" />

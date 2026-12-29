@@ -1,13 +1,32 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  Calendar,
   ImagePlus,
   Plus,
   Star,
   Trash2,
   X,
 } from 'lucide-react';
+import {
+  MAX_RECURRING_DEPARTURES,
+  TRIP_REGIONS,
+  WEEKDAY_OPTIONS,
+  dedupeAndSortIsoDates,
+  dedupeDeparturesForSave,
+  formatDateFr,
+  formatRecurrenceSummary,
+  generateRecurringDates,
+  getTodayIsoDate,
+  isValidIsoDate,
+  normalizeDepartureMode,
+  normalizeIsoDate,
+  normalizeRecurrenceDays,
+  normalizeTripRegion,
+  suggestRegionFromDestination,
+  type DepartureMode,
+} from '../../../shared/tripSchedule';
 import { SafeImage } from '../SafeImage';
 import type {
   TripBlockType,
@@ -74,7 +93,6 @@ export function TripEditorModal({
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [images, setImages] = useState<TripImage[]>([]);
-  const [departures, setDepartures] = useState<TripDeparture[]>([]);
   const [packages, setPackages] = useState<TripPackage[]>([]);
   const [days, setDays] = useState<TripItineraryDay[]>([]);
   const [highlights, setHighlights] = useState<string[]>([]);
@@ -82,10 +100,27 @@ export function TripEditorModal({
   const [exclusions, setExclusions] = useState<string[]>([]);
   const [sections, setSections] = useState<TripSectionBlock[]>([]);
 
+  // Région auto-suggérée tant que l'admin n'a pas sélectionné manuellement
+  const [regionManuallySet, setRegionManuallySet] = useState(false);
+  const [regionAutoSuggested, setRegionAutoSuggested] = useState(false);
+  const [legacyRegionRaw, setLegacyRegionRaw] = useState('');
+
+  // Gestion des départs (Mode A : Dates spécifiques | Mode B : Départs récurrents)
+  const [departureMode, setDepartureMode] = useState<DepartureMode>('specific');
+  const [specificDates, setSpecificDates] = useState<string[]>([]);
+  const [specificDateInput, setSpecificDateInput] = useState('');
+  const [specificDateError, setSpecificDateError] = useState('');
+  const [legacyUndatedDepartures, setLegacyUndatedDepartures] = useState<TripDeparture[]>([]);
+  const [recurrenceDays, setRecurrenceDays] = useState<number[]>([]);
+  const [recurrenceStart, setRecurrenceStart] = useState('');
+  const [recurrenceEnd, setRecurrenceEnd] = useState('');
+
   useEffect(() => {
     if (!isOpen) return;
     setTab('general');
     setErrorMsg('');
+    setSpecificDateInput('');
+    setSpecificDateError('');
 
     if (!tripId) {
       setForm({
@@ -93,7 +128,15 @@ export function TripEditorModal({
         category_id: categories[0]?.id ?? '',
       });
       setImages([]);
-      setDepartures([{ departure_date: '', label: 'Chaque vendredi', seats_info: '', is_active: true, sort_order: 0 }]);
+      setDepartureMode('specific');
+      setSpecificDates([]);
+      setLegacyUndatedDepartures([]);
+      setRecurrenceDays([]);
+      setRecurrenceStart('');
+      setRecurrenceEnd('');
+      setRegionManuallySet(false);
+      setRegionAutoSuggested(false);
+      setLegacyRegionRaw('');
       setPackages([
         {
           name: 'Formule Standard Tout Compris',
@@ -133,6 +176,13 @@ export function TripEditorModal({
           return;
         }
         const t = data.trip;
+        const normalizedRegion = normalizeTripRegion(t.region);
+        const rawRegion = (t.region ?? '').trim();
+        const fallbackRegion = normalizedRegion || suggestRegionFromDestination(t.destination);
+        setLegacyRegionRaw(!normalizedRegion && rawRegion ? rawRegion : '');
+        setRegionManuallySet(Boolean(normalizedRegion));
+        setRegionAutoSuggested(!normalizedRegion && Boolean(fallbackRegion));
+
         setForm({
           category_id: t.category_id ?? '',
           title: t.title,
@@ -140,7 +190,7 @@ export function TripEditorModal({
           short_description: t.short_description,
           full_description: t.full_description,
           destination: t.destination,
-          region: t.region,
+          region: fallbackRegion,
           itinerary_steps_text: t.itinerary_steps.join(', '),
           duration_label: t.duration_label,
           participants_range: t.participants_range,
@@ -159,8 +209,33 @@ export function TripEditorModal({
           seo_description: t.seo_description,
           cancellation_policy: t.cancellation_policy,
         });
+
+        const savedMode = normalizeDepartureMode(t.departure_mode);
+        const savedRecDays = normalizeRecurrenceDays(t.recurrence_days);
+        const savedRecStart = normalizeIsoDate(t.recurrence_start);
+        const savedRecEnd = normalizeIsoDate(t.recurrence_end);
+        const dated = dedupeAndSortIsoDates(t.departures.map((d) => d.departure_date));
+        const undated = t.departures.filter(
+          (d) => !normalizeIsoDate(d.departure_date) && d.label.trim()
+        );
+
+        if (savedMode === 'recurring' && savedRecDays.length > 0) {
+          setDepartureMode('recurring');
+          setRecurrenceDays(savedRecDays);
+          setRecurrenceStart(savedRecStart);
+          setRecurrenceEnd(savedRecEnd);
+          setSpecificDates([]);
+          setLegacyUndatedDepartures([]);
+        } else {
+          setDepartureMode('specific');
+          setSpecificDates(dated);
+          setLegacyUndatedDepartures(undated);
+          setRecurrenceDays(savedRecDays);
+          setRecurrenceStart(savedRecStart);
+          setRecurrenceEnd(savedRecEnd);
+        }
+
         setImages(t.images);
-        setDepartures(t.departures);
         setPackages(t.packages);
         setDays(t.itinerary_days);
         setHighlights(t.highlights.map((x) => x.label));
@@ -178,6 +253,46 @@ export function TripEditorModal({
       active = false;
     };
   }, [isOpen, tripId, adminToken, categories]);
+
+  const todayIso = getTodayIsoDate();
+  const recurringPreview = useMemo(
+    () => generateRecurringDates(recurrenceDays, recurrenceStart, recurrenceEnd, MAX_RECURRING_DEPARTURES),
+    [recurrenceDays, recurrenceStart, recurrenceEnd]
+  );
+  const recurrenceSummary = useMemo(() => formatRecurrenceSummary(recurrenceDays), [recurrenceDays]);
+
+  const handleDestinationChange = (nextDestination: string) => {
+    if (!regionManuallySet) {
+      const suggested = suggestRegionFromDestination(nextDestination);
+      setForm((prev) => ({ ...prev, destination: nextDestination, region: suggested }));
+      setRegionAutoSuggested(Boolean(suggested));
+    } else {
+      setForm((prev) => ({ ...prev, destination: nextDestination }));
+    }
+  };
+
+  const handleAddSpecificDate = () => {
+    setSpecificDateError('');
+    const clean = normalizeIsoDate(specificDateInput);
+    if (!clean) {
+      setSpecificDateError('Veuillez sélectionner une date valide.');
+      return;
+    }
+    if (specificDates.includes(clean)) {
+      setSpecificDateError('Cette date a déjà été ajoutée.');
+      return;
+    }
+    setSpecificDates((prev) => dedupeAndSortIsoDates([...prev, clean]));
+    setSpecificDateInput('');
+  };
+
+  const toggleRecurrenceDay = (dayValue: number) => {
+    setRecurrenceDays((prev) =>
+      prev.includes(dayValue)
+        ? prev.filter((d) => d !== dayValue)
+        : [...prev, dayValue].sort((a, b) => a - b)
+    );
+  };
 
   if (!isOpen) return null;
 
@@ -280,6 +395,49 @@ export function TripEditorModal({
       return;
     }
 
+    if (departureMode === 'recurring') {
+      if (recurrenceDays.length === 0) {
+        setTab('packages');
+        setErrorMsg('Sélectionnez au moins un jour de récurrence.');
+        return;
+      }
+      if (!isValidIsoDate(recurrenceStart) || !isValidIsoDate(recurrenceEnd)) {
+        setTab('packages');
+        setErrorMsg('Veuillez renseigner une date de début et une date de fin de récurrence.');
+        return;
+      }
+      if (recurrenceStart > recurrenceEnd) {
+        setTab('packages');
+        setErrorMsg('La date de début de récurrence doit être antérieure ou égale à la date de fin.');
+        return;
+      }
+      if (recurringPreview.dates.length === 0) {
+        setTab('packages');
+        setErrorMsg('Aucune date de départ ne correspond aux jours et à la période choisis.');
+        return;
+      }
+    }
+
+    const departuresPayload =
+      departureMode === 'recurring'
+        ? recurringPreview.dates.map((isoDate, idx) => ({
+            departure_date: isoDate,
+            label: formatDateFr(isoDate),
+            seats_info: '',
+            is_active: true,
+            sort_order: idx,
+          }))
+        : dedupeDeparturesForSave([
+            ...specificDates.map((isoDate, idx) => ({
+              departure_date: isoDate,
+              label: formatDateFr(isoDate),
+              seats_info: '',
+              is_active: true,
+              sort_order: idx,
+            })),
+            ...legacyUndatedDepartures,
+          ]);
+
     setSaving(true);
 
     const payload = {
@@ -310,8 +468,12 @@ export function TripEditorModal({
       seo_title: form.seo_title,
       seo_description: form.seo_description,
       cancellation_policy: form.cancellation_policy,
+      departure_mode: departureMode,
+      recurrence_days: departureMode === 'recurring' ? normalizeRecurrenceDays(recurrenceDays) : [],
+      recurrence_start: departureMode === 'recurring' ? recurrenceStart : '',
+      recurrence_end: departureMode === 'recurring' ? recurrenceEnd : '',
       images: images.map((img, i) => ({ ...img, sort_order: i })),
-      departures: departures.map((d, i) => ({ ...d, sort_order: i })),
+      departures: departuresPayload,
       packages: packages.map((p, i) => ({ ...p, sort_order: i })),
       itinerary_days: days.map((d, i) => ({ ...d, day_number: i + 1 })),
       highlights: highlights.filter((s) => s.trim()).map((label, i) => ({ label, sort_order: i })),
@@ -458,7 +620,7 @@ export function TripEditorModal({
                           type="text"
                           required
                           value={form.destination}
-                          onChange={(e) => setForm({ ...form, destination: e.target.value })}
+                          onChange={(e) => handleDestinationChange(e.target.value)}
                           className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
                         />
                       </div>
@@ -466,13 +628,33 @@ export function TripEditorModal({
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
                           Région
                         </label>
-                        <input
-                          type="text"
+                        <select
                           value={form.region}
-                          onChange={(e) => setForm({ ...form, region: e.target.value })}
-                          placeholder="Ex. Sud du Maroc"
-                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                        />
+                          onChange={(e) => {
+                            setForm({ ...form, region: e.target.value });
+                            setRegionManuallySet(Boolean(e.target.value));
+                            setRegionAutoSuggested(false);
+                            setLegacyRegionRaw('');
+                          }}
+                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
+                        >
+                          <option value="">Choisir une région</option>
+                          {TRIP_REGIONS.map((reg) => (
+                            <option key={reg} value={reg}>
+                              {reg}
+                            </option>
+                          ))}
+                        </select>
+                        {regionAutoSuggested && form.region && (
+                          <p className="mt-1 text-[11px] text-[#2C6289]">
+                            Suggérée selon la destination
+                          </p>
+                        )}
+                        {!form.region && legacyRegionRaw && (
+                          <p className="mt-1 text-[11px] text-amber-600">
+                            Ancienne valeur : {legacyRegionRaw}
+                          </p>
+                        )}
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -795,77 +977,264 @@ export function TripEditorModal({
                       ))}
                     </div>
 
-                    <div className="space-y-3 pt-4 border-t border-slate-100">
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-display font-bold text-sm text-slate-900">
-                          Dates de départ disponibles
+                    <div className="space-y-4 pt-4 border-t border-slate-100">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                        <h3 className="font-display font-bold text-sm text-slate-900 inline-flex items-center gap-2">
+                          <Calendar className="w-4 h-4 text-[#2C6289]" />
+                          <span>Dates de départ disponibles</span>
                         </h3>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDepartures((prev) => [
-                              ...prev,
-                              {
-                                departure_date: '',
-                                label: '',
-                                seats_info: 'Places disponibles',
-                                is_active: true,
-                                sort_order: prev.length,
-                              },
-                            ])
-                          }
-                          className="px-3 py-1.5 rounded-lg bg-[#EDF3F7] text-[#2C6289] text-xs font-semibold inline-flex items-center gap-1"
+                        <div
+                          className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 self-start"
+                          role="tablist"
+                          aria-label="Mode de programmation des départs"
                         >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>Ajouter un départ</span>
-                        </button>
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={departureMode === 'specific'}
+                            onClick={() => {
+                              setDepartureMode('specific');
+                              setErrorMsg('');
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                              departureMode === 'specific'
+                                ? 'bg-white text-[#2C6289] shadow-xs border border-slate-200/80'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            Dates spécifiques
+                          </button>
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={departureMode === 'recurring'}
+                            onClick={() => {
+                              setDepartureMode('recurring');
+                              setErrorMsg('');
+                            }}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                              departureMode === 'recurring'
+                                ? 'bg-white text-[#2C6289] shadow-xs border border-slate-200/80'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            Départs récurrents
+                          </button>
+                        </div>
                       </div>
 
-                      {departures.map((dep, idx) => (
-                        <div key={idx} className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-center">
-                          <input
-                            type="text"
-                            placeholder="Libellé (ex. Chaque vendredi)"
-                            value={dep.label}
-                            onChange={(e) => {
-                              const next = [...departures];
-                              next[idx].label = e.target.value;
-                              setDepartures(next);
-                            }}
-                            className="sm:col-span-2 rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                          />
-                          <input
-                            type="date"
-                            value={dep.departure_date}
-                            onChange={(e) => {
-                              const next = [...departures];
-                              next[idx].departure_date = e.target.value;
-                              setDepartures(next);
-                            }}
-                            className="rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                          />
-                          <div className="flex items-center justify-between gap-2">
+                      {departureMode === 'specific' ? (
+                        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3">
+                          <div className="flex flex-col sm:flex-row gap-2">
                             <input
-                              type="text"
-                              placeholder="Places"
-                              value={dep.seats_info}
+                              type="date"
+                              value={specificDateInput}
                               onChange={(e) => {
-                                const next = [...departures];
-                                next[idx].seats_info = e.target.value;
-                                setDepartures(next);
+                                setSpecificDateInput(e.target.value);
+                                setSpecificDateError('');
                               }}
-                              className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs"
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  handleAddSpecificDate();
+                                }
+                              }}
+                              className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white"
+                              aria-label="Choisir une date de départ"
                             />
                             <button
                               type="button"
-                              onClick={() => setDepartures(departures.filter((_, i) => i !== idx))}
-                              className="p-2 text-red-500 hover:bg-red-50 rounded-lg"
+                              onClick={handleAddSpecificDate}
+                              className="px-4 py-2 rounded-lg bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Ajouter la date</span>
                             </button>
                           </div>
+
+                          {specificDateError && (
+                            <p className="text-xs text-red-600">{specificDateError}</p>
+                          )}
+
+                          {specificDates.length === 0 ? (
+                            <p className="text-xs text-slate-500">
+                              Aucune date spécifique ajoutée. Sélectionnez une date dans le calendrier ci-dessus.
+                            </p>
+                          ) : (
+                            <div className="space-y-2">
+                              <p className="text-xs font-semibold text-slate-600">
+                                {specificDates.length} date{specificDates.length > 1 ? 's' : ''} sélectionnée{specificDates.length > 1 ? 's' : ''}
+                              </p>
+                              <div className="flex flex-wrap gap-2">
+                                {specificDates.map((isoDate) => {
+                                  const isPast = isoDate < todayIso;
+                                  return (
+                                    <span
+                                      key={isoDate}
+                                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold tabular-nums ${
+                                        isPast
+                                          ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                          : 'bg-white border-slate-200 text-slate-800'
+                                      }`}
+                                      title={isPast ? 'Date passée (masquée sur le site public)' : undefined}
+                                    >
+                                      <span>{formatDateFr(isoDate)}</span>
+                                      {isPast && (
+                                        <span className="text-[10px] font-medium text-amber-700">
+                                          (passée)
+                                        </span>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setSpecificDates((prev) => prev.filter((d) => d !== isoDate))
+                                        }
+                                        className="p-0.5 text-slate-400 hover:text-red-600 rounded"
+                                        aria-label={`Supprimer la date ${formatDateFr(isoDate)}`}
+                                      >
+                                        <X className="w-3.5 h-3.5" />
+                                      </button>
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {legacyUndatedDepartures.length > 0 && (
+                            <div className="pt-2 border-t border-slate-200/80 space-y-2">
+                              <p className="text-[11px] font-medium text-slate-500">
+                                Libellé(s) existant(s) conservé(s) :
+                              </p>
+                              <div className="flex flex-wrap gap-2">
+                                {legacyUndatedDepartures.map((dep, idx) => (
+                                  <span
+                                    key={`${dep.label}-${idx}`}
+                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EDF3F7] border border-sky-200/80 text-xs font-medium text-[#2C6289]"
+                                  >
+                                    <span>{dep.label}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setLegacyUndatedDepartures((prev) =>
+                                          prev.filter((_, i) => i !== idx)
+                                        )
+                                      }
+                                      className="p-0.5 text-[#2C6289]/70 hover:text-red-600 rounded"
+                                      aria-label={`Supprimer ${dep.label}`}
+                                    >
+                                      <X className="w-3.5 h-3.5" />
+                                    </button>
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                         </div>
-                      ))}
+                      ) : (
+                        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-4">
+                          <div className="space-y-2">
+                            <p className="text-xs font-semibold text-slate-700">
+                              Jours de départ chaque semaine
+                            </p>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                              {WEEKDAY_OPTIONS.map((opt) => {
+                                const checked = recurrenceDays.includes(opt.value);
+                                return (
+                                  <label
+                                    key={opt.value}
+                                    className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                                      checked
+                                        ? 'bg-[#EDF3F7] border-[#2C6289] text-[#2C6289]'
+                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      onChange={() => toggleRecurrenceDay(opt.value)}
+                                      className="rounded border-slate-300 text-[#2C6289]"
+                                    />
+                                    <span>{opt.label}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Date de début de récurrence
+                              </label>
+                              <input
+                                type="date"
+                                value={recurrenceStart}
+                                onChange={(e) => setRecurrenceStart(e.target.value)}
+                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                                Date de fin de récurrence
+                              </label>
+                              <input
+                                type="date"
+                                value={recurrenceEnd}
+                                min={recurrenceStart || undefined}
+                                onChange={(e) => setRecurrenceEnd(e.target.value)}
+                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white"
+                              />
+                            </div>
+                          </div>
+
+                          {recurrenceStart && recurrenceEnd && recurrenceStart > recurrenceEnd ? (
+                            <p className="text-xs text-red-600">
+                              La date de début doit être antérieure ou égale à la date de fin.
+                            </p>
+                          ) : recurringPreview.dates.length > 0 ? (
+                            <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <span className="font-semibold text-slate-800">
+                                  {recurrenceSummary} · du {formatDateFr(recurrenceStart)} au {formatDateFr(recurrenceEnd)}
+                                </span>
+                                <span className="font-bold text-[#2C6289] tabular-nums">
+                                  {recurringPreview.dates.length} date{recurringPreview.dates.length > 1 ? 's' : ''} générée{recurringPreview.dates.length > 1 ? 's' : ''}
+                                </span>
+                              </div>
+                              {recurringPreview.truncated && (
+                                <p className="text-[11px] text-amber-700">
+                                  Période étendue : les {MAX_RECURRING_DEPARTURES} premières dates (sur {recurringPreview.totalMatches}) seront enregistrées.
+                                </p>
+                              )}
+                              <div className="flex flex-wrap gap-1.5">
+                                {recurringPreview.dates.slice(0, 6).map((isoDate) => (
+                                  <span
+                                    key={isoDate}
+                                    className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-700 tabular-nums"
+                                  >
+                                    {formatDateFr(isoDate)}
+                                  </span>
+                                ))}
+                                {recurringPreview.dates.length > 7 && (
+                                  <span className="px-1.5 py-0.5 text-[11px] text-slate-400">
+                                    ...
+                                  </span>
+                                )}
+                                {recurringPreview.dates.length > 6 && (
+                                  <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-700 tabular-nums">
+                                    {formatDateFr(recurringPreview.dates[recurringPreview.dates.length - 1])}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <p className="text-xs text-slate-500">
+                              Sélectionnez au moins un jour ainsi qu&apos;une période pour générer automatiquement les dates de départ.
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

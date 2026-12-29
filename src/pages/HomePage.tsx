@@ -1132,24 +1132,34 @@ export function HomePage({
           </section>
         );
 
-      case 'team':
+      case 'team': {
         if (team.length === 0) return null;
+        const desktopGridClass =
+          team.length <= 2
+            ? 'lg:grid-cols-2 lg:max-w-[680px]'
+            : team.length === 3
+              ? 'lg:grid-cols-3 lg:max-w-[960px]'
+              : team.length === 4
+                ? 'lg:grid-cols-4 lg:max-w-[1180px]'
+                : 'lg:grid-cols-5 lg:max-w-[1360px]';
         return (
           <section key="team" className="bg-white py-10 sm:py-16 lg:py-20 border-b border-slate-100">
-            <div className="max-w-[1240px] mx-auto px-4 sm:px-6 space-y-6 sm:space-y-10 lg:space-y-12">
+            <div className="max-w-[1240px] lg:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6 sm:space-y-10 lg:space-y-12">
               <div className="text-center max-w-[330px] sm:max-w-[560px] mx-auto space-y-1.5 sm:space-y-2.5">
-                <p className="text-[10.5px] sm:text-[11px] font-bold tracking-[0.12em] uppercase text-[#2D73A5]">
+                <p className="text-[10.5px] sm:text-[11px] lg:text-[11.5px] font-bold tracking-[0.12em] uppercase text-[#2D73A5]">
                   {homepageSettings.team_kicker}
                 </p>
-                <h2 className="font-display font-extrabold text-[26px] sm:text-[34px] lg:text-[38px] leading-[1.15] tracking-[-0.02em] text-[#0B172A]">
+                <h2 className="font-display font-extrabold text-[26px] sm:text-[34px] lg:text-[42px] leading-[1.15] tracking-[-0.02em] text-[#0B172A]">
                   {homepageSettings.team_title}
                 </h2>
-                <p className="text-[13px] sm:text-[15px] text-slate-500 leading-[1.5] sm:leading-relaxed pt-0.5">
+                <p className="text-[13px] sm:text-[15px] text-slate-500 leading-[1.5] sm:leading-relaxed pt-0.5 max-w-[520px] mx-auto">
                   {homepageSettings.team_subtitle}
                 </p>
               </div>
 
-              <div className="max-w-[780px] mx-auto space-y-3 sm:space-y-4">
+              <div
+                className={`max-w-[780px] mx-auto space-y-3 sm:space-y-4 lg:space-y-0 lg:grid lg:gap-5 xl:gap-6 lg:items-stretch ${desktopGridClass}`}
+              >
                 {team.map((member, idx) => {
                   const igHref = getSafeExternalInstagramUrl(member.instagram_url);
                   return (
@@ -1164,31 +1174,31 @@ export function HomePage({
                           setSelectedTeamMember(member);
                         }
                       }}
-                      className="group cursor-pointer px-4 py-3.5 sm:px-6 sm:py-5 rounded-[18px] sm:rounded-2xl border border-slate-200/85 bg-white shadow-[0_3px_14px_-8px_rgba(15,23,42,0.12)] hover:border-[#2D73A5]/40 hover:shadow-[0_6px_22px_-8px_rgba(15,23,42,0.12)] transition-all flex items-center gap-3.5 sm:gap-5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2D73A5]/40"
+                      className="group cursor-pointer px-4 py-3.5 sm:px-6 sm:py-5 lg:relative lg:px-5 xl:px-6 lg:pt-8 lg:pb-8 rounded-[18px] sm:rounded-2xl lg:rounded-[18px] border border-slate-200/85 lg:border-slate-200/75 bg-white shadow-[0_3px_14px_-8px_rgba(15,23,42,0.12)] lg:shadow-[0_2px_10px_-6px_rgba(15,23,42,0.06)] hover:border-[#2D73A5]/40 hover:shadow-[0_6px_22px_-8px_rgba(15,23,42,0.12)] lg:hover:shadow-[0_10px_28px_-12px_rgba(15,23,42,0.12)] lg:hover:-translate-y-0.5 transition-all flex items-center lg:flex-col lg:items-center lg:justify-start gap-3.5 sm:gap-5 lg:gap-0 text-left lg:text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2D73A5]/40"
                     >
                       <TeamMemberAvatar
                         member={member}
-                        sizeClass="w-[62px] h-[62px] sm:w-[72px] sm:h-[72px]"
-                        textClass="text-base sm:text-xl"
-                        className="ring-1 ring-slate-200/60 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.12)]"
+                        sizeClass="w-[62px] h-[62px] sm:w-[72px] sm:h-[72px] lg:w-[116px] lg:h-[116px] xl:w-[126px] xl:h-[126px]"
+                        textClass="text-base sm:text-xl lg:text-3xl"
+                        className="ring-1 ring-slate-200/60 shadow-[0_2px_8px_-4px_rgba(15,23,42,0.12)] lg:ring-0 lg:shadow-[0_2px_10px_-4px_rgba(15,23,42,0.08)]"
                         colorSeed={idx}
                       />
 
-                      <div className="min-w-0 flex-1">
-                        <h3 className="font-display font-bold text-[15px] sm:text-[16px] leading-[1.3] text-[#0B172A] truncate">
+                      <div className="min-w-0 flex-1 lg:flex-none lg:w-full lg:mt-6">
+                        <h3 className="font-display font-bold text-[15px] sm:text-[16px] lg:text-[18px] xl:text-[19px] lg:font-extrabold leading-[1.3] lg:leading-[1.28] lg:tracking-[-0.01em] text-[#0B172A] max-lg:truncate">
                           {member.name}
                         </h3>
-                        <p className="text-[12.5px] sm:text-[13px] font-semibold text-[#2D73A5] leading-[1.3] mt-0.5 truncate">
+                        <p className="text-[12.5px] sm:text-[13px] lg:text-[12.5px] xl:text-[13px] font-semibold text-[#2D73A5] leading-[1.3] lg:leading-[1.35] mt-0.5 lg:mt-1.5 max-lg:truncate">
                           {member.role}
                         </p>
                         {member.bio && (
-                          <p className="text-[12px] sm:text-[13px] text-slate-500 line-clamp-2 leading-[1.45] sm:leading-[1.55] mt-1.5">
+                          <p className="text-[12px] sm:text-[13px] lg:text-[12.5px] xl:text-[13px] text-slate-500 max-lg:line-clamp-2 leading-[1.45] sm:leading-[1.55] lg:leading-[1.68] mt-1.5 lg:mt-3.5 break-words">
                             {member.bio}
                           </p>
                         )}
                       </div>
 
-                      <div className="flex flex-col items-center justify-between self-stretch py-0.5 gap-2.5 sm:gap-3 shrink-0">
+                      <div className="flex flex-col items-center justify-between self-stretch py-0.5 gap-2.5 sm:gap-3 shrink-0 lg:absolute lg:top-3.5 lg:right-3.5 lg:self-auto lg:py-0 lg:gap-0">
                         {igHref ? (
                           <a
                             href={igHref}
@@ -1196,7 +1206,7 @@ export function HomePage({
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
                             onKeyDown={(e) => e.stopPropagation()}
-                            className="w-8 h-8 rounded-full border border-pink-200/95 bg-white hover:bg-pink-50 hover:border-pink-300 text-pink-500 hover:text-pink-600 flex items-center justify-center transition-colors"
+                            className="w-8 h-8 rounded-full border border-pink-200/95 lg:border-slate-200/70 bg-white lg:shadow-[0_1px_4px_rgba(15,23,42,0.04)] hover:bg-pink-50 hover:border-pink-300 lg:hover:border-pink-200 text-pink-500 hover:text-pink-600 flex items-center justify-center transition-colors"
                             aria-label={`Ouvrir le profil Instagram de ${member.name}`}
                           >
                             <Instagram className="w-3.5 h-3.5" />
@@ -1204,14 +1214,14 @@ export function HomePage({
                         ) : (
                           <span
                             onClick={(e) => e.stopPropagation()}
-                            className="w-8 h-8 rounded-full border border-pink-200/80 bg-white text-pink-400 flex items-center justify-center cursor-default"
+                            className="w-8 h-8 rounded-full border border-pink-200/80 lg:border-slate-200/70 bg-white lg:shadow-[0_1px_4px_rgba(15,23,42,0.04)] text-pink-400 flex items-center justify-center cursor-default"
                             title="Lien Instagram non renseigné"
                             aria-hidden="true"
                           >
                             <Instagram className="w-3.5 h-3.5" />
                           </span>
                         )}
-                        <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#2D73A5] group-hover:translate-x-0.5 transition-all" />
+                        <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#2D73A5] group-hover:translate-x-0.5 transition-all lg:hidden" />
                       </div>
                     </div>
                   );
@@ -1220,6 +1230,7 @@ export function HomePage({
             </div>
           </section>
         );
+      }
 
       case 'pillars':
         return (

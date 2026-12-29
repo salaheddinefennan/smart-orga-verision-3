@@ -266,6 +266,7 @@ export default function App() {
       >
         <LazyAdminPage
           bootstrap={bootstrap}
+          previewTrips={publishedTrips}
           onRefreshBootstrap={loadData}
           onNavigate={navigate}
         />

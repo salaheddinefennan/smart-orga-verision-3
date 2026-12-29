@@ -9,6 +9,10 @@ const supabasePublishableKey =
 export const isFrontendSupabaseEnabled = Boolean(supabaseUrl && supabasePublishableKey);
 export const isReadOnlyPreview =
   (import.meta.env.VITE_READ_ONLY_PREVIEW as string | undefined)?.trim().toLowerCase() === 'true';
+export const isStagingAppEnv =
+  (import.meta.env.VITE_APP_ENV as string | undefined)?.trim().toLowerCase() === 'staging';
+export const isAiStudioPreviewHost =
+  typeof window !== 'undefined' && /^(ais-dev-|ais-pre-)/i.test(window.location.hostname);
 
 let client: SupabaseClient | null = null;
 

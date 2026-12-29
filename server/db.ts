@@ -318,6 +318,20 @@ export function initDatabase(): void {
     db.exec("ALTER TABLE homepage_settings ADD COLUMN mobile_hero_image_url TEXT NOT NULL DEFAULT ''");
   }
 
+  const tripColumns = db.prepare('PRAGMA table_info(trips)').all() as Array<{ name: string }>;
+  if (!tripColumns.some((col) => col.name === 'departure_mode')) {
+    db.exec("ALTER TABLE trips ADD COLUMN departure_mode TEXT DEFAULT NULL");
+  }
+  if (!tripColumns.some((col) => col.name === 'recurrence_days_json')) {
+    db.exec("ALTER TABLE trips ADD COLUMN recurrence_days_json TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!tripColumns.some((col) => col.name === 'recurrence_start')) {
+    db.exec("ALTER TABLE trips ADD COLUMN recurrence_start TEXT NOT NULL DEFAULT ''");
+  }
+  if (!tripColumns.some((col) => col.name === 'recurrence_end')) {
+    db.exec("ALTER TABLE trips ADD COLUMN recurrence_end TEXT NOT NULL DEFAULT ''");
+  }
+
   seedInitialData();
 }
 

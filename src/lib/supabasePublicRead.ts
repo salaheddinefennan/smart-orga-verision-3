@@ -4,6 +4,14 @@ import {
   DEFAULT_SITE_SETTINGS,
   normalizeOfficialSiteContacts,
 } from '../../shared/defaults';
+import {
+  filterUpcomingDepartures,
+  normalizeDepartureMode,
+  normalizeIsoDate,
+  normalizeRecurrenceDays,
+  pickPrimaryDepartureLabel,
+  type DepartureLike,
+} from '../../shared/tripSchedule';
 import type {
   BootstrapData,
   CustomHomepageSection,
@@ -106,7 +114,7 @@ function mapTripSummary(
     number,
     Array<{ url_thumb: string; url_card: string; url_large: string; is_primary: boolean }>
   >,
-  departuresByTrip: Map<number, string>,
+  departuresByTrip: Map<number, DepartureLike[]>,
   highlightsByTrip: Map<number, string[]>
 ): TripSummary {
   const tripId = Number(row.id);
@@ -117,6 +125,13 @@ function mapTripSummary(
   const steps = Array.isArray(row.itinerary_steps)
     ? (row.itinerary_steps as string[])
     : parseSafeJson<string[]>(String(row.itinerary_steps_json ?? '[]'), []);
+
+  const schedule = {
+    departure_mode: normalizeDepartureMode(row.departure_mode),
+    recurrence_days: normalizeRecurrenceDays(row.recurrence_days ?? row.recurrence_days_json),
+    recurrence_start: normalizeIsoDate(row.recurrence_start),
+    recurrence_end: normalizeIsoDate(row.recurrence_end),
+  };
 
   return {
     id: tripId,
@@ -146,7 +161,11 @@ function mapTripSummary(
     primary_image_card: primary?.url_card ?? '',
     primary_image_large: primary?.url_large ?? '',
     image_count: imgs.length,
-    primary_departure_label: departuresByTrip.get(tripId) ?? 'Départs programmés',
+    primary_departure_label: pickPrimaryDepartureLabel(departuresByTrip.get(tripId) ?? [], schedule),
+    departure_mode: schedule.departure_mode,
+    recurrence_days: schedule.recurrence_days,
+    recurrence_start: schedule.recurrence_start,
+    recurrence_end: schedule.recurrence_end,
     highlights_preview: (highlightsByTrip.get(tripId) ?? []).slice(0, 3),
     is_demo: Boolean(row.is_demo),
   };
@@ -170,7 +189,7 @@ async function hydrateTripSummaries(
       .order('id', { ascending: true }),
     supabase
       .from('trip_departures')
-      .select('trip_id, label, sort_order, id')
+      .select('trip_id, departure_date, label, is_active, sort_order, id')
       .in('trip_id', tripIds)
       .eq('is_active', true)
       .order('sort_order', { ascending: true })
@@ -212,10 +231,17 @@ async function hydrateTripSummaries(
     imagesByTrip.set(tid, list);
   }
 
-  const departuresByTrip = new Map<number, string>();
+  const departuresByTrip = new Map<number, DepartureLike[]>();
   for (const d of depRes.data ?? []) {
     const tid = Number(d.trip_id);
-    if (!departuresByTrip.has(tid)) departuresByTrip.set(tid, String(d.label));
+    const list = departuresByTrip.get(tid) ?? [];
+    list.push({
+      departure_date: String(d.departure_date ?? ''),
+      label: String(d.label ?? ''),
+      is_active: Boolean(d.is_active),
+      sort_order: Number(d.sort_order ?? 0),
+    });
+    departuresByTrip.set(tid, list);
   }
 
   const highlightsByTrip = new Map<number, string[]>();
@@ -772,7 +798,13 @@ export async function fetchSupabaseTripDetail(slug: string): Promise<{
   }));
 
   const primaryImg = images[0];
-  const firstActiveDep = departures.find((d) => d.is_active);
+  const schedule = {
+    departure_mode: normalizeDepartureMode(row.departure_mode),
+    recurrence_days: normalizeRecurrenceDays(row.recurrence_days ?? row.recurrence_days_json),
+    recurrence_start: normalizeIsoDate(row.recurrence_start),
+    recurrence_end: normalizeIsoDate(row.recurrence_end),
+  };
+  const upcomingDepartures = filterUpcomingDepartures(departures);
   const steps = Array.isArray(row.itinerary_steps)
     ? (row.itinerary_steps as string[])
     : parseSafeJson<string[]>(String(row.itinerary_steps_json ?? '[]'), []);
@@ -805,7 +837,11 @@ export async function fetchSupabaseTripDetail(slug: string): Promise<{
     primary_image_card: primaryImg?.url_card ?? '',
     primary_image_large: primaryImg?.url_large ?? '',
     image_count: images.length,
-    primary_departure_label: firstActiveDep?.label ?? 'Départs programmés',
+    primary_departure_label: pickPrimaryDepartureLabel(departures, schedule),
+    departure_mode: schedule.departure_mode,
+    recurrence_days: schedule.recurrence_days,
+    recurrence_start: schedule.recurrence_start,
+    recurrence_end: schedule.recurrence_end,
     highlights_preview: highlights.slice(0, 3).map((h) => h.label),
     is_demo: Boolean(row.is_demo),
     full_description: replaceOldBrandText(row.full_description),
@@ -815,7 +851,7 @@ export async function fetchSupabaseTripDetail(slug: string): Promise<{
     created_at: String(row.created_at ?? ''),
     updated_at: String(row.updated_at ?? ''),
     images,
-    departures,
+    departures: upcomingDepartures,
     packages: (pkgRes.data ?? []).map((r) => ({
       id: Number(r.id),
       name: String(r.name),

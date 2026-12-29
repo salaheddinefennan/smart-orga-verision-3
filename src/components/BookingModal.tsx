@@ -4,6 +4,12 @@ import { FR_LOCALE } from '../i18n/fr';
 import { isReadOnlyPreview } from '../lib/supabaseClient';
 import type { SiteSettings, TripDeparture, TripPackage } from '../types/travel';
 import { OFFICIAL_BOOKING_WHATSAPP } from '../../shared/defaults';
+import {
+  filterUpcomingDepartures,
+  formatDepartureDisplayLabel,
+  formatDepartureOptionLabel,
+  pickPrimaryDepartureLabel,
+} from '../../shared/tripSchedule';
 import { buildWhatsAppUrl, formatMad } from '../utils/format';
 
 interface BookingModalProps {
@@ -50,10 +56,13 @@ export function BookingModal({
       null;
     setSelectedPackageId(defaultPkg?.id ?? null);
 
-    const activeDeps = (trip.departures ?? []).filter((d) => d.is_active);
-    setDepartureLabel(
-      activeDeps[0]?.label || trip.primary_departure_label || 'Prochain départ disponible'
-    );
+    const activeDeps = filterUpcomingDepartures(trip.departures ?? []);
+    const defaultDepLabel = activeDeps[0]
+      ? formatDepartureOptionLabel(activeDeps[0])
+      : pickPrimaryDepartureLabel(trip.departures ?? [], undefined) !== 'Départs programmés'
+        ? pickPrimaryDepartureLabel(trip.departures ?? [], undefined)
+        : trip.primary_departure_label || 'Prochain départ disponible';
+    setDepartureLabel(defaultDepLabel);
     setParticipants(1);
     setErrorMsg('');
     setSuccessMsg('');
@@ -62,7 +71,7 @@ export function BookingModal({
   if (!isOpen || !trip) return null;
 
   const packages = trip.packages ?? [];
-  const departures = (trip.departures ?? []).filter((d) => d.is_active);
+  const departures = filterUpcomingDepartures(trip.departures ?? []);
   const selectedPackage = packages.find((p) => p.id === selectedPackageId) ?? null;
   const unitPrice = selectedPackage ? selectedPackage.price : trip.base_price;
 
@@ -259,11 +268,14 @@ export function BookingModal({
                       onChange={(e) => setDepartureLabel(e.target.value)}
                       className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                     >
-                      {departures.map((d, i) => (
-                        <option key={d.id ?? i} value={d.label}>
-                          {d.label} {d.departure_date ? `(${d.departure_date})` : ''}
-                        </option>
-                      ))}
+                      {departures.map((d, i) => {
+                        const optLabel = formatDepartureOptionLabel(d) || formatDepartureDisplayLabel(d);
+                        return (
+                          <option key={d.id ?? i} value={optLabel}>
+                            {optLabel}
+                          </option>
+                        );
+                      })}
                     </select>
                   ) : (
                     <input

@@ -6,6 +6,7 @@ import {
   createAdminToken,
   getAuthConfigStatus,
   requireAdmin,
+  requireWritableEnvironment,
   verifyAdminPasscode,
   verifyAdminToken,
 } from './auth.ts';
@@ -57,7 +58,7 @@ import {
   updateHomepage,
   updateSiteSettings,
 } from './store.ts';
-import { isSupabaseDbConfigured } from './supabase.ts';
+import { getRuntimeSafetyStatus, isSupabaseDbConfigured } from './supabase.ts';
 
 dotenv.config();
 
@@ -201,7 +202,7 @@ app.get('/api/trips/:slug', async (req, res) => {
   }
 });
 
-app.post('/api/bookings', async (req, res) => {
+app.post('/api/bookings', requireWritableEnvironment, async (req, res) => {
   try {
     const body = req.body as Record<string, unknown>;
     const source = body.source === 'devis_prive' ? 'devis_prive' : 'web';
@@ -258,7 +259,7 @@ app.post('/api/bookings', async (req, res) => {
   }
 });
 
-app.post('/api/testimonials', async (req, res) => {
+app.post('/api/testimonials', requireWritableEnvironment, async (req, res) => {
   try {
     const body = req.body as Record<string, unknown>;
     const authorName = String(body.author_name ?? '').trim();
@@ -303,6 +304,7 @@ app.post('/api/testimonials', async (req, res) => {
 // =============================================================================
 app.get('/api/auth/status', async (req, res) => {
   const config = getAuthConfigStatus();
+  const safety = getRuntimeSafetyStatus();
   const header = req.headers.authorization;
   const token = header?.startsWith('Bearer ') ? header.slice(7).trim() : '';
   const check = token ? await verifyAdminToken(token) : { ok: false };
@@ -310,10 +312,19 @@ app.get('/api/auth/status', async (req, res) => {
     ...config,
     authenticated: check.ok,
     userEmail: check.email ?? '',
+    appEnv: safety.appEnv,
+    isPreviewEnvironment: safety.isPreviewEnvironment,
+    readOnly: safety.readOnly,
+    supabaseDbConfigured: safety.supabaseDbConfigured,
+    supabaseAuthConfigured: safety.supabaseAuthConfigured,
+    stagingReady: safety.stagingReady,
+    stagingMissing: safety.stagingMissing,
+    stagingWarning: safety.stagingWarning,
+    blockMessage: safety.blockMessage,
   });
 });
 
-app.post('/api/auth/setup', (req, res) => {
+app.post('/api/auth/setup', requireWritableEnvironment, (req, res) => {
   const config = getAuthConfigStatus();
   if (config.mode === 'supabase') {
     res.status(400).json({
@@ -337,7 +348,7 @@ app.post('/api/auth/setup', (req, res) => {
   res.status(201).json({ token });
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', requireWritableEnvironment, (req, res) => {
   const status = getAuthConfigStatus();
   if (status.mode === 'supabase') {
     res.status(400).json({
@@ -361,6 +372,8 @@ app.post('/api/auth/login', (req, res) => {
 // =============================================================================
 // ROUTES D'ADMINISTRATION PROTÉGÉES
 // =============================================================================
+app.use('/api/admin', requireWritableEnvironment);
+
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },

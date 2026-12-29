@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { db } from './db.ts';
 import {
+  getRuntimeSafetyStatus,
   getSupabaseAdmin,
   getSupabasePublic,
   isSupabaseAuthConfigured,
@@ -138,6 +139,14 @@ export interface VerifiedAdminInfo {
 export async function verifyAdminToken(token: string): Promise<VerifiedAdminInfo> {
   if (!token) return { ok: false, reason: 'Jeton manquant.' };
 
+  const safety = getRuntimeSafetyStatus();
+  if (safety.isPreviewEnvironment && safety.readOnly) {
+    return {
+      ok: false,
+      reason: safety.blockMessage || 'Aperçu en lecture seule : accès administrateur verrouillé.',
+    };
+  }
+
   if (isSupabaseAuthConfigured()) {
     const supabasePub = getSupabasePublic();
     const supabaseAdmin = getSupabaseAdmin();
@@ -172,6 +181,26 @@ export async function verifyAdminToken(token: string): Promise<VerifiedAdminInfo
 
   const ok = verifyLocalAdminToken(token);
   return ok ? { ok: true } : { ok: false, reason: 'Session expirée ou jeton invalide.' };
+}
+
+export function requireWritableEnvironment(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): void {
+  const safety = getRuntimeSafetyStatus();
+  if (safety.readOnly) {
+    res.status(403).json({
+      error:
+        safety.blockMessage ||
+        'Aperçu en lecture seule : les modifications sont désactivées.',
+      code: 'READ_ONLY_OR_STAGING_INCOMPLETE',
+      stagingWarning: safety.stagingWarning,
+      stagingMissing: safety.stagingMissing,
+    });
+    return;
+  }
+  next();
 }
 
 export async function requireAdmin(

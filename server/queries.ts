@@ -1,3 +1,11 @@
+import {
+  dedupeDeparturesForSave,
+  normalizeDepartureMode,
+  normalizeIsoDate,
+  normalizeRecurrenceDays,
+  pickPrimaryDepartureLabel,
+  type DepartureMode,
+} from '../shared/tripSchedule.ts';
 import { db } from './db.ts';
 
 export interface TripSummaryRow {
@@ -29,6 +37,10 @@ export interface TripSummaryRow {
   primary_image_large: string;
   image_count: number;
   primary_departure_label: string;
+  departure_mode?: DepartureMode | null;
+  recurrence_days?: number[];
+  recurrence_start?: string;
+  recurrence_end?: string;
   highlights_preview: string[];
 }
 
@@ -64,11 +76,23 @@ export function hydrateTripSummary(row: Record<string, unknown>): TripSummaryRow
     is_primary: number;
   }>;
 
-  const firstDeparture = db
+  const activeDepartures = db
     .prepare(
-      'SELECT label FROM trip_departures WHERE trip_id = ? AND is_active = 1 ORDER BY sort_order ASC, id ASC LIMIT 1'
+      'SELECT departure_date, label, is_active, sort_order FROM trip_departures WHERE trip_id = ? AND is_active = 1 ORDER BY sort_order ASC, id ASC'
     )
-    .get(tripId) as { label: string } | undefined;
+    .all(tripId) as Array<{
+    departure_date: string;
+    label: string;
+    is_active: number;
+    sort_order: number;
+  }>;
+
+  const schedule = {
+    departure_mode: normalizeDepartureMode(row.departure_mode),
+    recurrence_days: normalizeRecurrenceDays(row.recurrence_days_json),
+    recurrence_start: normalizeIsoDate(row.recurrence_start),
+    recurrence_end: normalizeIsoDate(row.recurrence_end),
+  };
 
   const highlights = db
     .prepare('SELECT label FROM trip_highlights WHERE trip_id = ? ORDER BY sort_order ASC, id ASC LIMIT 3')
@@ -103,7 +127,19 @@ export function hydrateTripSummary(row: Record<string, unknown>): TripSummaryRow
     primary_image_card: primary?.url_card ?? '',
     primary_image_large: primary?.url_large ?? '',
     image_count: images.length,
-    primary_departure_label: firstDeparture?.label ?? 'Départs programmés',
+    primary_departure_label: pickPrimaryDepartureLabel(
+      activeDepartures.map((d) => ({
+        departure_date: d.departure_date,
+        label: d.label,
+        is_active: Boolean(d.is_active),
+        sort_order: d.sort_order,
+      })),
+      schedule
+    ),
+    departure_mode: schedule.departure_mode,
+    recurrence_days: schedule.recurrence_days,
+    recurrence_start: schedule.recurrence_start,
+    recurrence_end: schedule.recurrence_end,
     highlights_preview: highlights.map((h) => h.label),
   };
 }
@@ -275,6 +311,10 @@ export interface TripWritePayload {
   seo_title?: string;
   seo_description?: string;
   cancellation_policy?: string;
+  departure_mode?: DepartureMode | null;
+  recurrence_days?: number[];
+  recurrence_start?: string;
+  recurrence_end?: string;
   images?: Array<{
     url_thumb: string;
     url_card: string;
@@ -285,7 +325,7 @@ export interface TripWritePayload {
   }>;
   departures?: Array<{
     departure_date?: string;
-    label: string;
+    label?: string;
     seats_info?: string;
     is_active?: boolean;
     sort_order?: number;
@@ -348,6 +388,7 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
           base_price = ?, old_price = ?, offer_valid_until = ?, status = ?,
           is_featured = ?, is_weekly = ?, is_special_offer = ?, is_popular = ?,
           sort_order = ?, seo_title = ?, seo_description = ?, cancellation_policy = ?,
+          departure_mode = ?, recurrence_days_json = ?, recurrence_start = ?, recurrence_end = ?,
           updated_at = datetime('now')
         WHERE id = ?
       `).run(
@@ -375,6 +416,10 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
         (payload.seo_title ?? '').trim(),
         (payload.seo_description ?? '').trim(),
         (payload.cancellation_policy ?? '').trim(),
+        normalizeDepartureMode(payload.departure_mode),
+        JSON.stringify(normalizeRecurrenceDays(payload.recurrence_days)),
+        normalizeIsoDate(payload.recurrence_start),
+        normalizeIsoDate(payload.recurrence_end),
         tripId
       );
 
@@ -399,8 +444,9 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
             participants_range, departure_cities, promo_banner_text,
             base_price, old_price, offer_valid_until, status,
             is_featured, is_weekly, is_special_offer, is_popular,
-            sort_order, seo_title, seo_description, cancellation_policy
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            sort_order, seo_title, seo_description, cancellation_policy,
+            departure_mode, recurrence_days_json, recurrence_start, recurrence_end
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           payload.category_id ?? null,
@@ -426,7 +472,11 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
           Number(payload.sort_order ?? 0),
           (payload.seo_title ?? '').trim(),
           (payload.seo_description ?? '').trim(),
-          (payload.cancellation_policy ?? '').trim()
+          (payload.cancellation_policy ?? '').trim(),
+          normalizeDepartureMode(payload.departure_mode),
+          JSON.stringify(normalizeRecurrenceDays(payload.recurrence_days)),
+          normalizeIsoDate(payload.recurrence_start),
+          normalizeIsoDate(payload.recurrence_end)
         );
       tripId = Number(res.lastInsertRowid);
     }
@@ -449,15 +499,14 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
     const depStmt = db.prepare(
       'INSERT INTO trip_departures (trip_id, departure_date, label, seats_info, is_active, sort_order) VALUES (?, ?, ?, ?, ?, ?)'
     );
-    (payload.departures ?? []).forEach((dep, idx) => {
-      if (!dep.label.trim()) return;
+    dedupeDeparturesForSave(payload.departures ?? []).forEach((dep) => {
       depStmt.run(
         tripId!,
-        dep.departure_date ?? '',
-        dep.label.trim(),
-        dep.seats_info ?? '',
-        dep.is_active === false ? 0 : 1,
-        dep.sort_order ?? idx
+        dep.departure_date,
+        dep.label,
+        dep.seats_info,
+        dep.is_active ? 1 : 0,
+        dep.sort_order
       );
     });
 

@@ -22,6 +22,7 @@ import {
   MessageSquareQuote,
   Plus,
   Settings,
+  ShieldCheck,
   Star,
   Trash2,
   Users,
@@ -36,7 +37,12 @@ import { BrandLogo } from '../components/BrandLogo';
 import { SafeImage } from '../components/SafeImage';
 import { TeamMemberAvatar, getSafeExternalInstagramUrl } from '../components/TeamMemberModal';
 import { FR_LOCALE } from '../i18n/fr';
-import { getSupabaseBrowserClient, isReadOnlyPreview } from '../lib/supabaseClient';
+import {
+  getSupabaseBrowserClient,
+  isAiStudioPreviewHost,
+  isReadOnlyPreview,
+  isStagingAppEnv,
+} from '../lib/supabaseClient';
 import type {
   BookingRecord,
   BookingStatus,
@@ -56,6 +62,7 @@ import { buildWhatsAppUrl, formatMad } from '../utils/format';
 
 interface AdminPageProps {
   bootstrap: BootstrapData;
+  previewTrips?: TripSummary[];
   onRefreshBootstrap: () => Promise<void>;
   onNavigate: (path: string) => void;
 }
@@ -70,7 +77,12 @@ type AdminSection =
   | 'community'
   | 'settings';
 
-export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPageProps) {
+export function AdminPage({
+  bootstrap,
+  previewTrips,
+  onRefreshBootstrap,
+  onNavigate,
+}: AdminPageProps) {
   const [adminToken, setAdminToken] = useState<string>('');
   const [authMode, setAuthMode] = useState<'supabase' | 'local'>('local');
   const [needsSetup, setNeedsSetup] = useState(false);
@@ -81,6 +93,26 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
   const [authError, setAuthError] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [adminEmail, setAdminEmail] = useState('');
+  const [envStatus, setEnvStatus] = useState<{
+    appEnv: 'staging' | 'production';
+    isPreviewEnvironment: boolean;
+    readOnly: boolean;
+    supabaseAuthConfigured: boolean;
+    stagingReady: boolean;
+    stagingMissing: string[];
+    stagingWarning: string | null;
+    blockMessage: string;
+  } | null>(null);
+
+  const isPreviewLocked =
+    isReadOnlyPreview ||
+    Boolean(envStatus?.readOnly) ||
+    ((isAiStudioPreviewHost || isStagingAppEnv) &&
+      (!envStatus?.stagingReady ||
+        authMode !== 'supabase' ||
+        !envStatus?.supabaseAuthConfigured));
+
+  const isActiveStaging = Boolean(envStatus?.stagingReady && envStatus?.appEnv === 'staging');
 
   const [activeSection, setActiveSection] = useState<AdminSection>('overview');
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -170,6 +202,10 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
   }, [authMode]);
 
   const adminRequest = async (url: string, init: RequestInit): Promise<boolean> => {
+    if (isPreviewLocked) {
+      showToast('Mode lecture seule : aucune modification possible dans cet aperçu.', 'error');
+      return false;
+    }
     try {
       const res = await fetch(url, init);
       if (res.status === 401) {
@@ -202,10 +238,44 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
   }, [bootstrap]);
 
   useEffect(() => {
-    if (isReadOnlyPreview) {
-      setAuthChecked(true);
-      return;
+    if (!authChecked || !isPreviewLocked) return;
+    const liveTrips = previewTrips ?? [];
+    const publishedCount =
+      typeof bootstrap.totalPublishedTrips === 'number'
+        ? bootstrap.totalPublishedTrips
+        : liveTrips.length;
+    setTrips(liveTrips);
+    setCategories(bootstrap.categories);
+    setBookings([]);
+    setRecentBookings([]);
+    setTestimonials(bootstrap.testimonials);
+    setTeam(bootstrap.team);
+    setFaqs(bootstrap.faqs);
+    setInstagram(bootstrap.instagram);
+    setCustomSections(bootstrap.customSections ?? []);
+    setCustomSectionsTableReady(bootstrap.customSectionsTableReady !== false);
+    setKpis({
+      totalTrips: publishedCount,
+      publishedTrips: publishedCount,
+      draftTrips: 0,
+      totalBookings: 0,
+      newBookings: 0,
+      confirmedBookings: 0,
+      pendingBookings: 0,
+    });
+  }, [authChecked, isPreviewLocked, bootstrap, previewTrips]);
+
+  useEffect(() => {
+    if (!isPreviewLocked) return;
+    if (tripEditorOpen || customSectionModalOpen || teamEditorOpen) {
+      setTripEditorOpen(false);
+      setCustomSectionModalOpen(false);
+      setTeamEditorOpen(false);
+      showToast('Mode lecture seule : aucune modification possible dans cet aperçu.', 'error');
     }
+  }, [isPreviewLocked, tripEditorOpen, customSectionModalOpen, teamEditorOpen, showToast]);
+
+  useEffect(() => {
     let active = true;
     let unsubscribeAuth: (() => void) | null = null;
 
@@ -214,9 +284,33 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
         const res = await fetch('/api/auth/status');
         const data = await res.json();
         if (!active) return;
+
         const mode: 'supabase' | 'local' = data.mode === 'supabase' ? 'supabase' : 'local';
+        const nextEnvStatus = {
+          appEnv: (data.appEnv === 'staging' ? 'staging' : 'production') as 'staging' | 'production',
+          isPreviewEnvironment: Boolean(data.isPreviewEnvironment),
+          readOnly: Boolean(data.readOnly),
+          supabaseAuthConfigured: Boolean(data.supabaseAuthConfigured),
+          stagingReady: Boolean(data.stagingReady),
+          stagingMissing: Array.isArray(data.stagingMissing) ? data.stagingMissing : [],
+          stagingWarning: typeof data.stagingWarning === 'string' ? data.stagingWarning : null,
+          blockMessage: typeof data.blockMessage === 'string' ? data.blockMessage : '',
+        };
         setAuthMode(mode);
         setNeedsSetup(Boolean(data.needsSetup));
+        setEnvStatus(nextEnvStatus);
+
+        const isBlockedInPreview =
+          isReadOnlyPreview ||
+          nextEnvStatus.readOnly ||
+          ((isAiStudioPreviewHost || isStagingAppEnv) &&
+            (!nextEnvStatus.stagingReady ||
+              mode !== 'supabase' ||
+              !nextEnvStatus.supabaseAuthConfigured));
+
+        if (isBlockedInPreview) {
+          return;
+        }
 
         if (mode === 'supabase') {
           const sb = getSupabaseBrowserClient();
@@ -265,7 +359,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
           }
         }
       } catch {
-        // Garde l'état local par défaut si l'API est temporairement indisponible
+        // En cas d'indisponibilité API, on garde l'état par défaut sans contourner les gardes
       } finally {
         if (active) setAuthChecked(true);
       }
@@ -431,6 +525,10 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
     file: File,
     variant: 'card' | 'large' = 'card'
   ): Promise<string | null> => {
+    if (isPreviewLocked) {
+      showToast('Mode lecture seule : téléversement désactivé dans cet aperçu.', 'error');
+      return null;
+    }
     try {
       const fd = new FormData();
       fd.append('files', file);
@@ -468,40 +566,6 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
     }
   };
 
-  if (isReadOnlyPreview) {
-    return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm w-full max-w-md p-8 space-y-5 text-center">
-          <div className="flex justify-center">
-            <BrandLogo
-              src={bootstrap.siteSettings.logo_url}
-              alt={bootstrap.siteSettings.agency_name || 'Smart Orga'}
-              heightClassName="h-[76px]"
-              customImgClassName="h-12 w-auto max-w-[180px] object-contain"
-            />
-          </div>
-          <div className="space-y-2">
-            <h1 className="font-display font-extrabold text-xl text-slate-900">
-              Aperçu en lecture seule
-            </h1>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              L&apos;espace d&apos;administration et les modifications sont désactivés dans cet
-              aperçu afin de protéger vos données Supabase de production.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('/')}
-            className="w-full py-2.5 px-4 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Retour à l&apos;accueil</span>
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   if (!authChecked) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
@@ -510,7 +574,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
     );
   }
 
-  if (!adminToken) {
+  if (!adminToken && !isPreviewLocked) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm w-full max-w-md p-8 space-y-6">
@@ -526,6 +590,12 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
             <h1 className="font-display font-extrabold text-xl text-slate-900">
               {needsSetup ? 'Configuration initiale Administrateur' : `Administration ${bootstrap.siteSettings.agency_name}`}
             </h1>
+            {isActiveStaging && (
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>Environnement STAGING</span>
+              </div>
+            )}
             <p className="text-xs text-slate-500 leading-relaxed">
               {needsSetup
                 ? 'Définissez le mot de passe principal pour sécuriser le tableau de bord d\'administration.'
@@ -658,12 +728,23 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                 <p className="text-[11px] font-semibold text-slate-500 truncate">
                   Administration
                 </p>
+                {isPreviewLocked ? (
+                  <p className="mt-0.5 inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[9.5px] font-bold uppercase tracking-wide text-amber-800 whitespace-nowrap">
+                    Aperçu
+                  </p>
+                ) : (
+                  isActiveStaging && (
+                    <p className="mt-0.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-bold uppercase tracking-wide text-amber-800 whitespace-nowrap">
+                      STAGING
+                    </p>
+                  )
+                )}
               </div>
             </div>
             <button
               type="button"
               onClick={() => onNavigate('/')}
-              className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50"
+              className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-medium text-slate-600 hover:bg-slate-50 whitespace-nowrap shrink-0"
             >
               Voir le site
             </button>
@@ -693,19 +774,28 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
         </div>
 
         <div className="hidden lg:block p-4 border-t border-slate-100 space-y-2">
-          {adminEmail && (
-            <p className="px-3 text-[11px] text-slate-400 truncate" title={adminEmail}>
-              {adminEmail}
-            </p>
+          {isPreviewLocked ? (
+            <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-amber-50 border border-amber-200/80 text-[11px] font-semibold text-amber-800">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>Aperçu en lecture seule</span>
+            </div>
+          ) : (
+            <>
+              {adminEmail && (
+                <p className="px-3 text-[11px] text-slate-400 truncate" title={adminEmail}>
+                  {adminEmail}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                <span>Déconnexion</span>
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors"
-          >
-            <LogOut className="w-4 h-4" />
-            <span>Déconnexion</span>
-          </button>
         </div>
       </aside>
 
@@ -728,40 +818,77 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                 {toast.message}
               </span>
             )}
-            <button
-              type="button"
-              onClick={() => {
-                setEditingTripId(null);
-                setTripEditorOpen(true);
-              }}
-              className="px-3.5 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Nouveau voyage</span>
-            </button>
+            {isPreviewLocked ? (
+              <span className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Lock className="w-3.5 h-3.5 shrink-0" />
+                <span>Lecture seule</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingTripId(null);
+                  setTripEditorOpen(true);
+                }}
+                className="px-3.5 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Nouveau voyage</span>
+              </button>
+            )}
           </div>
         </header>
+
+        {isPreviewLocked && (
+          <div className="mx-5 sm:mx-8 mt-5 max-w-[1180px] rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex items-start gap-2.5">
+            <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <div className="leading-relaxed">
+              <span className="font-bold">Aperçu en lecture seule</span> — Données publiques chargées
+              en direct depuis votre projet Supabase existant. Aucun ajout, modification ou
+              suppression n&apos;est possible dans AI Studio Preview. Les réservations clients,
+              brouillons et avis en attente restent protégés par les règles RLS et accessibles
+              uniquement dans le Dashboard authentifié en production.
+            </div>
+          </div>
+        )}
 
         <div className="p-5 sm:p-8 space-y-8 max-w-[1180px]">
           {/* 1. VUE D'ENSEMBLE */}
           {activeSection === 'overview' && (
             <div className="space-y-8">
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-                {[
-                  { label: 'Total voyages', val: kpis.totalTrips },
-                  { label: 'Publiés', val: kpis.publishedTrips },
-                  { label: 'Brouillons', val: kpis.draftTrips },
-                  { label: 'Réservations', val: kpis.totalBookings },
-                  { label: 'Nouvelles', val: kpis.newBookings },
-                  { label: 'En cours', val: kpis.pendingBookings },
-                  { label: 'Confirmées', val: kpis.confirmedBookings },
-                ].map((k) => (
+                {(isPreviewLocked
+                  ? [
+                      { label: 'Voyages publiés', val: String(kpis.publishedTrips) },
+                      { label: 'Catégories', val: String(categories.length) },
+                      { label: 'Avis publiés', val: String(testimonials.length) },
+                      { label: 'Équipe', val: String(team.length) },
+                      { label: 'FAQ', val: String(faqs.length) },
+                      { label: 'Brouillons', val: 'Protégé' },
+                      { label: 'Réservations', val: 'Protégé' },
+                    ]
+                  : [
+                      { label: 'Total voyages', val: kpis.totalTrips },
+                      { label: 'Publiés', val: kpis.publishedTrips },
+                      { label: 'Brouillons', val: kpis.draftTrips },
+                      { label: 'Réservations', val: kpis.totalBookings },
+                      { label: 'Nouvelles', val: kpis.newBookings },
+                      { label: 'En cours', val: kpis.pendingBookings },
+                      { label: 'Confirmées', val: kpis.confirmedBookings },
+                    ]
+                ).map((k) => (
                   <div
                     key={k.label}
                     className="p-4 rounded-xl bg-white border border-slate-200/80 space-y-1"
                   >
                     <p className="text-[11px] font-medium text-slate-500">{k.label}</p>
-                    <p className="font-display font-extrabold text-2xl text-slate-900 tabular-nums">
+                    <p
+                      className={`font-display font-extrabold tabular-nums ${
+                        k.val === 'Protégé'
+                          ? 'text-sm text-amber-700 pt-1.5'
+                          : 'text-2xl text-slate-900'
+                      }`}
+                    >
                       {k.val}
                     </p>
                   </div>
@@ -781,7 +908,19 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                     Tout voir
                   </button>
                 </div>
-                {recentBookings.length === 0 ? (
+                {isPreviewLocked ? (
+                  <div className="p-6 text-center space-y-2">
+                    <Lock className="w-5 h-5 text-amber-600 mx-auto" />
+                    <p className="text-sm font-semibold text-slate-800">
+                      Données privées protégées par Supabase RLS
+                    </p>
+                    <p className="text-xs text-slate-500 max-w-lg mx-auto leading-relaxed">
+                      Les demandes de réservation contiennent des informations personnelles clients
+                      (nom, téléphone, e-mail). Elles ne sont accessibles qu&apos;après connexion
+                      administrateur sur le Dashboard de production.
+                    </p>
+                  </div>
+                ) : recentBookings.length === 0 ? (
                   <p className="p-6 text-sm text-slate-500 text-center">
                     Aucune demande reçue pour le moment.
                   </p>
@@ -1675,7 +1814,24 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
           {/* 5. RÉSERVATIONS */}
           {activeSection === 'bookings' && (
             <div className="space-y-4">
-              <div className="flex flex-wrap gap-2">
+              {isPreviewLocked ? (
+                <div className="bg-white rounded-2xl border border-amber-200/90 p-8 text-center space-y-3">
+                  <div className="w-11 h-11 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto">
+                    <Lock className="w-5 h-5 text-amber-700" />
+                  </div>
+                  <h2 className="font-display font-bold text-base text-slate-900">
+                    Réservations clients protégées (RLS)
+                  </h2>
+                  <p className="text-xs text-slate-600 max-w-lg mx-auto leading-relaxed">
+                    Vos réservations Supabase ne sont pas supprimées : elles contiennent des données
+                    personnelles privées (nom, téléphone, e-mail) bloquées en lecture publique par
+                    les règles de sécurité Supabase (RLS). Connectez-vous sur le Dashboard de
+                    production pour les consulter, modifier leur statut et répondre sur WhatsApp.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap gap-2">
                 {[
                   { key: '', label: 'Toutes' },
                   { key: 'nouvelle', label: 'Nouvelles' },
@@ -1847,6 +2003,8 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                     );
                   })}
               </div>
+                </>
+              )}
             </div>
           )}
 
@@ -2530,6 +2688,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
 
               <button
                 type="button"
+                disabled={isPreviewLocked}
                 onClick={async () => {
                   const ok = await adminRequest('/api/admin/settings', {
                     method: 'PUT',
@@ -2543,9 +2702,9 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
                   await onRefreshBootstrap();
                   showToast('Paramètres enregistrés');
                 }}
-                className="px-5 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold"
+                className="px-5 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                Enregistrer les paramètres
+                {isPreviewLocked ? 'Lecture seule (enregistrement désactivé)' : 'Enregistrer les paramètres'}
               </button>
             </div>
           )}
@@ -2553,7 +2712,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
       </div>
 
       <TripEditorModal
-        isOpen={tripEditorOpen}
+        isOpen={!isPreviewLocked && tripEditorOpen}
         tripId={editingTripId}
         categories={categories}
         adminToken={adminToken}
@@ -2566,7 +2725,7 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
       />
 
       <CustomSectionModal
-        isOpen={customSectionModalOpen}
+        isOpen={!isPreviewLocked && customSectionModalOpen}
         section={editingCustomSection}
         initialTab={customSectionInitialTab}
         allTrips={trips}
@@ -2582,12 +2741,16 @@ export function AdminPage({ bootstrap, onRefreshBootstrap, onNavigate }: AdminPa
       />
 
       <TeamMemberEditorModal
-        isOpen={teamEditorOpen}
+        isOpen={!isPreviewLocked && teamEditorOpen}
         member={editingTeamMember}
         defaultSortOrder={team.length + 1}
         onClose={() => setTeamEditorOpen(false)}
         onUploadPhoto={uploadSingleImage}
         onSave={async (payload: TeamMemberFormPayload, memberId: number | null) => {
+          if (isPreviewLocked) {
+            showToast('Mode lecture seule : aucune modification possible dans cet aperçu.', 'error');
+            return false;
+          }
           const url = memberId ? `/api/admin/team/${memberId}` : '/api/admin/team';
           const method = memberId ? 'PUT' : 'POST';
           const ok = await adminRequest(url, {
