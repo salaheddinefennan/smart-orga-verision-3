@@ -2,9 +2,18 @@
 <html lang="fr">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/png" href="/assets/aistudio/smartorg-_1__0dcfe544.png" />
-    <link rel="apple-touch-icon" href="/assets/aistudio/smartorg-_1__0dcfe544.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#2C6289" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Smart Orga" />
+    <meta name="application-name" content="Smart Orga" />
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <title>SMART ORGA — Voyages organisés, excursions et circuits sur-mesure</title>
     <meta
       name="description"
@@ -32,6 +41,13 @@
   </head>
   <body class="bg-white text-slate-900 antialiased selection:bg-[#2C6289]/15 selection:text-[#2C6289]">
     <div id="root"></div>
+    <script>
+      window.__smartOrgaDeferredPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (event) {
+        event.preventDefault();
+        window.__smartOrgaDeferredPrompt = event;
+      });
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

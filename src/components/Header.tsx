@@ -5,6 +5,7 @@ import { FR_LOCALE } from '../i18n/fr';
 import type { SiteSettings } from '../types/travel';
 import { buildWhatsAppUrl } from '../utils/format';
 import { BrandLogo } from './BrandLogo';
+import { PWAInstallIconButton } from './PWAInstallUI';
 
 interface HeaderProps {
   siteSettings: SiteSettings;
@@ -121,10 +122,12 @@ export function Header({ siteSettings, currentPath, onNavigate }: HeaderProps) {
           })}
         </nav>
 
-        {/* Zone droite : Sélecteur FR (prêt pour i18n) + Menu mobile */}
-        <div className="flex items-center justify-end gap-3 shrink-0 lg:w-[220px]">
+        {/* Zone droite : Icône d'installation PWA discrète + Sélecteur FR + Menu mobile */}
+        <div className="flex items-center justify-end gap-2 sm:gap-2.5 shrink-0 lg:w-[220px]">
+          <PWAInstallIconButton />
+
           <div
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 lg:px-3.5 lg:py-2 rounded-lg lg:rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 lg:px-3.5 lg:py-2 rounded-lg lg:rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] whitespace-nowrap"
             title="Langue active : Français"
           >
             <Globe className="w-3.5 h-3.5 text-[#2C6289]" />

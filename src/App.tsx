@@ -4,6 +4,7 @@ import { BrandLogo } from './components/BrandLogo';
 import { FloatingWhatsAppButton } from './components/FloatingWhatsAppButton';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
+import { OfflineStatusBanner, PWAInstallPromptBanner } from './components/PWAInstallUI';
 import { CatalogPage } from './pages/CatalogPage';
 import { HomePage } from './pages/HomePage';
 import { AboutPage, ContactPage, LegalPage } from './pages/InfoPages';
@@ -234,18 +235,33 @@ export default function App() {
   }
 
   if (loadError || !bootstrap) {
+    const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
     return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center space-y-4">
-        <p className="text-base font-semibold text-slate-800">
-          {loadError || 'Service momentanément indisponible.'}
-        </p>
+      <div className="min-h-screen bg-gradient-to-b from-[#F8FBFE] via-white to-slate-50 flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 shadow-xs flex items-center justify-center overflow-hidden">
+          <img
+            src="/pwa-192x192.png"
+            alt="Smart Orga"
+            className="w-14 h-14 object-contain"
+          />
+        </div>
+        <div className="max-w-sm space-y-1.5">
+          <h1 className="font-display text-lg font-bold text-slate-900">
+            {isOffline ? 'Connexion Internet requise' : 'Service momentanément indisponible'}
+          </h1>
+          <p className="text-sm text-slate-600 leading-relaxed">
+            {isOffline
+              ? 'Vous êtes hors connexion. Pour afficher les voyages, prix et disponibilités réels, veuillez vous reconnecter à Internet.'
+              : loadError || 'Impossible de charger les données en temps réel.'}
+          </p>
+        </div>
         <button
           type="button"
           onClick={() => {
             setLoading(true);
             loadData();
           }}
-          className="px-5 py-2.5 rounded-xl bg-[#2C6289] text-white text-sm font-semibold"
+          className="px-5 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234f6f] text-white text-sm font-semibold transition-colors"
         >
           Réessayer
         </button>
@@ -386,6 +402,9 @@ export default function App() {
         hasBottomBar={Boolean(tripSlugMatch)}
         onNavigate={navigate}
       />
+
+      <PWAInstallPromptBanner suppressAutoBanner={Boolean(tripSlugMatch)} />
+      <OfflineStatusBanner />
     </div>
   );
 }
