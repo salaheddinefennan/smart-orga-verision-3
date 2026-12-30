@@ -1,4 +1,8 @@
 import {
+  computePriceFromPackages,
+  normalizeSingleDefaultPackage,
+} from '../shared/tripForm.ts';
+import {
   dedupeDeparturesForSave,
   normalizeDepartureMode,
   normalizeIsoDate,
@@ -98,6 +102,22 @@ export function hydrateTripSummary(row: Record<string, unknown>): TripSummaryRow
     .prepare('SELECT label FROM trip_highlights WHERE trip_id = ? ORDER BY sort_order ASC, id ASC LIMIT 3')
     .all(tripId) as Array<{ label: string }>;
 
+  const packagePrices = db
+    .prepare(
+      'SELECT price, old_price, is_default FROM trip_packages WHERE trip_id = ? ORDER BY sort_order ASC, id ASC'
+    )
+    .all(tripId) as Array<{ price: number; old_price: number | null; is_default: number }>;
+
+  const resolvedPrice = computePriceFromPackages(
+    packagePrices.map((p) => ({
+      price: Number(p.price),
+      old_price: p.old_price != null ? Number(p.old_price) : null,
+      is_default: Boolean(p.is_default),
+    })),
+    row.base_price,
+    row.old_price
+  );
+
   const primary = images[0];
   return {
     id: tripId,
@@ -114,8 +134,8 @@ export function hydrateTripSummary(row: Record<string, unknown>): TripSummaryRow
     participants_range: String(row.participants_range ?? ''),
     departure_cities: String(row.departure_cities ?? ''),
     promo_banner_text: String(row.promo_banner_text ?? ''),
-    base_price: Number(row.base_price ?? 0),
-    old_price: row.old_price != null ? Number(row.old_price) : null,
+    base_price: resolvedPrice.base_price,
+    old_price: resolvedPrice.old_price,
     offer_valid_until: String(row.offer_valid_until ?? ''),
     status: row.status === 'published' ? 'published' : 'draft',
     is_featured: Boolean(row.is_featured),
@@ -377,6 +397,29 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
     uniqueSlug = `${baseSlug}-${counter++}`;
   }
 
+  const normalizedPackages = normalizeSingleDefaultPackage(
+    (payload.packages ?? [])
+      .filter((pkg) => pkg.name.trim())
+      .map((pkg, idx) => ({
+        name: pkg.name.trim(),
+        description: pkg.description ?? '',
+        price: Math.max(0, Math.round(Number(pkg.price) || 0)),
+        old_price:
+          pkg.old_price != null && Number(pkg.old_price) > 0
+            ? Math.round(Number(pkg.old_price))
+            : null,
+        included_services: pkg.included_services ?? '',
+        conditions: pkg.conditions ?? '',
+        is_default: Boolean(pkg.is_default),
+        sort_order: pkg.sort_order ?? idx,
+      }))
+  );
+  const derivedPrice = computePriceFromPackages(
+    normalizedPackages,
+    payload.base_price,
+    payload.old_price
+  );
+
   const runTx = () => {
     let tripId = existingId;
     if (tripId !== undefined) {
@@ -409,8 +452,8 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
         (payload.participants_range ?? '').trim(),
         (payload.departure_cities ?? '').trim(),
         (payload.promo_banner_text ?? '').trim(),
-        Math.max(0, Math.round(Number(payload.base_price) || 0)),
-        payload.old_price != null && Number(payload.old_price) > 0 ? Math.round(Number(payload.old_price)) : null,
+        derivedPrice.base_price,
+        derivedPrice.old_price,
         (payload.offer_valid_until ?? '').trim(),
         payload.status === 'published' ? 'published' : 'draft',
         payload.is_featured ? 1 : 0,
@@ -469,8 +512,8 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
           (payload.participants_range ?? '').trim(),
           (payload.departure_cities ?? '').trim(),
           (payload.promo_banner_text ?? '').trim(),
-          Math.max(0, Math.round(Number(payload.base_price) || 0)),
-          payload.old_price != null && Number(payload.old_price) > 0 ? Math.round(Number(payload.old_price)) : null,
+          derivedPrice.base_price,
+          derivedPrice.old_price,
           (payload.offer_valid_until ?? '').trim(),
           payload.status === 'published' ? 'published' : 'draft',
           payload.is_featured ? 1 : 0,
@@ -522,18 +565,17 @@ export function saveTrip(payload: TripWritePayload, existingId?: number): number
     const pkgStmt = db.prepare(
       'INSERT INTO trip_packages (trip_id, name, description, price, old_price, included_services, conditions, is_default, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
-    (payload.packages ?? []).forEach((pkg, idx) => {
-      if (!pkg.name.trim()) return;
+    normalizedPackages.forEach((pkg) => {
       pkgStmt.run(
         tripId!,
-        pkg.name.trim(),
-        pkg.description ?? '',
-        Math.max(0, Math.round(Number(pkg.price) || 0)),
-        pkg.old_price != null && Number(pkg.old_price) > 0 ? Math.round(Number(pkg.old_price)) : null,
-        pkg.included_services ?? '',
-        pkg.conditions ?? '',
-        pkg.is_default ? 1 : idx === 0 && !(payload.packages ?? []).some((x) => x.is_default) ? 1 : 0,
-        pkg.sort_order ?? idx
+        pkg.name,
+        pkg.description,
+        pkg.price,
+        pkg.old_price,
+        pkg.included_services,
+        pkg.conditions,
+        pkg.is_default ? 1 : 0,
+        pkg.sort_order
       );
     });
 

@@ -179,7 +179,10 @@ export function TripDetailPage({
   const currentImg = gallery[activeImageIdx] ?? gallery[0];
 
   const selectedPackage =
-    trip.packages.find((p) => p.id === selectedPackageId) ?? trip.packages[0] ?? null;
+    trip.packages.find((p) => p.id === selectedPackageId) ??
+    trip.packages.find((p) => p.is_default) ??
+    trip.packages[0] ??
+    null;
   const activePrice = selectedPackage ? selectedPackage.price : trip.base_price;
   const activeOldPrice = selectedPackage ? selectedPackage.old_price : trip.old_price;
 
@@ -605,6 +608,11 @@ export function TripDetailPage({
                               <span className="font-display font-bold text-sm sm:text-[15px] text-slate-900">
                                 {pkg.name}
                               </span>
+                              {pkg.is_default && (
+                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px] font-semibold">
+                                  Par défaut
+                                </span>
+                              )}
                               {isSelected && (
                                 <span className="px-2 py-0.5 rounded bg-[#EDF3F7] text-[#2C6289] text-[10.5px] font-semibold">
                                   Sélectionnée
@@ -614,6 +622,11 @@ export function TripDetailPage({
                             {pkg.description && (
                               <p className="text-xs text-slate-500 leading-relaxed">
                                 {pkg.description}
+                              </p>
+                            )}
+                            {pkg.included_services && pkg.included_services.trim() && (
+                              <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                                {pkg.included_services}
                               </p>
                             )}
                             {pkg.conditions && (

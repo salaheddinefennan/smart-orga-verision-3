@@ -6,6 +6,7 @@ import {
   Calendar,
   Check,
   ImagePlus,
+  Minus,
   Plus,
   Star,
   Trash2,
@@ -31,10 +32,21 @@ import {
 } from '../../../shared/tripSchedule';
 import {
   DEFAULT_CANCELLATION_POLICY,
+  DEFAULT_DURATION_DAYS,
+  DEFAULT_DURATION_NIGHTS,
+  DEFAULT_GROUP_MAX,
+  DEFAULT_GROUP_MIN,
+  DEFAULT_PACKAGE_NAME,
   PRESET_DEPARTURE_CITIES,
+  computePriceFromPackages,
   formatDepartureCities,
+  formatDurationLabel,
   formatLegacyItineraryDaysToText,
+  formatParticipantsRange,
+  normalizeSingleDefaultPackage,
   parseDepartureCities,
+  parseDurationLabel,
+  parseParticipantsRange,
 } from '../../../shared/tripForm';
 import { SafeImage } from '../SafeImage';
 import type { ShowAdminToastFn } from './AdminToast';
@@ -44,7 +56,6 @@ import type {
   TripDeparture,
   TripDetail,
   TripImage,
-  TripPackage,
   TripSectionBlock,
 } from '../../types/travel';
 
@@ -60,6 +71,34 @@ interface TripEditorModalProps {
 
 type EditorTab = 'general' | 'packages' | 'gallery' | 'program' | 'blocks';
 
+type EditableTripPackage = {
+  id?: number;
+  name: string;
+  description: string;
+  price: string | number;
+  old_price: string | number | null;
+  included_services: string;
+  conditions: string;
+  is_default: boolean;
+  sort_order: number;
+};
+
+function createNormalDefaultPackage(
+  price: string | number = '',
+  oldPrice: string | number | null = null
+): EditableTripPackage {
+  return {
+    name: DEFAULT_PACKAGE_NAME,
+    description: '',
+    price,
+    old_price: oldPrice === '' ? null : oldPrice,
+    included_services: '',
+    conditions: '',
+    is_default: true,
+    sort_order: 0,
+  };
+}
+
 const EMPTY_FORM = {
   category_id: '' as string | number,
   title: '',
@@ -68,11 +107,7 @@ const EMPTY_FORM = {
   destination: '',
   region: '',
   itinerary_steps_text: '',
-  duration_label: '',
-  participants_range: '',
   promo_banner_text: '',
-  base_price: '' as string | number,
-  old_price: '' as string | number,
   offer_valid_until: '',
   status: 'draft' as 'draft' | 'published',
   is_featured: false,
@@ -103,11 +138,25 @@ export function TripEditorModal({
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [images, setImages] = useState<TripImage[]>([]);
-  const [packages, setPackages] = useState<TripPackage[]>([]);
+  const [packages, setPackages] = useState<EditableTripPackage[]>(() => [
+    createNormalDefaultPackage(),
+  ]);
   const [highlights, setHighlights] = useState<string[]>([]);
   const [inclusions, setInclusions] = useState<string[]>([]);
   const [exclusions, setExclusions] = useState<string[]>([]);
   const [sections, setSections] = useState<TripSectionBlock[]>([]);
+
+  // Durée automatique (jours / nuits)
+  const [durationDays, setDurationDays] = useState<number>(DEFAULT_DURATION_DAYS);
+  const [durationNights, setDurationNights] = useState<number>(DEFAULT_DURATION_NIGHTS);
+  const [durationModified, setDurationModified] = useState<boolean>(true);
+  const [legacyDurationRaw, setLegacyDurationRaw] = useState<string>('');
+
+  // Taille du groupe (minimum / maximum)
+  const [groupMin, setGroupMin] = useState<number>(DEFAULT_GROUP_MIN);
+  const [groupMax, setGroupMax] = useState<number>(DEFAULT_GROUP_MAX);
+  const [groupModified, setGroupModified] = useState<boolean>(true);
+  const [legacyGroupRaw, setLegacyGroupRaw] = useState<string>('');
 
   // Villes de départ (sélection multiple + autre ville personnalisée)
   const [selectedDepartureCities, setSelectedDepartureCities] = useState<string[]>([]);
@@ -148,6 +197,14 @@ export function TripEditorModal({
         cancellation_policy: DEFAULT_CANCELLATION_POLICY,
       });
       setImages([]);
+      setDurationDays(DEFAULT_DURATION_DAYS);
+      setDurationNights(DEFAULT_DURATION_NIGHTS);
+      setDurationModified(true);
+      setLegacyDurationRaw('');
+      setGroupMin(DEFAULT_GROUP_MIN);
+      setGroupMax(DEFAULT_GROUP_MAX);
+      setGroupModified(true);
+      setLegacyGroupRaw('');
       setSelectedDepartureCities([]);
       setShowOtherCityInput(false);
       setOtherCityInput('');
@@ -163,7 +220,7 @@ export function TripEditorModal({
       setRegionManuallySet(false);
       setRegionAutoSuggested(false);
       setLegacyRegionRaw('');
-      setPackages([]);
+      setPackages([createNormalDefaultPackage()]);
       setHighlights([]);
       setInclusions([]);
       setExclusions([]);
@@ -211,6 +268,42 @@ export function TripEditorModal({
         setLegacyProgramConverted(isLegacyConverted);
         setLegacyProgramInitialText(isLegacyConverted ? convertedLegacyText : '');
 
+        const parsedDuration = parseDurationLabel(t.duration_label);
+        if (parsedDuration) {
+          setDurationDays(parsedDuration.days);
+          setDurationNights(parsedDuration.nights);
+          setDurationModified(true);
+          setLegacyDurationRaw('');
+        } else if ((t.duration_label ?? '').trim()) {
+          setDurationDays(DEFAULT_DURATION_DAYS);
+          setDurationNights(DEFAULT_DURATION_NIGHTS);
+          setDurationModified(false);
+          setLegacyDurationRaw((t.duration_label ?? '').trim());
+        } else {
+          setDurationDays(DEFAULT_DURATION_DAYS);
+          setDurationNights(DEFAULT_DURATION_NIGHTS);
+          setDurationModified(true);
+          setLegacyDurationRaw('');
+        }
+
+        const parsedGroup = parseParticipantsRange(t.participants_range);
+        if (parsedGroup) {
+          setGroupMin(parsedGroup.min);
+          setGroupMax(parsedGroup.max);
+          setGroupModified(true);
+          setLegacyGroupRaw('');
+        } else if ((t.participants_range ?? '').trim()) {
+          setGroupMin(DEFAULT_GROUP_MIN);
+          setGroupMax(DEFAULT_GROUP_MAX);
+          setGroupModified(false);
+          setLegacyGroupRaw((t.participants_range ?? '').trim());
+        } else {
+          setGroupMin(DEFAULT_GROUP_MIN);
+          setGroupMax(DEFAULT_GROUP_MAX);
+          setGroupModified(true);
+          setLegacyGroupRaw('');
+        }
+
         setForm({
           category_id: t.category_id ?? '',
           title: t.title,
@@ -219,11 +312,7 @@ export function TripEditorModal({
           destination: t.destination,
           region: fallbackRegion,
           itinerary_steps_text: t.itinerary_steps.join(', '),
-          duration_label: t.duration_label,
-          participants_range: t.participants_range,
           promo_banner_text: t.promo_banner_text,
-          base_price: t.base_price,
-          old_price: t.old_price ?? '',
           offer_valid_until: t.offer_valid_until,
           status: t.status,
           is_featured: t.is_featured,
@@ -267,7 +356,29 @@ export function TripEditorModal({
         }
 
         setImages(t.images);
-        setPackages(t.packages);
+        if (t.packages.length > 0) {
+          setPackages(
+            normalizeSingleDefaultPackage(t.packages).map((pkg, idx) => ({
+              id: pkg.id,
+              name: pkg.name,
+              description: pkg.description ?? '',
+              price: pkg.price,
+              old_price: pkg.old_price ?? null,
+              included_services: pkg.included_services ?? '',
+              conditions: pkg.conditions ?? '',
+              is_default: Boolean(pkg.is_default),
+              sort_order: pkg.sort_order ?? idx,
+            }))
+          );
+        } else {
+          // Compatibilité anciens voyages sans formule : migrer le tarif existant vers NORMAL
+          setPackages([
+            createNormalDefaultPackage(
+              t.base_price ?? '',
+              t.old_price != null && t.old_price > 0 ? t.old_price : null
+            ),
+          ]);
+        }
         setHighlights(t.highlights.map((x) => x.label));
         setInclusions(t.inclusions.map((x) => x.label));
         setExclusions(t.exclusions.map((x) => x.label));
@@ -410,29 +521,67 @@ export function TripEditorModal({
       return;
     }
 
-    const basePriceNum = Number(form.base_price);
-    if (!Number.isFinite(basePriceNum) || basePriceNum < 0) {
-      setTab('general');
-      setErrorMsg('Le prix de base doit être un nombre positif ou nul.');
-      return;
-    }
-
-    let oldPriceNum: number | null = null;
-    if (form.old_price !== '') {
-      oldPriceNum = Number(form.old_price);
-      if (!Number.isFinite(oldPriceNum) || oldPriceNum < 0) {
+    if (durationModified) {
+      if (!Number.isInteger(durationDays) || durationDays < 1 || !Number.isInteger(durationNights) || durationNights < 0) {
         setTab('general');
-        setErrorMsg("L'ancien prix barré doit être un nombre positif ou nul.");
+        setErrorMsg('La durée doit contenir au moins 1 jour et 0 nuit ou plus.');
         return;
       }
     }
 
-    const invalidPackage = packages.find((p) => !p.name.trim() || !Number.isFinite(Number(p.price)) || Number(p.price) < 0);
-    if (invalidPackage) {
+    if (groupModified) {
+      if (!Number.isInteger(groupMin) || groupMin < 1 || !Number.isInteger(groupMax) || groupMax < 1) {
+        setTab('general');
+        setErrorMsg('La taille du groupe doit être composée de nombres entiers positifs.');
+        return;
+      }
+      if (groupMax < groupMin) {
+        setTab('general');
+        setErrorMsg('Le nombre maximum de participants doit être supérieur ou égal au minimum.');
+        return;
+      }
+    }
+
+    if (packages.length === 0) {
       setTab('packages');
-      setErrorMsg('Chaque formule doit avoir un nom et un prix positif ou nul.');
+      setErrorMsg('Ajoutez au moins une formule (par exemple NORMAL) pour définir le tarif du voyage.');
       return;
     }
+
+    const invalidPackage = packages.find((p) => {
+      if (!p.name.trim()) return true;
+      const rawPrice = String(p.price ?? '').trim();
+      if (rawPrice === '') return true;
+      const priceNum = Number(rawPrice);
+      if (!Number.isFinite(priceNum) || priceNum < 0) return true;
+      if (p.old_price !== null && p.old_price !== undefined && String(p.old_price).trim() !== '') {
+        const oldNum = Number(p.old_price);
+        if (!Number.isFinite(oldNum) || oldNum < 0) return true;
+      }
+      return false;
+    });
+    if (invalidPackage) {
+      setTab('packages');
+      setErrorMsg('Chaque formule doit avoir un nom et un prix (MAD) valide, positif ou nul.');
+      return;
+    }
+
+    const normalizedPackages = normalizeSingleDefaultPackage(
+      packages.map((p, i) => ({
+        name: p.name.trim(),
+        description: p.description ?? '',
+        price: Math.max(0, Math.round(Number(p.price))),
+        old_price:
+          p.old_price !== null && p.old_price !== undefined && String(p.old_price).trim() !== '' && Number(p.old_price) > 0
+            ? Math.round(Number(p.old_price))
+            : null,
+        included_services: p.included_services ?? '',
+        conditions: p.conditions ?? '',
+        is_default: Boolean(p.is_default),
+        sort_order: i,
+      }))
+    );
+    const derivedPrice = computePriceFromPackages(normalizedPackages, 0, null);
 
     if (departureMode === 'recurring') {
       if (recurrenceDays.length === 0) {
@@ -509,12 +658,18 @@ export function TripEditorModal({
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean),
-      duration_label: form.duration_label.trim(),
-      participants_range: form.participants_range.trim(),
+      duration_label:
+        durationModified || !legacyDurationRaw
+          ? formatDurationLabel(durationDays, durationNights)
+          : legacyDurationRaw,
+      participants_range:
+        groupModified || !legacyGroupRaw
+          ? formatParticipantsRange(groupMin, groupMax)
+          : legacyGroupRaw,
       departure_cities: formatDepartureCities(selectedDepartureCities),
       promo_banner_text: form.promo_banner_text.trim(),
-      base_price: basePriceNum,
-      old_price: oldPriceNum,
+      base_price: derivedPrice.base_price,
+      old_price: derivedPrice.old_price,
       offer_valid_until: form.offer_valid_until,
       status: form.status,
       is_featured: form.is_featured,
@@ -533,7 +688,7 @@ export function TripEditorModal({
       recurrence_end: departureMode === 'recurring' ? recurrenceEnd : '',
       images: images.map((img, i) => ({ ...img, sort_order: i })),
       departures: departuresPayload,
-      packages: packages.map((p, i) => ({ ...p, sort_order: i })),
+      packages: normalizedPackages,
       itinerary_days: [],
       highlights: highlights.filter((s) => s.trim()).map((label, i) => ({ label: label.trim(), sort_order: i })),
       inclusions: inclusions.filter((s) => s.trim()).map((label, i) => ({ label: label.trim(), sort_order: i })),
@@ -721,18 +876,109 @@ export function TripEditorModal({
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Durée
+                          Durée du voyage
                         </label>
-                        <input
-                          type="text"
-                          value={form.duration_label}
-                          onChange={(e) => setForm({ ...form, duration_label: e.target.value })}
-                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden">
+                            <button
+                              type="button"
+                              aria-label="Diminuer le nombre de jours"
+                              onClick={() => {
+                                setDurationModified(true);
+                                setLegacyDurationRaw('');
+                                setDurationDays((d) => Math.max(1, d - 1));
+                              }}
+                              className="px-2 py-2 text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <div className="flex-1 text-center leading-tight">
+                              <input
+                                type="number"
+                                min={1}
+                                value={durationDays}
+                                onChange={(e) => {
+                                  const next = Math.max(1, Math.round(Number(e.target.value) || 1));
+                                  setDurationModified(true);
+                                  setLegacyDurationRaw('');
+                                  setDurationDays(next);
+                                }}
+                                aria-label="Nombre de jours"
+                                className="w-full text-center text-xs font-bold text-slate-900 tabular-nums focus:outline-none"
+                              />
+                              <span className="block text-[10px] text-slate-400">
+                                {durationDays > 1 ? 'jours' : 'jour'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="Augmenter le nombre de jours"
+                              onClick={() => {
+                                setDurationModified(true);
+                                setLegacyDurationRaw('');
+                                setDurationDays((d) => d + 1);
+                              }}
+                              className="px-2 py-2 text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden">
+                            <button
+                              type="button"
+                              aria-label="Diminuer le nombre de nuits"
+                              onClick={() => {
+                                setDurationModified(true);
+                                setLegacyDurationRaw('');
+                                setDurationNights((n) => Math.max(0, n - 1));
+                              }}
+                              className="px-2 py-2 text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <div className="flex-1 text-center leading-tight">
+                              <input
+                                type="number"
+                                min={0}
+                                value={durationNights}
+                                onChange={(e) => {
+                                  const next = Math.max(0, Math.round(Number(e.target.value) || 0));
+                                  setDurationModified(true);
+                                  setLegacyDurationRaw('');
+                                  setDurationNights(next);
+                                }}
+                                aria-label="Nombre de nuits"
+                                className="w-full text-center text-xs font-bold text-slate-900 tabular-nums focus:outline-none"
+                              />
+                              <span className="block text-[10px] text-slate-400">
+                                {durationNights > 1 ? 'nuits' : 'nuit'}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="Augmenter le nombre de nuits"
+                              onClick={() => {
+                                setDurationModified(true);
+                                setLegacyDurationRaw('');
+                                setDurationNights((n) => n + 1);
+                              }}
+                              className="px-2 py-2 text-slate-500 hover:bg-slate-50 hover:text-slate-800 transition-colors"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        <p className="mt-1 text-[11px] font-medium text-[#2C6289]">
+                          Affichage :{' '}
+                          {durationModified || !legacyDurationRaw
+                            ? formatDurationLabel(durationDays, durationNights)
+                            : `${legacyDurationRaw} (conservé tant que non modifié)`}
+                        </p>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
                           Itinéraire (étapes séparées par virgule)
@@ -749,13 +995,46 @@ export function TripEditorModal({
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
                           Taille du groupe
                         </label>
-                        <input
-                          type="text"
-                          value={form.participants_range}
-                          onChange={(e) => setForm({ ...form, participants_range: e.target.value })}
-                          placeholder="Ex. 1 à 40 personnes"
-                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5">
+                            <span className="text-[11px] font-semibold text-slate-500">Min</span>
+                            <input
+                              type="number"
+                              min={1}
+                              value={groupMin}
+                              onChange={(e) => {
+                                const next = Math.max(1, Math.round(Number(e.target.value) || 1));
+                                setGroupModified(true);
+                                setLegacyGroupRaw('');
+                                setGroupMin(next);
+                              }}
+                              aria-label="Participants minimum"
+                              className="w-full text-sm font-semibold text-slate-900 tabular-nums focus:outline-none"
+                            />
+                          </div>
+                          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5">
+                            <span className="text-[11px] font-semibold text-slate-500">Max</span>
+                            <input
+                              type="number"
+                              min={1}
+                              value={groupMax}
+                              onChange={(e) => {
+                                const next = Math.max(1, Math.round(Number(e.target.value) || 1));
+                                setGroupModified(true);
+                                setLegacyGroupRaw('');
+                                setGroupMax(next);
+                              }}
+                              aria-label="Participants maximum"
+                              className="w-full text-sm font-semibold text-slate-900 tabular-nums focus:outline-none"
+                            />
+                          </div>
+                        </div>
+                        <p className="mt-1 text-[11px] font-medium text-[#2C6289]">
+                          Affichage :{' '}
+                          {groupModified || !legacyGroupRaw
+                            ? formatParticipantsRange(groupMin, groupMax)
+                            : `${legacyGroupRaw} (conservé tant que non modifié)`}
+                        </p>
                       </div>
                     </div>
 
@@ -889,31 +1168,22 @@ export function TripEditorModal({
                       )}
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Prix de base (MAD)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          value={form.base_price}
-                          onChange={(e) => setForm({ ...form, base_price: e.target.value })}
-                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm tabular-nums"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Ancien prix barré (MAD)
-                        </label>
-                        <input
-                          type="number"
-                          min={0}
-                          value={form.old_price}
-                          onChange={(e) => setForm({ ...form, old_price: e.target.value })}
-                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm tabular-nums"
-                        />
-                      </div>
+                    <div className="p-3.5 rounded-xl border border-[#2C6289]/15 bg-[#F4F7FA]/70 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                      <span>
+                        Les tarifs sont gérés uniquement dans l&apos;onglet{' '}
+                        <strong className="text-slate-900">Formules &amp; Départs</strong>. Le prix
+                        affiché sur le site provient automatiquement de la formule par défaut.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setTab('packages')}
+                        className="font-semibold text-[#2C6289] hover:underline whitespace-nowrap"
+                      >
+                        Configurer les prix →
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
                           Offre valable jusqu&apos;au
@@ -1026,10 +1296,16 @@ export function TripEditorModal({
                 {tab === 'packages' && (
                   <div className="space-y-6">
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h3 className="font-display font-bold text-sm text-slate-900">
-                          Formules et tarifs (illimitées)
-                        </h3>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <h3 className="font-display font-bold text-sm text-slate-900">
+                            Formules et tarifs (source unique des prix)
+                          </h3>
+                          <p className="text-[11px] text-slate-500 mt-0.5">
+                            Le prix de la formule par défaut est automatiquement affiché sur les
+                            cartes et sur la page du voyage.
+                          </p>
+                        </div>
                         <button
                           type="button"
                           onClick={() =>
@@ -1038,7 +1314,7 @@ export function TripEditorModal({
                               {
                                 name: '',
                                 description: '',
-                                price: Number(form.base_price) || 0,
+                                price: '',
                                 old_price: null,
                                 included_services: '',
                                 conditions: '',
@@ -1057,72 +1333,124 @@ export function TripEditorModal({
                       {packages.map((pkg, idx) => (
                         <div
                           key={idx}
-                          className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3"
+                          className={`p-4 rounded-xl border space-y-3 transition-colors ${
+                            pkg.is_default
+                              ? 'border-[#2C6289]/50 bg-[#F4F7FA]/60'
+                              : 'border-slate-200 bg-slate-50/40'
+                          }`}
                         >
                           <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
                             <div className="sm:col-span-2">
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                Nom de la formule *
+                              </label>
                               <input
                                 type="text"
-                                placeholder="Nom de la formule *"
+                                placeholder="Ex. NORMAL, VIP, PREMIUM, FAMILLE..."
                                 value={pkg.name}
                                 onChange={(e) => {
                                   const next = [...packages];
-                                  next[idx].name = e.target.value;
+                                  next[idx] = { ...next[idx], name: e.target.value };
                                   setPackages(next);
                                 }}
                                 className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white"
                               />
                             </div>
-                            <input
-                              type="number"
-                              placeholder="Prix MAD"
-                              value={pkg.price}
-                              onChange={(e) => {
-                                const next = [...packages];
-                                next[idx].price = Number(e.target.value) || 0;
-                                setPackages(next);
-                              }}
-                              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white tabular-nums"
-                            />
-                            <input
-                              type="number"
-                              placeholder="Ancien prix (optionnel)"
-                              value={pkg.old_price ?? ''}
-                              onChange={(e) => {
-                                const next = [...packages];
-                                next[idx].old_price = e.target.value ? Number(e.target.value) : null;
-                                setPackages(next);
-                              }}
-                              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white tabular-nums"
-                            />
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                Prix (MAD) *
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                placeholder="À renseigner"
+                                value={pkg.price}
+                                onChange={(e) => {
+                                  const next = [...packages];
+                                  next[idx] = {
+                                    ...next[idx],
+                                    price: e.target.value === '' ? '' : e.target.value,
+                                  };
+                                  setPackages(next);
+                                }}
+                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white tabular-nums"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                Ancien prix (optionnel)
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                placeholder="Ex. 1200"
+                                value={pkg.old_price ?? ''}
+                                onChange={(e) => {
+                                  const next = [...packages];
+                                  next[idx] = {
+                                    ...next[idx],
+                                    old_price: e.target.value === '' ? null : e.target.value,
+                                  };
+                                  setPackages(next);
+                                }}
+                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white tabular-nums"
+                              />
+                            </div>
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <input
-                              type="text"
-                              placeholder="Description des prestations incluses"
-                              value={pkg.description}
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                Description / prestations incluses (optionnel)
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Ex. Transport touristique, hôtel 4*, petits-déjeuners..."
+                                value={pkg.description}
+                                onChange={(e) => {
+                                  const next = [...packages];
+                                  next[idx] = { ...next[idx], description: e.target.value };
+                                  setPackages(next);
+                                }}
+                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                Conditions particulières (optionnel)
+                              </label>
+                              <input
+                                type="text"
+                                placeholder="Ex. Supplément chambre single..."
+                                value={pkg.conditions}
+                                onChange={(e) => {
+                                  const next = [...packages];
+                                  next[idx] = { ...next[idx], conditions: e.target.value };
+                                  setPackages(next);
+                                }}
+                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white"
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                              Détails des services inclus (optionnel)
+                            </label>
+                            <textarea
+                              rows={2}
+                              placeholder="Listez éventuellement les prestations spécifiques à cette formule..."
+                              value={pkg.included_services}
                               onChange={(e) => {
                                 const next = [...packages];
-                                next[idx].description = e.target.value;
-                                setPackages(next);
-                              }}
-                              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white"
-                            />
-                            <input
-                              type="text"
-                              placeholder="Conditions particulières"
-                              value={pkg.conditions}
-                              onChange={(e) => {
-                                const next = [...packages];
-                                next[idx].conditions = e.target.value;
+                                next[idx] = { ...next[idx], included_services: e.target.value };
                                 setPackages(next);
                               }}
                               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white"
                             />
                           </div>
 
-                          <div className="flex items-center justify-between text-xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-slate-200/60">
                             <label className="inline-flex items-center gap-2 cursor-pointer">
                               <input
                                 type="radio"
@@ -1134,12 +1462,33 @@ export function TripEditorModal({
                                   )
                                 }
                               />
-                              <span>Formule par défaut</span>
+                              <span className="font-semibold text-slate-800">
+                                Formule par défaut
+                              </span>
+                              {pkg.is_default && (
+                                <span className="px-2 py-0.5 rounded bg-[#EDF3F7] text-[#2C6289] text-[10.5px] font-semibold">
+                                  Prix affiché sur le site
+                                </span>
+                              )}
                             </label>
                             <button
                               type="button"
-                              onClick={() => setPackages(packages.filter((_, pIdx) => pIdx !== idx))}
-                              className="text-red-600 hover:underline inline-flex items-center gap-1"
+                              disabled={packages.length <= 1}
+                              title={
+                                packages.length <= 1
+                                  ? 'Au moins une formule doit être conservée pour définir le prix du voyage.'
+                                  : 'Supprimer cette formule'
+                              }
+                              onClick={() => {
+                                if (packages.length <= 1) return;
+                                const remaining = packages.filter((_, pIdx) => pIdx !== idx);
+                                setPackages(normalizeSingleDefaultPackage(remaining));
+                              }}
+                              className={`inline-flex items-center gap-1 ${
+                                packages.length <= 1
+                                  ? 'text-slate-300 cursor-not-allowed'
+                                  : 'text-red-600 hover:underline'
+                              }`}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>Supprimer</span>

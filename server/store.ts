@@ -5,6 +5,11 @@ import {
   normalizeOfficialSiteContacts,
 } from '../shared/defaults.ts';
 import {
+  computePriceFromPackages,
+  normalizeSingleDefaultPackage,
+  type PackagePriceLike,
+} from '../shared/tripForm.ts';
+import {
   dedupeDeparturesForSave,
   normalizeDepartureMode,
   normalizeIsoDate,
@@ -94,7 +99,8 @@ function mapPgTripSummary(
   catMap: Map<number, { title: string; slug: string }>,
   imagesByTrip: Map<number, Array<{ url_thumb: string; url_card: string; url_large: string; is_primary: boolean }>>,
   departuresByTrip: Map<number, DepartureLike[]>,
-  highlightsByTrip: Map<number, string[]>
+  highlightsByTrip: Map<number, string[]>,
+  packagesByTrip: Map<number, PackagePriceLike[]>
 ): TripSummaryRow {
   const tripId = Number(row.id);
   const catId = row.category_id != null ? Number(row.category_id) : null;
@@ -112,6 +118,12 @@ function mapPgTripSummary(
     recurrence_end: normalizeIsoDate(row.recurrence_end),
   };
 
+  const resolvedPrice = computePriceFromPackages(
+    packagesByTrip.get(tripId) ?? [],
+    row.base_price,
+    row.old_price
+  );
+
   return {
     id: tripId,
     category_id: catId,
@@ -127,8 +139,8 @@ function mapPgTripSummary(
     participants_range: String(row.participants_range ?? ''),
     departure_cities: String(row.departure_cities ?? ''),
     promo_banner_text: String(row.promo_banner_text ?? ''),
-    base_price: Number(row.base_price ?? 0),
-    old_price: row.old_price != null ? Number(row.old_price) : null,
+    base_price: resolvedPrice.base_price,
+    old_price: resolvedPrice.old_price,
     offer_valid_until: String(row.offer_valid_until ?? ''),
     status: row.status === 'published' ? 'published' : 'draft',
     is_featured: Boolean(row.is_featured),
@@ -178,17 +190,24 @@ async function hydratePgTripSummaries(
     .in('trip_id', tripIds)
     .order('sort_order', { ascending: true })
     .order('id', { ascending: true });
+  const pkgPromise = supabase
+    .from('trip_packages')
+    .select('trip_id, price, old_price, is_default, sort_order, id')
+    .in('trip_id', tripIds)
+    .order('sort_order', { ascending: true })
+    .order('id', { ascending: true });
 
-  const [imgRes, depRes, hiRes, catRes] = await Promise.all([
+  const [imgRes, depRes, hiRes, pkgRes, catRes] = await Promise.all([
     imgPromise,
     depPromise,
     hiPromise,
+    pkgPromise,
     preloadedCatMap
       ? Promise.resolve({ data: null, error: null })
       : supabase.from('trip_categories').select('id, title, slug'),
   ]);
 
-  const hydrateError = catRes.error || imgRes.error || depRes.error || hiRes.error;
+  const hydrateError = catRes.error || imgRes.error || depRes.error || hiRes.error || pkgRes.error;
   if (hydrateError) throw hydrateError;
 
   const catMap = preloadedCatMap ?? new Map<number, { title: string; slug: string }>();
@@ -235,7 +254,21 @@ async function hydratePgTripSummaries(
     highlightsByTrip.set(tid, list);
   }
 
-  return rows.map((r) => mapPgTripSummary(r, catMap, imagesByTrip, departuresByTrip, highlightsByTrip));
+  const packagesByTrip = new Map<number, PackagePriceLike[]>();
+  for (const p of pkgRes.data ?? []) {
+    const tid = Number(p.trip_id);
+    const list = packagesByTrip.get(tid) ?? [];
+    list.push({
+      price: Number(p.price),
+      old_price: p.old_price != null ? Number(p.old_price) : null,
+      is_default: Boolean(p.is_default),
+    });
+    packagesByTrip.set(tid, list);
+  }
+
+  return rows.map((r) =>
+    mapPgTripSummary(r, catMap, imagesByTrip, departuresByTrip, highlightsByTrip, packagesByTrip)
+  );
 }
 
 // =============================================================================
@@ -968,6 +1001,19 @@ async function buildPgTripDetailFromRow(row: Record<string, unknown>) {
     ? (row.itinerary_steps as string[])
     : parseSafeJson<string[]>(String(row.itinerary_steps_json ?? '[]'), []);
 
+  const packages = (pkgRes.data ?? []).map((r) => ({
+    id: Number(r.id),
+    name: String(r.name),
+    description: String(r.description ?? ''),
+    price: Number(r.price),
+    old_price: r.old_price != null ? Number(r.old_price) : null,
+    included_services: String(r.included_services ?? ''),
+    conditions: String(r.conditions ?? ''),
+    is_default: Boolean(r.is_default),
+    sort_order: Number(r.sort_order ?? 0),
+  }));
+  const resolvedPrice = computePriceFromPackages(packages, row.base_price, row.old_price);
+
   return {
     id: tripId,
     category_id: catId,
@@ -983,8 +1029,8 @@ async function buildPgTripDetailFromRow(row: Record<string, unknown>) {
     participants_range: String(row.participants_range ?? ''),
     departure_cities: String(row.departure_cities ?? ''),
     promo_banner_text: String(row.promo_banner_text ?? ''),
-    base_price: Number(row.base_price ?? 0),
-    old_price: row.old_price != null ? Number(row.old_price) : null,
+    base_price: resolvedPrice.base_price,
+    old_price: resolvedPrice.old_price,
     offer_valid_until: String(row.offer_valid_until ?? ''),
     status: row.status === 'published' ? 'published' : 'draft',
     is_featured: Boolean(row.is_featured),
@@ -1013,17 +1059,7 @@ async function buildPgTripDetailFromRow(row: Record<string, unknown>) {
     updated_at: String(row.updated_at ?? ''),
     images,
     departures,
-    packages: (pkgRes.data ?? []).map((r) => ({
-      id: Number(r.id),
-      name: String(r.name),
-      description: String(r.description ?? ''),
-      price: Number(r.price),
-      old_price: r.old_price != null ? Number(r.old_price) : null,
-      included_services: String(r.included_services ?? ''),
-      conditions: String(r.conditions ?? ''),
-      is_default: Boolean(r.is_default),
-      sort_order: Number(r.sort_order ?? 0),
-    })),
+    packages,
     itinerary_days: (dayRes.data ?? []).map((r) => ({
       id: Number(r.id),
       day_number: Number(r.day_number),
@@ -1414,6 +1450,29 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
     uniqueSlug = `${baseSlug}-${counter++}`;
   }
 
+  const normalizedPackages = normalizeSingleDefaultPackage(
+    (payload.packages ?? [])
+      .filter((p) => p.name.trim())
+      .map((pkg, idx) => ({
+        name: pkg.name.trim(),
+        description: pkg.description ?? '',
+        price: Math.max(0, Math.round(Number(pkg.price) || 0)),
+        old_price:
+          pkg.old_price != null && Number(pkg.old_price) > 0
+            ? Math.round(Number(pkg.old_price))
+            : null,
+        included_services: pkg.included_services ?? '',
+        conditions: pkg.conditions ?? '',
+        is_default: Boolean(pkg.is_default),
+        sort_order: pkg.sort_order ?? idx,
+      }))
+  );
+  const derivedPrice = computePriceFromPackages(
+    normalizedPackages,
+    payload.base_price,
+    payload.old_price
+  );
+
   const baseTripRow = {
     category_id: payload.category_id ?? null,
     title: payload.title.trim(),
@@ -1427,11 +1486,8 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
     participants_range: (payload.participants_range ?? '').trim(),
     departure_cities: (payload.departure_cities ?? '').trim(),
     promo_banner_text: (payload.promo_banner_text ?? '').trim(),
-    base_price: Math.max(0, Math.round(Number(payload.base_price) || 0)),
-    old_price:
-      payload.old_price != null && Number(payload.old_price) > 0
-        ? Math.round(Number(payload.old_price))
-        : null,
+    base_price: derivedPrice.base_price,
+    old_price: derivedPrice.old_price,
     offer_valid_until: normalizeDateOrNull(payload.offer_valid_until),
     status: payload.status === 'published' ? 'published' : 'draft',
     is_featured: Boolean(payload.is_featured),
@@ -1614,8 +1670,6 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
 
   const images = payload.images ?? [];
   const hasPrimaryImg = images.some((x) => x.is_primary);
-  const packages = (payload.packages ?? []).filter((p) => p.name.trim());
-  const hasDefaultPkg = packages.some((x) => x.is_default);
   const allowedBlockTypes = new Set(['text', 'image_text', 'gallery', 'highlights', 'faq', 'info']);
 
   const ops: Array<PromiseLike<{ error: unknown }>> = [];
@@ -1649,22 +1703,19 @@ export async function saveTripRecord(payload: TripWritePayload, existingId?: num
       )
     );
   }
-  if (packages.length > 0) {
+  if (normalizedPackages.length > 0) {
     ops.push(
       supabase.from('trip_packages').insert(
-        packages.map((pkg, idx) => ({
+        normalizedPackages.map((pkg) => ({
           trip_id: tripId!,
-          name: pkg.name.trim(),
-          description: pkg.description ?? '',
-          price: Math.max(0, Math.round(Number(pkg.price) || 0)),
-          old_price:
-            pkg.old_price != null && Number(pkg.old_price) > 0
-              ? Math.round(Number(pkg.old_price))
-              : null,
-          included_services: pkg.included_services ?? '',
-          conditions: pkg.conditions ?? '',
-          is_default: pkg.is_default ? true : idx === 0 && !hasDefaultPkg,
-          sort_order: pkg.sort_order ?? idx,
+          name: pkg.name,
+          description: pkg.description,
+          price: pkg.price,
+          old_price: pkg.old_price,
+          included_services: pkg.included_services,
+          conditions: pkg.conditions,
+          is_default: pkg.is_default,
+          sort_order: pkg.sort_order,
         }))
       )
     );
