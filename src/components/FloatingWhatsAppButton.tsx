@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { OFFICIAL_PRIMARY_WHATSAPP } from '../../shared/defaults';
 import { FR_LOCALE } from '../i18n/fr';
 import type { SiteSettings } from '../types/travel';
@@ -24,6 +24,7 @@ export function FloatingWhatsAppButton({
   onNavigate,
 }: FloatingWhatsAppButtonProps) {
   const [isRtl, setIsRtl] = useState(detectIsRtlOrArabic);
+  const [bottomBarHeight, setBottomBarHeight] = useState<number>(60);
 
   useEffect(() => {
     const syncDirection = () => setIsRtl(detectIsRtlOrArabic());
@@ -35,6 +36,48 @@ export function FloatingWhatsAppButton({
     });
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (!hasBottomBar || typeof window === 'undefined') {
+      return;
+    }
+
+    let resizeObserver: ResizeObserver | null = null;
+    let observedEl: Element | null = null;
+
+    const attach = () => {
+      const bar = document.querySelector('[data-mobile-booking-bar]');
+      if (!bar) {
+        setBottomBarHeight(60);
+        return;
+      }
+      if (bar === observedEl) return;
+      resizeObserver?.disconnect();
+      observedEl = bar;
+      const measure = () => {
+        const rect = bar.getBoundingClientRect();
+        if (rect.height > 0) {
+          setBottomBarHeight(Math.ceil(rect.height));
+        }
+      };
+      measure();
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(measure);
+        resizeObserver.observe(bar);
+      }
+    };
+
+    attach();
+    const mutationObserver = new MutationObserver(attach);
+    mutationObserver.observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('resize', attach);
+
+    return () => {
+      resizeObserver?.disconnect();
+      mutationObserver.disconnect();
+      window.removeEventListener('resize', attach);
+    };
+  }, [hasBottomBar]);
 
   const agencyName = siteSettings.agency_name || FR_LOCALE.brandFallback;
   const message = isRtl
@@ -49,20 +92,33 @@ export function FloatingWhatsAppButton({
     ? 'تواصل معنا عبر واتساب'
     : 'Nous contacter sur WhatsApp';
 
-  const positionClass =
-    'right-[max(1rem,env(safe-area-inset-right))] sm:right-6';
+  const positionClass = hasBottomBar
+    ? 'right-[max(0.75rem,env(safe-area-inset-right))] sm:right-6'
+    : 'right-[max(1rem,env(safe-area-inset-right))] sm:right-6';
 
   const bottomClass = hasBottomBar
-    ? 'bottom-[calc(78px+env(safe-area-inset-bottom))] lg:bottom-6'
+    ? 'bottom-[calc(var(--smartorga-wa-offset,60px)+12px)] lg:bottom-6'
     : 'bottom-[calc(1rem+env(safe-area-inset-bottom))] sm:bottom-6';
 
-  const buttonClassName = `fixed ${positionClass} ${bottomClass} z-40 w-[54px] h-[54px] sm:w-[58px] sm:h-[58px] rounded-full bg-[#25D366] hover:bg-[#20BD5A] active:scale-95 text-white flex items-center justify-center shadow-[0_8px_22px_-2px_rgba(37,211,102,0.48),0_2px_8px_rgba(15,23,42,0.12)] transition-all duration-200 hover:scale-105 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#25D366]/35`;
+  const sizeClass = hasBottomBar
+    ? 'w-11 h-11 sm:w-[50px] sm:h-[50px] lg:w-[58px] lg:h-[58px]'
+    : 'w-[54px] h-[54px] sm:w-[58px] sm:h-[58px]';
+
+  const iconSizeClass = hasBottomBar
+    ? 'w-6 h-6 sm:w-[27px] sm:h-[27px] lg:w-[32px] lg:h-[32px]'
+    : 'w-[30px] h-[30px] sm:w-[32px] sm:h-[32px]';
+
+  const buttonClassName = `fixed ${positionClass} ${bottomClass} z-40 ${sizeClass} rounded-full bg-[#25D366] hover:bg-[#20BD5A] active:scale-95 text-white flex items-center justify-center shadow-[0_8px_22px_-2px_rgba(37,211,102,0.48),0_2px_8px_rgba(15,23,42,0.12)] transition-all duration-200 hover:scale-105 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#25D366]/35`;
+
+  const dynamicStyle = hasBottomBar
+    ? ({ ['--smartorga-wa-offset' as string]: `${bottomBarHeight}px` } as CSSProperties)
+    : undefined;
 
   const icon = (
     <svg
       viewBox="0 0 32 32"
       fill="none"
-      className="w-[30px] h-[30px] sm:w-[32px] sm:h-[32px]"
+      className={iconSizeClass}
       aria-hidden="true"
     >
       <path
@@ -80,6 +136,7 @@ export function FloatingWhatsAppButton({
         rel="noopener noreferrer"
         aria-label={ariaLabel}
         title={ariaLabel}
+        style={dynamicStyle}
         className={buttonClassName}
       >
         {icon}
@@ -93,6 +150,7 @@ export function FloatingWhatsAppButton({
       onClick={() => onNavigate?.('/contact')}
       aria-label={ariaLabel}
       title={ariaLabel}
+      style={dynamicStyle}
       className={buttonClassName}
     >
       {icon}

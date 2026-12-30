@@ -64,6 +64,7 @@ export function TripDetailPage({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedPackageId, setSelectedPackageId] = useState<number | null>(null);
   const [expandedPackageKeys, setExpandedPackageKeys] = useState<string[]>([]);
+  const [cancellationOpen, setCancellationOpen] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [showAllDates, setShowAllDates] = useState(false);
 
@@ -74,6 +75,7 @@ export function TripDetailPage({
       setNotFound(false);
       setActiveImageIdx(0);
       setExpandedPackageKeys([]);
+      setCancellationOpen(false);
       setShowAllDates(false);
       try {
         let data: { trip: TripDetail; similarTrips: TripSummary[] } | null = null;
@@ -295,10 +297,10 @@ export function TripDetailPage({
   };
 
   return (
-    <main className="bg-white pb-24 lg:pb-16">
-      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
+    <main className="bg-white pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-16 overflow-x-clip">
+      <div className="max-w-[1240px] mx-auto px-4 sm:px-6 pt-4 sm:pt-8">
         {/* Fil d'Ariane */}
-        <nav aria-label="Fil d'Ariane" className="text-xs text-slate-500 flex flex-wrap items-center gap-2 mb-6">
+        <nav aria-label="Fil d'Ariane" className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5 sm:gap-2 mb-4 sm:mb-6">
           <button
             type="button"
             onClick={() => onNavigate('/')}
@@ -327,9 +329,9 @@ export function TripDetailPage({
         </nav>
 
         {/* Grille 2 colonnes (Sticky borné à cette section uniquement) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Colonne principale gauche */}
-          <div className="lg:col-span-8 space-y-8 min-w-0">
+          <div className="lg:col-span-8 space-y-6 sm:space-y-8 min-w-0">
             {/* Galerie de photos */}
             <div className="space-y-3">
               <div className="relative aspect-video rounded-2xl overflow-hidden bg-slate-100 group">
@@ -403,25 +405,27 @@ export function TripDetailPage({
             </div>
 
             {/* Informations générales */}
-            <div className="space-y-5">
-              {trip.category_title && (
-                <p className="text-xs font-bold text-[#2C6289]">{trip.category_title}</p>
-              )}
+            <div className="space-y-3.5 sm:space-y-5 min-w-0">
+              <div className="space-y-1.5 sm:space-y-2.5">
+                {trip.category_title && (
+                  <p className="text-xs font-bold text-[#2C6289]">{trip.category_title}</p>
+                )}
 
-              <h1 className="font-display font-extrabold text-2xl sm:text-4xl leading-tight text-slate-900 [text-wrap:balance]">
-                {trip.title}
-              </h1>
+                <h1 className="font-display font-extrabold text-[22px] sm:text-4xl leading-snug sm:leading-tight text-slate-900 [text-wrap:balance]">
+                  {trip.title}
+                </h1>
+              </div>
 
               {trip.itinerary_steps.length > 0 && (
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1 text-slate-500 font-medium">
+                <div className="flex items-center gap-1.5 sm:gap-2 text-xs overflow-x-auto sm:overflow-visible no-scrollbar flex-nowrap sm:flex-wrap pb-0.5 -mx-4 px-4 sm:mx-0 sm:px-0">
+                  <span className="inline-flex items-center gap-1 text-slate-500 font-medium shrink-0 whitespace-nowrap">
                     <MapPin className="w-3.5 h-3.5 text-slate-400" />
                     Itinéraire :
                   </span>
                   {trip.itinerary_steps.map((step, idx) => (
-                    <div key={step} className="inline-flex items-center gap-1.5">
+                    <div key={`${step}-${idx}`} className="inline-flex items-center gap-1.5 shrink-0">
                       <span
-                        className={`px-2.5 py-1 rounded-md font-semibold ${
+                        className={`px-2.5 py-1 rounded-md font-semibold whitespace-nowrap ${
                           idx === 0
                             ? 'bg-[#EDF3F7] text-[#2C6289] border border-sky-200'
                             : 'bg-slate-50 text-slate-700 border border-slate-200'
@@ -430,7 +434,7 @@ export function TripDetailPage({
                         {idx + 1}. {step}
                       </span>
                       {idx < trip.itinerary_steps.length - 1 && (
-                        <span className="text-slate-300">→</span>
+                        <span className="text-slate-300 shrink-0" aria-hidden="true">→</span>
                       )}
                     </div>
                   ))}
@@ -442,9 +446,9 @@ export function TripDetailPage({
                 primaryDepartureLabel.trim() ||
                 trip.participants_range.trim() ||
                 trip.departure_cities.trim()) && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
                   {trip.duration_label.trim() && (
-                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
+                    <div className="p-3 sm:p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
                       <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
                         <Clock className="w-3.5 h-3.5" />
                         Durée
@@ -456,7 +460,7 @@ export function TripDetailPage({
                   )}
 
                   {primaryDepartureLabel.trim() && (
-                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
+                    <div className="p-3 sm:p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
                       <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
                         <Calendar className="w-3.5 h-3.5" />
                         Départs
@@ -468,7 +472,7 @@ export function TripDetailPage({
                   )}
 
                   {trip.participants_range.trim() && (
-                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
+                    <div className="p-3 sm:p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
                       <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
                         <Users className="w-3.5 h-3.5" />
                         Taille du groupe
@@ -480,7 +484,7 @@ export function TripDetailPage({
                   )}
 
                   {trip.departure_cities.trim() && (
-                    <div className="p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
+                    <div className="p-3 sm:p-3.5 rounded-xl border border-slate-200/80 bg-white space-y-1">
                       <p className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
                         <MapPin className="w-3.5 h-3.5" />
                         Villes de départ
@@ -543,7 +547,7 @@ export function TripDetailPage({
 
             {/* Présentation du voyage */}
             {(trip.full_description.trim() || trip.short_description.trim()) && (
-              <section className="space-y-3 pt-2">
+              <section className="space-y-2.5 sm:space-y-3 sm:pt-2">
                 <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900">
                   Présentation du voyage
                 </h2>
@@ -875,15 +879,41 @@ export function TripDetailPage({
               </section>
             )}
 
-            {/* Politique d'annulation */}
+            {/* Politique d'annulation (Accordéon fermé par défaut sur mobile et desktop) */}
             {trip.cancellation_policy && (
-              <section className="p-5 rounded-2xl border border-amber-200/80 bg-amber-50/60 space-y-2.5">
-                <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
-                  <Info className="w-4 h-4 text-amber-600" />
-                  <span>Politique d&apos;annulation</span>
-                </h2>
-                <div className="text-xs sm:text-[13px] text-slate-700 leading-relaxed whitespace-pre-line">
-                  {trip.cancellation_policy}
+              <section className="rounded-2xl border border-amber-200/80 bg-amber-50/60 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setCancellationOpen((prev) => !prev)}
+                  aria-expanded={cancellationOpen}
+                  aria-controls="cancellation-policy-panel"
+                  className="w-full px-4 py-3.5 sm:px-5 flex items-center justify-between gap-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400/50"
+                >
+                  <h2 className="font-display font-bold text-sm sm:text-base text-slate-900 flex items-center gap-2">
+                    <Info className="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>Politique d&apos;annulation</span>
+                  </h2>
+                  <ChevronDown
+                    className={`w-4 h-4 text-amber-700/80 shrink-0 transition-transform duration-300 ease-out ${
+                      cancellationOpen ? 'rotate-180' : ''
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+                <div
+                  id="cancellation-policy-panel"
+                  aria-hidden={!cancellationOpen}
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                    cancellationOpen
+                      ? 'grid-rows-[1fr] opacity-100'
+                      : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <div className="px-4 pb-4 pt-2.5 sm:px-5 sm:pb-5 border-t border-amber-200/60 text-xs sm:text-[13px] text-slate-700 leading-relaxed whitespace-pre-line">
+                      {trip.cancellation_policy}
+                    </div>
+                  </div>
                 </div>
               </section>
             )}
@@ -982,7 +1012,7 @@ export function TripDetailPage({
 
         {/* Séjours similaires (Pleine largeur sous la grille sticky pour éviter tout chevauchement) */}
         {similarTrips.length > 0 && (
-          <section className="mt-16 pt-12 border-t border-slate-100 space-y-6">
+          <section className="mt-10 pt-8 sm:mt-16 sm:pt-12 border-t border-slate-100 space-y-4 sm:space-y-6">
             <div className="flex items-center justify-between gap-4">
               <h2 className="font-display font-extrabold text-xl sm:text-2xl text-slate-900">
                 Séjours similaires
@@ -1012,38 +1042,41 @@ export function TripDetailPage({
         )}
       </div>
 
-      {/* Barre d'action fixe mobile compacte (<= 15% hauteur écran) */}
-      <div className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2.5 flex items-center justify-between gap-3 shadow-lg">
+      {/* Barre d'action fixe mobile compacte avec zone de sécurité */}
+      <div
+        data-mobile-booking-bar
+        className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 px-3.5 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-between gap-2.5 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+      >
         <div className="min-w-0">
-          <div className="flex items-baseline gap-1">
-            <span className="font-display font-extrabold text-lg text-slate-900 tabular-nums">
+          <div className="flex items-baseline gap-1 leading-tight">
+            <span className="font-display font-extrabold text-base text-slate-900 tabular-nums">
               {formatMad(activePrice)}
             </span>
             <span className="text-[11px] font-bold text-slate-600">MAD</span>
           </div>
           {selectedPackage && (
-            <p className="text-[11px] text-slate-500 truncate max-w-[140px]">
+            <p className="text-[10.5px] leading-tight text-slate-500 truncate max-w-[160px] mt-0.5">
               {selectedPackage.name}
             </p>
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {waDirectUrl && (
             <a
               href={waDirectUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-2.5 rounded-xl bg-[#109E61] text-white"
+              className="w-9 h-9 rounded-xl bg-[#109E61] active:bg-[#0D8A54] text-white flex items-center justify-center transition-colors"
               aria-label={FR_LOCALE.labels.reserveWhatsapp}
             >
-              <MessageCircle className="w-5 h-5" />
+              <MessageCircle className="w-4 h-4" />
             </a>
           )}
           <button
             type="button"
             onClick={() => setBookingOpen(true)}
-            className="px-4 py-2.5 rounded-xl bg-[#2C6289] text-white text-xs sm:text-sm font-semibold whitespace-nowrap"
+            className="h-9 px-3.5 rounded-xl bg-[#2C6289] active:bg-[#234F6F] text-white text-xs font-semibold whitespace-nowrap transition-colors"
           >
             Demander
           </button>
