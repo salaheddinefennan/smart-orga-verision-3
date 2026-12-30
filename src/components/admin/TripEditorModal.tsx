@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
+  ArrowLeft,
   ArrowUp,
   Calendar,
   Check,
+  ChevronDown,
   ImagePlus,
   Minus,
   Plus,
@@ -49,6 +51,7 @@ import {
   parseParticipantsRange,
 } from '../../../shared/tripForm';
 import { SafeImage } from '../SafeImage';
+import { useIsMobileViewport } from '../../utils/useIsMobileViewport';
 import type { ShowAdminToastFn } from './AdminToast';
 import type {
   TripBlockType,
@@ -121,6 +124,89 @@ const EMPTY_FORM = {
   program_text: '',
 };
 
+function EditorSectionFrame({
+  id,
+  title,
+  subtitle,
+  badge,
+  isMobile,
+  isTabActive,
+  isOpen,
+  onToggle,
+  sectionRef,
+  children,
+}: {
+  id: EditorTab;
+  title: string;
+  subtitle?: string;
+  badge?: number;
+  isMobile: boolean;
+  isTabActive: boolean;
+  isOpen: boolean;
+  onToggle: () => void;
+  sectionRef: (el: HTMLElement | null) => void;
+  children: ReactNode;
+}) {
+  if (!isMobile) {
+    return isTabActive ? <>{children}</> : null;
+  }
+
+  return (
+    <section
+      ref={sectionRef}
+      id={`trip-editor-section-${id}`}
+      className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)] scroll-mt-3"
+    >
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left bg-white active:bg-slate-50"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 min-w-0">
+            <h3 className="font-display font-bold text-[14.5px] text-slate-900 truncate">
+              {title}
+            </h3>
+            {badge !== undefined && (
+              <span className="shrink-0 px-2 py-0.5 rounded-full bg-[#EDF3F7] text-[#2C6289] text-[11px] font-bold tabular-nums">
+                {badge}
+              </span>
+            )}
+          </div>
+          {subtitle && (
+            <p className="text-[11.5px] text-slate-500 truncate mt-0.5">
+              {subtitle}
+            </p>
+          )}
+        </div>
+        <ChevronDown
+          className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-200 ${
+            isOpen ? 'rotate-180 text-[#2C6289]' : ''
+          }`}
+        />
+      </button>
+      <div
+        className={
+          isOpen
+            ? 'px-3.5 py-4 border-t border-slate-100 max-md:[&_input:not([type=checkbox]):not([type=radio]):not([type=file])]:text-base max-md:[&_input:not([type=checkbox]):not([type=radio]):not([type=file])]:min-h-[44px] max-md:[&_select]:text-base max-md:[&_select]:min-h-[44px] max-md:[&_textarea]:text-base'
+            : 'hidden'
+        }
+      >
+        {children}
+      </div>
+    </section>
+  );
+}
+
+const DEFAULT_MOBILE_SECTIONS: Record<EditorTab, boolean> = {
+  general: true,
+  packages: false,
+  gallery: false,
+  program: false,
+  blocks: false,
+};
+
 export function TripEditorModal({
   isOpen,
   tripId,
@@ -130,11 +216,35 @@ export function TripEditorModal({
   onSaved,
   onNotify,
 }: TripEditorModalProps) {
+  const isMobile = useIsMobileViewport();
   const [tab, setTab] = useState<EditorTab>('general');
+  const [openSections, setOpenSections] = useState<Record<EditorTab, boolean>>(
+    DEFAULT_MOBILE_SECTIONS
+  );
+  const sectionRefs = useRef<Partial<Record<EditorTab, HTMLElement | null>>>({});
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const focusSection = (target: EditorTab) => {
+    setTab(target);
+    if (isMobile) {
+      setOpenSections((prev) => ({ ...prev, [target]: true }));
+      window.setTimeout(() => {
+        sectionRefs.current[target]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  };
+
+  const toggleMobileSection = (target: EditorTab) => {
+    setOpenSections((prev) => {
+      const nextOpen = !prev[target];
+      if (nextOpen) setTab(target);
+      return { ...prev, [target]: nextOpen };
+    });
+  };
 
   const [form, setForm] = useState(EMPTY_FORM);
   const [images, setImages] = useState<TripImage[]>([]);
@@ -186,9 +296,13 @@ export function TripEditorModal({
   useEffect(() => {
     if (!isOpen) return;
     setTab('general');
+    setOpenSections(DEFAULT_MOBILE_SECTIONS);
     setErrorMsg('');
     setSpecificDateInput('');
     setSpecificDateError('');
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = 0;
+    }
 
     if (!tripId) {
       setForm({
@@ -516,14 +630,14 @@ export function TripEditorModal({
     const titleTrimmed = form.title.trim();
     const destinationTrimmed = form.destination.trim();
     if (!titleTrimmed || !destinationTrimmed) {
-      setTab('general');
+      focusSection('general');
       setErrorMsg('Le nom du voyage et la destination sont obligatoires.');
       return;
     }
 
     if (durationModified) {
       if (!Number.isInteger(durationDays) || durationDays < 1 || !Number.isInteger(durationNights) || durationNights < 0) {
-        setTab('general');
+        focusSection('general');
         setErrorMsg('La durée doit contenir au moins 1 jour et 0 nuit ou plus.');
         return;
       }
@@ -531,19 +645,19 @@ export function TripEditorModal({
 
     if (groupModified) {
       if (!Number.isInteger(groupMin) || groupMin < 1 || !Number.isInteger(groupMax) || groupMax < 1) {
-        setTab('general');
+        focusSection('general');
         setErrorMsg('La taille du groupe doit être composée de nombres entiers positifs.');
         return;
       }
       if (groupMax < groupMin) {
-        setTab('general');
+        focusSection('general');
         setErrorMsg('Le nombre maximum de participants doit être supérieur ou égal au minimum.');
         return;
       }
     }
 
     if (packages.length === 0) {
-      setTab('packages');
+      focusSection('packages');
       setErrorMsg('Ajoutez au moins une formule (par exemple NORMAL) pour définir le tarif du voyage.');
       return;
     }
@@ -561,7 +675,7 @@ export function TripEditorModal({
       return false;
     });
     if (invalidPackage) {
-      setTab('packages');
+      focusSection('packages');
       setErrorMsg('Chaque formule doit avoir un nom et un prix (MAD) valide, positif ou nul.');
       return;
     }
@@ -585,22 +699,22 @@ export function TripEditorModal({
 
     if (departureMode === 'recurring') {
       if (recurrenceDays.length === 0) {
-        setTab('packages');
+        focusSection('packages');
         setErrorMsg('Sélectionnez au moins un jour de récurrence.');
         return;
       }
       if (!isValidIsoDate(recurrenceStart) || !isValidIsoDate(recurrenceEnd)) {
-        setTab('packages');
+        focusSection('packages');
         setErrorMsg('Veuillez renseigner une date de début et une date de fin de récurrence.');
         return;
       }
       if (recurrenceStart > recurrenceEnd) {
-        setTab('packages');
+        focusSection('packages');
         setErrorMsg('La date de début de récurrence doit être antérieure ou égale à la date de fin.');
         return;
       }
       if (recurringPreview.dates.length === 0) {
-        setTab('packages');
+        focusSection('packages');
         setErrorMsg('Aucune date de départ ne correspond aux jours et à la période choisis.');
         return;
       }
@@ -640,6 +754,7 @@ export function TripEditorModal({
         "Impossible d'enregistrer le programme : la colonne program_text est absente de la table trips dans Supabase.";
       const detail =
         "Exécutez le fichier supabase/migrations/011_trip_program_text.sql dans l'éditeur SQL Supabase, puis réessayez.";
+      focusSection('program');
       setErrorMsg(`${msg} (${detail})`);
       onNotify?.(msg, 'error', detail);
       setSaving(false);
@@ -730,60 +845,156 @@ export function TripEditorModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto"
+      className={
+        isMobile
+          ? 'fixed inset-0 z-50 flex flex-col bg-white h-[100dvh] w-full overflow-hidden'
+          : 'fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto'
+      }
       role="dialog"
       aria-modal="true"
     >
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4 bg-slate-50/60">
-          <div>
-            <h2 className="font-display font-bold text-lg text-slate-900">
-              {tripId ? 'Modifier le voyage' : 'Nouveau voyage'}
-            </h2>
-            <p className="text-xs text-slate-500">
-              Gestion structurée des informations, formules, images WebP, programme et SEO.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+      <div
+        className={
+          isMobile
+            ? 'flex flex-col flex-1 min-h-0 w-full bg-white overflow-hidden'
+            : 'bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden'
+        }
+      >
+        {isMobile ? (
+          <>
+            {/* En-tête mobile natif */}
+            <div className="h-14 px-2.5 border-b border-slate-200/85 flex items-center justify-between gap-2 bg-white shrink-0">
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Fermer le formulaire"
+                  className="w-11 h-11 rounded-xl text-slate-600 active:bg-slate-100 flex items-center justify-center shrink-0"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                </button>
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-display font-bold text-[15px] leading-tight text-slate-900 truncate">
+                    {tripId ? 'Modifier le voyage' : 'Nouveau voyage'}
+                  </h2>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {form.status === 'published' ? 'Publié' : 'Brouillon'}
+                    {form.title ? ` · ${form.title}` : ''}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fermer"
+                className="w-10 h-10 rounded-full text-slate-400 active:bg-slate-100 flex items-center justify-center shrink-0"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Index rapide horizontal vers les sections */}
+            {!loading && (
+              <div className="px-3 py-2 border-b border-slate-200/70 bg-slate-50/90 flex items-center gap-1.5 overflow-x-auto shrink-0">
+                {(
+                  [
+                    { id: 'general', label: 'Infos' },
+                    { id: 'packages', label: `Formules (${packages.length})` },
+                    { id: 'gallery', label: `Photos (${images.length})` },
+                    { id: 'program', label: 'Programme' },
+                    { id: 'blocks', label: `Blocs (${sections.length})` },
+                  ] as const
+                ).map((item) => {
+                  const active = openSections[item.id];
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => focusSection(item.id)}
+                      className={`min-h-[34px] px-3 rounded-full text-[11.5px] font-semibold border whitespace-nowrap shrink-0 transition-colors ${
+                        active
+                          ? 'bg-[#2C6289] text-white border-[#2C6289]'
+                          : 'bg-white text-slate-600 border-slate-200 active:bg-slate-100'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4 bg-slate-50/60">
+              <div>
+                <h2 className="font-display font-bold text-lg text-slate-900">
+                  {tripId ? 'Modifier le voyage' : 'Nouveau voyage'}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Gestion structurée des informations, formules, images WebP, programme et SEO.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Onglets Tablette & Desktop */}
+            <div className="px-6 border-b border-slate-100 flex items-center gap-1 overflow-x-auto bg-white shrink-0">
+              {[
+                { id: 'general', label: 'Général & SEO' },
+                { id: 'packages', label: `Formules & Départs (${packages.length})` },
+                { id: 'gallery', label: `Galerie WebP (${images.length})` },
+                { id: 'program', label: 'Programme & Services' },
+                { id: 'blocks', label: `Blocs de contenu (${sections.length})` },
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setTab(t.id as EditorTab)}
+                  className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap transition-colors ${
+                    tab === t.id
+                      ? 'border-[#2C6289] text-[#2C6289]'
+                      : 'border-transparent text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        <form onSubmit={handleSubmit} noValidate={isMobile} className="flex-1 flex flex-col min-h-0">
+          <div
+            ref={scrollContainerRef}
+            className={
+              isMobile
+                ? 'p-3 pb-6 overflow-y-auto flex-1 space-y-3 bg-slate-50/70'
+                : 'p-6 overflow-y-auto flex-1 space-y-5'
+            }
           >
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        {/* Onglets */}
-        <div className="px-6 border-b border-slate-100 flex items-center gap-1 overflow-x-auto bg-white shrink-0">
-          {[
-            { id: 'general', label: 'Général & SEO' },
-            { id: 'packages', label: `Formules & Départs (${packages.length})` },
-            { id: 'gallery', label: `Galerie WebP (${images.length})` },
-            { id: 'program', label: 'Programme & Services' },
-            { id: 'blocks', label: `Blocs de contenu (${sections.length})` },
-          ].map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id as EditorTab)}
-              className={`px-4 py-3 text-xs sm:text-sm font-semibold border-b-2 whitespace-nowrap transition-colors ${
-                tab === t.id
-                  ? 'border-[#2C6289] text-[#2C6289]'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <form onSubmit={handleSubmit} className="flex-1 flex flex-col min-h-0">
-          <div className="p-6 overflow-y-auto flex-1 space-y-5">
             {loading ? (
               <div className="py-12 text-center text-sm text-slate-500">Chargement du séjour...</div>
             ) : (
               <>
-                {tab === 'general' && (
+                <EditorSectionFrame
+                  id="general"
+                  title="1. Informations & SEO"
+                  subtitle="Titre, destination, durée, groupe, statut et référencement"
+                  isMobile={isMobile}
+                  isTabActive={tab === 'general'}
+                  isOpen={openSections.general}
+                  onToggle={() => toggleMobileSection('general')}
+                  sectionRef={(el) => {
+                    sectionRefs.current.general = el;
+                  }}
+                >
                   <div className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div className="sm:col-span-2">
@@ -1291,9 +1502,21 @@ export function TripEditorModal({
                       </div>
                     </div>
                   </div>
-                )}
+                </EditorSectionFrame>
 
-                {tab === 'packages' && (
+                <EditorSectionFrame
+                  id="packages"
+                  title="2. Formules & Départs"
+                  subtitle="Tarifs en MAD, dates spécifiques ou récurrentes"
+                  badge={packages.length}
+                  isMobile={isMobile}
+                  isTabActive={tab === 'packages'}
+                  isOpen={openSections.packages}
+                  onToggle={() => toggleMobileSection('packages')}
+                  sectionRef={(el) => {
+                    sectionRefs.current.packages = el;
+                  }}
+                >
                   <div className="space-y-6">
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1758,9 +1981,21 @@ export function TripEditorModal({
                       )}
                     </div>
                   </div>
-                )}
+                </EditorSectionFrame>
 
-                {tab === 'gallery' && (
+                <EditorSectionFrame
+                  id="gallery"
+                  title="3. Galerie photos"
+                  subtitle="Import WebP multi-tailles, ordre et image principale"
+                  badge={images.length}
+                  isMobile={isMobile}
+                  isTabActive={tab === 'gallery'}
+                  isOpen={openSections.gallery}
+                  onToggle={() => toggleMobileSection('gallery')}
+                  sectionRef={(el) => {
+                    sectionRefs.current.gallery = el;
+                  }}
+                >
                   <div className="space-y-4">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300">
                       <div>
@@ -1865,9 +2100,20 @@ export function TripEditorModal({
                       </div>
                     )}
                   </div>
-                )}
+                </EditorSectionFrame>
 
-                {tab === 'program' && (
+                <EditorSectionFrame
+                  id="program"
+                  title="4. Programme & Services"
+                  subtitle="Déroulé, points forts, inclus/non inclus et annulation"
+                  isMobile={isMobile}
+                  isTabActive={tab === 'program'}
+                  isOpen={openSections.program}
+                  onToggle={() => toggleMobileSection('program')}
+                  sectionRef={(el) => {
+                    sectionRefs.current.program = el;
+                  }}
+                >
                   <div className="space-y-6">
                     {!programColumnReady && (
                       <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
@@ -1954,9 +2200,21 @@ export function TripEditorModal({
                       />
                     </div>
                   </div>
-                )}
+                </EditorSectionFrame>
 
-                {tab === 'blocks' && (
+                <EditorSectionFrame
+                  id="blocks"
+                  title="5. Blocs de contenu"
+                  subtitle="Sections complémentaires structurées sans code"
+                  badge={sections.length}
+                  isMobile={isMobile}
+                  isTabActive={tab === 'blocks'}
+                  isOpen={openSections.blocks}
+                  onToggle={() => toggleMobileSection('blocks')}
+                  sectionRef={(el) => {
+                    sectionRefs.current.blocks = el;
+                  }}
+                >
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <p className="text-xs text-slate-500">
@@ -2091,36 +2349,62 @@ export function TripEditorModal({
                       </div>
                     ))}
                   </div>
-                )}
+                </EditorSectionFrame>
               </>
             )}
           </div>
 
-          <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-4 shrink-0">
-            {errorMsg ? (
-              <p className="text-xs text-red-600 font-medium">{errorMsg}</p>
-            ) : (
-              <span className="text-xs text-slate-400">
-                Les modifications publiées sont visibles immédiatement sur le site.
-              </span>
-            )}
-            <div className="flex items-center gap-2.5 shrink-0">
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700"
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-5 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs sm:text-sm font-semibold disabled:opacity-60"
-              >
-                {saving ? 'Enregistrement...' : 'Enregistrer le voyage'}
-              </button>
+          {isMobile ? (
+            <div className="px-3.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-200/90 bg-white shadow-[0_-6px_20px_rgba(15,23,42,0.06)] space-y-2 shrink-0">
+              {errorMsg && (
+                <p className="text-xs text-red-600 font-medium leading-snug bg-red-50 border border-red-200/80 rounded-xl px-3 py-2">
+                  {errorMsg}
+                </p>
+              )}
+              <div className="grid grid-cols-[auto_1fr] gap-2.5">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-[46px] px-4 rounded-xl border border-slate-200 bg-white active:bg-slate-50 text-sm font-semibold text-slate-700"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="min-h-[46px] px-5 rounded-xl bg-[#2C6289] active:bg-[#234F6F] text-white text-sm font-semibold disabled:opacity-60"
+                >
+                  {saving ? 'Enregistrement...' : 'Enregistrer'}
+                </button>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-4 shrink-0">
+              {errorMsg ? (
+                <p className="text-xs text-red-600 font-medium">{errorMsg}</p>
+              ) : (
+                <span className="text-xs text-slate-400">
+                  Les modifications publiées sont visibles immédiatement sur le site.
+                </span>
+              )}
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="px-5 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs sm:text-sm font-semibold disabled:opacity-60"
+                >
+                  {saving ? 'Enregistrement...' : 'Enregistrer le voyage'}
+                </button>
+              </div>
+            </div>
+          )}
         </form>
       </div>
     </div>

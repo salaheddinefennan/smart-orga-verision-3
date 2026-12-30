@@ -31,6 +31,8 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { AdminMobileBottomNav, AdminMobileTopBar } from '../components/admin/AdminMobileNav';
+import { AdminMobileTripCard } from '../components/admin/AdminMobileTripCard';
 import { AdminToastViewport, useAdminToasts } from '../components/admin/AdminToast';
 import { CustomSectionModal } from '../components/admin/CustomSectionModal';
 import {
@@ -755,10 +757,79 @@ export function AdminPage({
     }
   };
 
+  const activeSectionLabel = navItems.find((n) => n.id === activeSection)?.label || 'Administration';
+
+  const handleOpenCreateTrip = () => {
+    setEditingTripId(null);
+    setTripEditorOpen(true);
+  };
+
+  const handleToggleTripStatus = async (t: TripSummary) => {
+    const ok = await adminRequest(`/api/admin/trips/${t.id}/flags`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        status: t.status === 'published' ? 'draft' : 'published',
+      }),
+    });
+    if (!ok) return;
+    await loadAdminData(adminToken);
+    await onRefreshBootstrap();
+    showToast(
+      t.status === 'published'
+        ? 'Voyage passé en brouillon avec succès !'
+        : 'Voyage publié avec succès !'
+    );
+  };
+
+  const handleToggleTripFlag = async (
+    t: TripSummary,
+    flag: 'is_featured' | 'is_weekly' | 'is_special_offer'
+  ) => {
+    const active = Boolean(t[flag]);
+    const ok = await adminRequest(`/api/admin/trips/${t.id}/flags`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ [flag]: !active }),
+    });
+    if (!ok) return;
+    await loadAdminData(adminToken);
+    await onRefreshBootstrap();
+    showToast('Mise en avant enregistrée avec succès !');
+  };
+
+  const handleDeleteTrip = async (tripId: number) => {
+    const ok = await adminRequest(`/api/admin/trips/${tripId}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    if (!ok) return;
+    await loadAdminData(adminToken);
+    await onRefreshBootstrap();
+    showToast('Voyage supprimé avec succès !');
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col lg:flex-row">
-      {/* Barre latérale */}
-      <aside className="lg:w-64 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 shrink-0 flex flex-col justify-between">
+      {/* Barre supérieure mobile (< 768px uniquement) */}
+      <AdminMobileTopBar
+        logoUrl={bootstrap.siteSettings.logo_url}
+        agencyName={bootstrap.siteSettings.agency_name || 'Smart Orga'}
+        activeLabel={activeSectionLabel}
+        isPreviewLocked={isPreviewLocked}
+        isActiveStaging={isActiveStaging}
+        onCreateTrip={handleOpenCreateTrip}
+        onNavigateHome={() => onNavigate('/')}
+      />
+
+      {/* Barre latérale (Tablette & Desktop >= 768px uniquement) */}
+      <aside className="hidden md:flex lg:w-64 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 shrink-0 flex-col justify-between">
         <div className="p-4 sm:p-5 space-y-6">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -845,9 +916,9 @@ export function AdminPage({
 
       {/* Contenu principal */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="bg-white border-b border-slate-200 px-5 sm:px-8 h-16 flex items-center justify-between gap-4">
+        <header className="hidden md:flex bg-white border-b border-slate-200 px-5 sm:px-8 h-16 items-center justify-between gap-4">
           <h1 className="font-display font-bold text-base sm:text-lg text-slate-900">
-            {navItems.find((n) => n.id === activeSection)?.label}
+            {activeSectionLabel}
           </h1>
           <div className="flex items-center gap-3">
             {isPreviewLocked ? (
@@ -858,10 +929,7 @@ export function AdminPage({
             ) : (
               <button
                 type="button"
-                onClick={() => {
-                  setEditingTripId(null);
-                  setTripEditorOpen(true);
-                }}
+                onClick={handleOpenCreateTrip}
                 className="px-3.5 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
@@ -872,7 +940,7 @@ export function AdminPage({
         </header>
 
         {isPreviewLocked && (
-          <div className="mx-5 sm:mx-8 mt-5 max-w-[1180px] rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 flex items-start gap-2.5">
+          <div className="mx-4 md:mx-8 mt-4 md:mt-5 max-w-[1180px] rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 md:px-4 text-xs text-amber-900 flex items-start gap-2.5">
             <Lock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
             <div className="leading-relaxed">
               <span className="font-bold">Aperçu en lecture seule</span> — Données publiques chargées
@@ -884,11 +952,140 @@ export function AdminPage({
           </div>
         )}
 
-        <div className="p-5 sm:p-8 space-y-8 max-w-[1180px]">
+        <div className="p-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:p-8 md:pb-8 space-y-6 md:space-y-8 max-w-[1180px] w-full overflow-x-hidden md:overflow-x-visible">
           {/* 1. VUE D'ENSEMBLE */}
           {activeSection === 'overview' && (
-            <div className="space-y-8">
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+            <div className="space-y-5 md:space-y-8">
+              {/* Grille KPI mobile (< 768px) */}
+              <div className="md:hidden space-y-2.5">
+                {isPreviewLocked ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection('trips')}
+                        className="p-4 rounded-2xl bg-white border border-slate-200/85 text-left space-y-1 active:bg-slate-50"
+                      >
+                        <p className="text-[11.5px] font-medium text-slate-500">Voyages publiés</p>
+                        <p className="font-display font-extrabold text-[28px] leading-none text-slate-900 tabular-nums">
+                          {kpis.publishedTrips}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection('categories')}
+                        className="p-4 rounded-2xl bg-white border border-slate-200/85 text-left space-y-1 active:bg-slate-50"
+                      >
+                        <p className="text-[11.5px] font-medium text-slate-500">Catégories</p>
+                        <p className="font-display font-extrabold text-[28px] leading-none text-slate-900 tabular-nums">
+                          {categories.length}
+                        </p>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {[
+                        { label: 'Avis', val: String(testimonials.length), target: 'testimonials' as AdminSection },
+                        { label: 'Équipe', val: String(team.length), target: 'community' as AdminSection },
+                        { label: 'FAQ', val: String(faqs.length), target: 'community' as AdminSection },
+                      ].map((k) => (
+                        <button
+                          key={k.label}
+                          type="button"
+                          onClick={() => setActiveSection(k.target)}
+                          className="p-3 rounded-xl bg-white border border-slate-200/85 text-left space-y-0.5 active:bg-slate-50"
+                        >
+                          <p className="text-[11px] font-medium text-slate-500 truncate">{k.label}</p>
+                          <p className="font-display font-extrabold text-xl text-slate-900 tabular-nums">
+                            {k.val}
+                          </p>
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="px-3.5 py-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-amber-900">Brouillons</span>
+                        <span className="text-[11px] font-bold text-amber-800">Protégé</span>
+                      </div>
+                      <div className="px-3.5 py-2.5 rounded-xl bg-amber-50/70 border border-amber-200/70 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-medium text-amber-900">Demandes</span>
+                        <span className="text-[11px] font-bold text-amber-800">Protégé</span>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection('bookings')}
+                        className="p-4 rounded-2xl bg-[#2C6289] text-white text-left space-y-1.5 active:bg-[#234F6F] shadow-xs"
+                      >
+                        <p className="text-[11.5px] font-medium text-white/80">Nouvelles demandes</p>
+                        <p className="font-display font-extrabold text-[30px] leading-none tabular-nums">
+                          {kpis.newBookings}
+                        </p>
+                        <p className="text-[11px] text-white/75 tabular-nums">
+                          {kpis.totalBookings} au total
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection('trips')}
+                        className="p-4 rounded-2xl bg-white border border-slate-200/85 text-left space-y-1.5 active:bg-slate-50"
+                      >
+                        <p className="text-[11.5px] font-medium text-slate-500">Voyages publiés</p>
+                        <p className="font-display font-extrabold text-[30px] leading-none text-slate-900 tabular-nums">
+                          {kpis.publishedTrips}
+                        </p>
+                        <p className="text-[11px] text-slate-500 tabular-nums">
+                          {kpis.draftTrips} brouillon{kpis.draftTrips > 1 ? 's' : ''}
+                        </p>
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection('trips')}
+                        className="p-3 rounded-xl bg-white border border-slate-200/85 text-left space-y-0.5 active:bg-slate-50"
+                      >
+                        <p className="text-[11px] font-medium text-slate-500 truncate">Total voyages</p>
+                        <p className="font-display font-extrabold text-xl text-slate-900 tabular-nums">
+                          {kpis.totalTrips}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBookingFilter('en_cours');
+                          setActiveSection('bookings');
+                        }}
+                        className="p-3 rounded-xl bg-white border border-slate-200/85 text-left space-y-0.5 active:bg-slate-50"
+                      >
+                        <p className="text-[11px] font-medium text-slate-500 truncate">En cours</p>
+                        <p className="font-display font-extrabold text-xl text-slate-900 tabular-nums">
+                          {kpis.pendingBookings}
+                        </p>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setBookingFilter('confirmee');
+                          setActiveSection('bookings');
+                        }}
+                        className="p-3 rounded-xl bg-white border border-slate-200/85 text-left space-y-0.5 active:bg-slate-50"
+                      >
+                        <p className="text-[11px] font-medium text-slate-500 truncate">Confirmées</p>
+                        <p className="font-display font-extrabold text-xl text-[#109E61] tabular-nums">
+                          {kpis.confirmedBookings}
+                        </p>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* Grille KPI Tablette & Desktop (>= 768px — inchangée) */}
+              <div className="hidden md:grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
                 {(isPreviewLocked
                   ? [
                       { label: 'Voyages publiés', val: String(kpis.publishedTrips) },
@@ -928,20 +1125,20 @@ export function AdminPage({
               </div>
 
               <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
-                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div className="px-4 py-3.5 md:px-5 md:py-4 border-b border-slate-100 flex items-center justify-between gap-2">
                   <h2 className="font-display font-bold text-sm text-slate-900">
                     Dernières demandes de réservation
                   </h2>
                   <button
                     type="button"
                     onClick={() => setActiveSection('bookings')}
-                    className="text-xs font-semibold text-[#2C6289] hover:underline"
+                    className="min-h-[36px] px-2 flex items-center text-xs font-semibold text-[#2C6289] hover:underline whitespace-nowrap"
                   >
                     Tout voir
                   </button>
                 </div>
                 {isPreviewLocked ? (
-                  <div className="p-6 text-center space-y-2">
+                  <div className="p-5 md:p-6 text-center space-y-2">
                     <Lock className="w-5 h-5 text-amber-600 mx-auto" />
                     <p className="text-sm font-semibold text-slate-800">
                       Données privées protégées par Supabase RLS
@@ -957,30 +1154,69 @@ export function AdminPage({
                     Aucune demande reçue pour le moment.
                   </p>
                 ) : (
-                  <div className="divide-y divide-slate-100">
-                    {recentBookings.map((b) => (
-                      <div
-                        key={b.id}
-                        className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                      >
-                        <div>
-                          <p className="font-semibold text-slate-900">
-                            {b.customer_name} · <span className="text-slate-500">{b.customer_phone}</span>
-                          </p>
-                          <p className="text-slate-500">
-                            {b.trip_title_snapshot} ({b.participants_count} pers.)
+                  <>
+                    {/* Cartes mobile (< 768px) */}
+                    <div className="md:hidden divide-y divide-slate-100">
+                      {recentBookings.map((b) => (
+                        <div key={b.id} className="p-4 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-display font-bold text-[14px] text-slate-900 truncate">
+                                {b.customer_name}
+                              </p>
+                              <a
+                                href={`tel:${b.customer_phone.replace(/\s+/g, '')}`}
+                                className="inline-flex items-center text-xs font-semibold text-[#2C6289] tabular-nums mt-0.5"
+                              >
+                                {b.customer_phone}
+                              </a>
+                            </div>
+                            <span
+                              className={`shrink-0 px-2.5 py-1 rounded-md border text-[11px] font-semibold ${statusBadgeClass(
+                                b.status
+                              )}`}
+                            >
+                              {FR_LOCALE.bookingStatuses[b.status]}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600 leading-snug">
+                            <span className="font-medium text-slate-800">
+                              {b.trip_title_snapshot}
+                            </span>{' '}
+                            <span className="text-slate-400 tabular-nums">
+                              · {b.participants_count} pers.
+                            </span>
                           </p>
                         </div>
-                        <span
-                          className={`self-start sm:self-auto px-2.5 py-1 rounded-md border font-semibold ${statusBadgeClass(
-                            b.status
-                          )}`}
+                      ))}
+                    </div>
+
+                    {/* Liste Tablette & Desktop (>= 768px — inchangée) */}
+                    <div className="hidden md:block divide-y divide-slate-100">
+                      {recentBookings.map((b) => (
+                        <div
+                          key={b.id}
+                          className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
                         >
-                          {FR_LOCALE.bookingStatuses[b.status]}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
+                          <div>
+                            <p className="font-semibold text-slate-900">
+                              {b.customer_name} · <span className="text-slate-500">{b.customer_phone}</span>
+                            </p>
+                            <p className="text-slate-500">
+                              {b.trip_title_snapshot} ({b.participants_count} pers.)
+                            </p>
+                          </div>
+                          <span
+                            className={`self-start sm:self-auto px-2.5 py-1 rounded-md border font-semibold ${statusBadgeClass(
+                              b.status
+                            )}`}
+                          >
+                            {FR_LOCALE.bookingStatuses[b.status]}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
             </div>
@@ -988,171 +1224,161 @@ export function AdminPage({
 
           {/* 2. VOYAGES */}
           {activeSection === 'trips' && (
-            <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
-                    <tr>
-                      <th className="px-4 py-3 font-semibold">Voyage</th>
-                      <th className="px-4 py-3 font-semibold">Prix</th>
-                      <th className="px-4 py-3 font-semibold">Statut</th>
-                      <th className="px-4 py-3 font-semibold">Mises en avant</th>
-                      <th className="px-4 py-3 font-semibold text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {trips.map((t) => (
-                      <tr key={t.id} className="hover:bg-slate-50/50">
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-3">
-                            <SafeImage
-                              src={t.primary_image_thumb || t.primary_image_card}
-                              alt={t.title}
-                              className="w-16 aspect-video rounded-lg object-cover shrink-0"
-                            />
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <p className="font-semibold text-slate-900 line-clamp-1">{t.title}</p>
-                                {t.is_demo && (
-                                  <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-semibold">
-                                    Démo
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs text-slate-400">
-                                {t.destination} · {t.duration_label}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 font-semibold tabular-nums whitespace-nowrap">
-                          {formatMad(t.base_price)} MAD
-                        </td>
-                        <td className="px-4 py-3">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const ok = await adminRequest(`/api/admin/trips/${t.id}/flags`, {
-                                method: 'PATCH',
-                                headers: {
-                                  'Content-Type': 'application/json',
-                                  Authorization: `Bearer ${adminToken}`,
-                                },
-                                body: JSON.stringify({
-                                  status: t.status === 'published' ? 'draft' : 'published',
-                                }),
-                              });
-                              if (!ok) return;
-                              await loadAdminData(adminToken);
-                              await onRefreshBootstrap();
-                              showToast(
-                                t.status === 'published'
-                                  ? 'Voyage passé en brouillon avec succès !'
-                                  : 'Voyage publié avec succès !'
-                              );
-                            }}
-                            className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
-                              t.status === 'published'
-                                ? 'bg-emerald-50 text-[#109E61] border-emerald-200'
-                                : 'bg-slate-100 text-slate-600 border-slate-200'
-                            }`}
-                          >
-                            {t.status === 'published' ? 'Publié' : 'Brouillon'}
-                          </button>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap gap-1.5 text-[11px]">
-                            {[
-                              { key: 'is_featured', label: 'Une' },
-                              { key: 'is_weekly', label: 'Semaine' },
-                              { key: 'is_special_offer', label: 'Promo' },
-                            ].map((fl) => {
-                              const active = Boolean(t[fl.key as keyof TripSummary]);
-                              return (
-                                <button
-                                  key={fl.key}
-                                  type="button"
-                                  onClick={async () => {
-                                    const ok = await adminRequest(`/api/admin/trips/${t.id}/flags`, {
-                                      method: 'PATCH',
-                                      headers: {
-                                        'Content-Type': 'application/json',
-                                        Authorization: `Bearer ${adminToken}`,
-                                      },
-                                      body: JSON.stringify({ [fl.key]: !active }),
-                                    });
-                                    if (!ok) return;
-                                    await loadAdminData(adminToken);
-                                    await onRefreshBootstrap();
-                                    showToast('Mise en avant enregistrée avec succès !');
-                                  }}
-                                  className={`px-2 py-0.5 rounded border font-semibold ${
-                                    active
-                                      ? 'bg-[#EDF3F7] text-[#2C6289] border-sky-200'
-                                      : 'bg-white text-slate-400 border-slate-200'
-                                  }`}
-                                >
-                                  {fl.label}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setEditingTripId(t.id);
-                              setTripEditorOpen(true);
-                            }}
-                            className="p-2 rounded-lg text-slate-600 hover:bg-slate-100"
-                            title="Modifier"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const ok = await adminRequest(`/api/admin/trips/${t.id}`, {
-                                method: 'DELETE',
-                                headers: { Authorization: `Bearer ${adminToken}` },
-                              });
-                              if (!ok) return;
-                              await loadAdminData(adminToken);
-                              await onRefreshBootstrap();
-                              showToast('Voyage supprimé avec succès !');
-                            }}
-                            className="p-2 rounded-lg text-red-500 hover:bg-red-50"
-                            title="Supprimer"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            <>
+              {/* Liste en cartes mobile (< 768px) */}
+              <div className="md:hidden space-y-3">
+                {trips.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center space-y-2">
+                    <Compass className="w-7 h-7 text-slate-300 mx-auto" />
+                    <p className="text-sm font-semibold text-slate-700">
+                      Aucun voyage dans le catalogue
+                    </p>
+                  </div>
+                ) : (
+                  trips.map((t) => (
+                    <AdminMobileTripCard
+                      key={t.id}
+                      trip={t}
+                      onEdit={(id) => {
+                        setEditingTripId(id);
+                        setTripEditorOpen(true);
+                      }}
+                      onToggleStatus={handleToggleTripStatus}
+                      onToggleFlag={handleToggleTripFlag}
+                      onDelete={handleDeleteTrip}
+                    />
+                  ))
+                )}
               </div>
-            </div>
+
+              {/* Tableau Tablette & Desktop (>= 768px — inchangé) */}
+              <div className="hidden md:block bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs sm:text-sm">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-500">
+                      <tr>
+                        <th className="px-4 py-3 font-semibold">Voyage</th>
+                        <th className="px-4 py-3 font-semibold">Prix</th>
+                        <th className="px-4 py-3 font-semibold">Statut</th>
+                        <th className="px-4 py-3 font-semibold">Mises en avant</th>
+                        <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {trips.map((t) => (
+                        <tr key={t.id} className="hover:bg-slate-50/50">
+                          <td className="px-4 py-3">
+                            <div className="flex items-center gap-3">
+                              <SafeImage
+                                src={t.primary_image_thumb || t.primary_image_card}
+                                alt={t.title}
+                                className="w-16 aspect-video rounded-lg object-cover shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <p className="font-semibold text-slate-900 line-clamp-1">{t.title}</p>
+                                  {t.is_demo && (
+                                    <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-semibold">
+                                      Démo
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-slate-400">
+                                  {t.destination} · {t.duration_label}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 font-semibold tabular-nums whitespace-nowrap">
+                            {formatMad(t.base_price)} MAD
+                          </td>
+                          <td className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTripStatus(t)}
+                              className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
+                                t.status === 'published'
+                                  ? 'bg-emerald-50 text-[#109E61] border-emerald-200'
+                                  : 'bg-slate-100 text-slate-600 border-slate-200'
+                              }`}
+                            >
+                              {t.status === 'published' ? 'Publié' : 'Brouillon'}
+                            </button>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex flex-wrap gap-1.5 text-[11px]">
+                              {(
+                                [
+                                  { key: 'is_featured', label: 'Une' },
+                                  { key: 'is_weekly', label: 'Semaine' },
+                                  { key: 'is_special_offer', label: 'Promo' },
+                                ] as const
+                              ).map((fl) => {
+                                const active = Boolean(t[fl.key]);
+                                return (
+                                  <button
+                                    key={fl.key}
+                                    type="button"
+                                    onClick={() => handleToggleTripFlag(t, fl.key)}
+                                    className={`px-2 py-0.5 rounded border font-semibold ${
+                                      active
+                                        ? 'bg-[#EDF3F7] text-[#2C6289] border-sky-200'
+                                        : 'bg-white text-slate-400 border-slate-200'
+                                    }`}
+                                  >
+                                    {fl.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap space-x-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTripId(t.id);
+                                setTripEditorOpen(true);
+                              }}
+                              className="p-2 rounded-lg text-slate-600 hover:bg-slate-100"
+                              title="Modifier"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteTrip(t.id)}
+                              className="p-2 rounded-lg text-red-500 hover:bg-red-50"
+                              title="Supprimer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </>
           )}
 
           {/* 3. CATÉGORIES */}
           {activeSection === 'categories' && (
-            <div className="space-y-6">
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row gap-3">
+            <div className="space-y-4 md:space-y-6">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 md:p-5 flex flex-col md:flex-row gap-3">
                 <input
                   type="text"
                   placeholder="Titre de la catégorie *"
                   value={newCategoryTitle}
                   onChange={(e) => setNewCategoryTitle(e.target.value)}
-                  className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                  className="flex-1 min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3.5 py-2 text-base md:text-sm"
                 />
                 <input
                   type="text"
                   placeholder="Courte description"
                   value={newCategoryDesc}
                   onChange={(e) => setNewCategoryDesc(e.target.value)}
-                  className="flex-1 rounded-xl border border-slate-200 px-3.5 py-2 text-sm"
+                  className="flex-1 min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3.5 py-2 text-base md:text-sm"
                 />
                 <button
                   type="button"
@@ -1180,23 +1406,23 @@ export function AdminPage({
                     await onRefreshBootstrap();
                     showToast('Catégorie créée avec succès !');
                   }}
-                  className="px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold whitespace-nowrap"
+                  className="w-full md:w-auto min-h-[44px] md:min-h-0 px-4 py-2 rounded-xl bg-[#2C6289] text-white text-sm md:text-xs font-semibold whitespace-nowrap"
                 >
                   Ajouter
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4">
                 {categories.map((cat) => (
                   <div
                     key={cat.id}
                     className="p-4 rounded-2xl bg-white border border-slate-200 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-display font-bold text-sm text-slate-900">
+                      <span className="font-display font-bold text-sm text-slate-900 min-w-0 truncate">
                         {cat.title}
                       </span>
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={async () => {
@@ -1217,13 +1443,13 @@ export function AdminPage({
                                 : 'Catégorie activée avec succès !'
                             );
                           }}
-                          className="p-1.5 rounded-lg border border-slate-200 text-slate-600"
+                          className="min-w-[40px] min-h-[40px] md:min-w-0 md:min-h-0 p-2 md:p-1.5 rounded-lg border border-slate-200 text-slate-600 flex items-center justify-center"
                           title={cat.is_active ? 'Désactiver' : 'Activer'}
                         >
                           {cat.is_active ? (
-                            <Eye className="w-3.5 h-3.5 text-[#109E61]" />
+                            <Eye className="w-4 h-4 md:w-3.5 md:h-3.5 text-[#109E61]" />
                           ) : (
-                            <EyeOff className="w-3.5 h-3.5 text-slate-400" />
+                            <EyeOff className="w-4 h-4 md:w-3.5 md:h-3.5 text-slate-400" />
                           )}
                         </button>
                         <button
@@ -1238,15 +1464,15 @@ export function AdminPage({
                             await onRefreshBootstrap();
                             showToast('Catégorie supprimée avec succès !');
                           }}
-                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
+                          className="min-w-[40px] min-h-[40px] md:min-w-0 md:min-h-0 p-2 md:p-1.5 rounded-lg text-red-500 hover:bg-red-50 flex items-center justify-center"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4 md:w-3.5 md:h-3.5" />
                         </button>
                       </div>
                     </div>
                     <p className="text-xs text-slate-500">{cat.description}</p>
-                    <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs font-semibold text-[#2C6289]">
-                      <ImagePlus className="w-3.5 h-3.5" />
+                    <label className="cursor-pointer min-h-[40px] md:min-h-0 inline-flex items-center gap-1.5 text-xs font-semibold text-[#2C6289]">
+                      <ImagePlus className="w-4 h-4 md:w-3.5 md:h-3.5" />
                       <span>Changer l&apos;image</span>
                       <input
                         type="file"
@@ -1281,12 +1507,12 @@ export function AdminPage({
 
           {/* 4. PAGE D'ACCUEIL */}
           {activeSection === 'homepage' && (
-            <div className="space-y-6">
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+            <div className="space-y-4 md:space-y-6">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 md:p-6 space-y-4">
                 <h2 className="font-display font-bold text-base text-slate-900">
                   Textes de la section Hero & Accueil
                 </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
                       Badge supérieur Hero
@@ -1295,7 +1521,7 @@ export function AdminPage({
                       type="text"
                       value={homeDraft.hero_badge}
                       onChange={(e) => setHomeDraft({ ...homeDraft, hero_badge: e.target.value })}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                      className="w-full min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                     />
                   </div>
                   {!customSectionsTableReady && (
@@ -1311,7 +1537,7 @@ export function AdminPage({
                             category_showcase_id: e.target.value ? Number(e.target.value) : null,
                           })
                         }
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
+                        className="w-full min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm bg-white"
                       >
                         {categories.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -1332,7 +1558,7 @@ export function AdminPage({
                     onChange={(e) =>
                       setHomeDraft({ ...homeDraft, hero_description: e.target.value })
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                   />
                 </div>
 
@@ -1477,8 +1703,8 @@ export function AdminPage({
               </div>
 
               {/* SECTIONS PERSONNALISÉES DE VOYAGES */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 md:p-6 space-y-4 md:space-y-5">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <Layers className="w-5 h-5 text-[#2C6289]" />
@@ -1499,7 +1725,7 @@ export function AdminPage({
                       setCustomSectionInitialTab('info');
                       setCustomSectionModalOpen(true);
                     }}
-                    className="self-start sm:self-auto px-4 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] disabled:opacity-50 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                    className="w-full md:w-auto min-h-[44px] md:min-h-0 justify-center px-4 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] disabled:opacity-50 text-white text-sm md:text-sm font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Nouvelle section</span>
@@ -1659,24 +1885,24 @@ export function AdminPage({
                                 </div>
                               </div>
 
-                              <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-8 lg:pl-0">
+                              <div className="flex flex-wrap items-center gap-1.5 shrink-0 pl-0 md:pl-8 lg:pl-0">
                                 <button
                                   type="button"
                                   disabled={idx === 0 || reorderingSections}
                                   onClick={() => moveCustomSection(-1)}
-                                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-30"
+                                  className="min-w-[40px] min-h-[40px] md:min-w-0 md:min-h-0 p-2 md:p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-30 flex items-center justify-center"
                                   title="Monter"
                                 >
-                                  <ArrowUp className="w-3.5 h-3.5" />
+                                  <ArrowUp className="w-4 h-4 md:w-3.5 md:h-3.5" />
                                 </button>
                                 <button
                                   type="button"
                                   disabled={idx === customSections.length - 1 || reorderingSections}
                                   onClick={() => moveCustomSection(1)}
-                                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-30"
+                                  className="min-w-[40px] min-h-[40px] md:min-w-0 md:min-h-0 p-2 md:p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 disabled:opacity-30 flex items-center justify-center"
                                   title="Descendre"
                                 >
-                                  <ArrowDown className="w-3.5 h-3.5" />
+                                  <ArrowDown className="w-4 h-4 md:w-3.5 md:h-3.5" />
                                 </button>
                                 <button
                                   type="button"
@@ -1701,13 +1927,13 @@ export function AdminPage({
                                         : 'Section activée avec succès !'
                                     );
                                   }}
-                                  className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600"
+                                  className="min-w-[40px] min-h-[40px] md:min-w-0 md:min-h-0 p-2 md:p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-600 flex items-center justify-center"
                                   title={sec.is_active ? 'Désactiver' : 'Activer'}
                                 >
                                   {sec.is_active ? (
-                                    <Eye className="w-3.5 h-3.5" />
+                                    <Eye className="w-4 h-4 md:w-3.5 md:h-3.5" />
                                   ) : (
-                                    <EyeOff className="w-3.5 h-3.5" />
+                                    <EyeOff className="w-4 h-4 md:w-3.5 md:h-3.5" />
                                   )}
                                 </button>
                                 <button
@@ -1717,7 +1943,7 @@ export function AdminPage({
                                     setCustomSectionInitialTab('info');
                                     setCustomSectionModalOpen(true);
                                   }}
-                                  className="px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1"
+                                  className="min-h-[40px] md:min-h-0 px-3 md:px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-700 inline-flex items-center gap-1"
                                 >
                                   <Edit3 className="w-3.5 h-3.5" />
                                   <span>Modifier</span>
@@ -1729,14 +1955,14 @@ export function AdminPage({
                                     setCustomSectionInitialTab('trips');
                                     setCustomSectionModalOpen(true);
                                   }}
-                                  className="px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-[#2C6289] inline-flex items-center gap-1"
+                                  className="min-h-[40px] md:min-h-0 px-3 md:px-2.5 py-1.5 rounded-lg border border-sky-200 bg-sky-50 hover:bg-sky-100 text-xs font-semibold text-[#2C6289] inline-flex items-center gap-1"
                                 >
                                   <Compass className="w-3.5 h-3.5" />
                                   <span>Gérer les voyages</span>
                                 </button>
 
                                 {confirmDeleteSectionId === sec.id ? (
-                                  <div className="inline-flex items-center gap-1 ml-1 bg-red-50 border border-red-200 rounded-lg px-2 py-1">
+                                  <div className="inline-flex items-center gap-1.5 md:gap-1 md:ml-1 bg-red-50 border border-red-200 rounded-lg px-2 py-1 min-h-[40px] md:min-h-0">
                                     <span className="text-[11px] font-semibold text-red-700 mr-1">
                                       Supprimer ?
                                     </span>
@@ -1756,14 +1982,14 @@ export function AdminPage({
                                         await onRefreshBootstrap();
                                         showToast('Section supprimée avec succès !');
                                       }}
-                                      className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold"
+                                      className="min-h-[32px] md:min-h-0 px-2.5 md:px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold"
                                     >
                                       Oui
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setConfirmDeleteSectionId(null)}
-                                      className="px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold"
+                                      className="min-h-[32px] md:min-h-0 px-2.5 md:px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-600 text-[11px] font-semibold"
                                     >
                                       Non
                                     </button>
@@ -1772,7 +1998,7 @@ export function AdminPage({
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteSectionId(sec.id)}
-                                    className="px-2.5 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-xs font-semibold text-red-600 inline-flex items-center gap-1"
+                                    className="min-h-[40px] md:min-h-0 px-3 md:px-2.5 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 text-xs font-semibold text-red-600 inline-flex items-center gap-1"
                                     title="Supprimer cette section (ne supprime jamais les voyages)"
                                   >
                                     <Trash2 className="w-3.5 h-3.5" />
@@ -1799,7 +2025,7 @@ export function AdminPage({
                 )}
               </div>
 
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-3">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 md:p-6 space-y-3">
                 <h2 className="font-display font-bold text-base text-slate-900">
                   Visibilité et ordre des blocs éditoriaux
                 </h2>
@@ -1980,7 +2206,7 @@ export function AdminPage({
                       setHomepageSaving(false);
                     }
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="w-full md:w-auto min-h-[46px] md:min-h-0 justify-center px-5 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold inline-flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   {homepageSaving && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>
@@ -2013,7 +2239,7 @@ export function AdminPage({
                 </div>
               ) : (
                 <>
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-nowrap overflow-x-auto pb-1 -mx-4 px-4 md:mx-0 md:px-0 md:pb-0 md:flex-wrap gap-2">
                 {[
                   { key: '', label: 'Toutes' },
                   { key: 'nouvelle', label: 'Nouvelles' },
@@ -2026,7 +2252,7 @@ export function AdminPage({
                     key={f.key}
                     type="button"
                     onClick={() => setBookingFilter(f.key)}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border ${
+                    className={`min-h-[40px] md:min-h-0 px-3.5 py-1.5 rounded-lg text-xs font-semibold border whitespace-nowrap shrink-0 ${
                       bookingFilter === f.key
                         ? 'bg-[#2C6289] text-white border-[#2C6289]'
                         : 'bg-white text-slate-600 border-slate-200'
@@ -2048,19 +2274,22 @@ export function AdminPage({
                     return (
                       <div
                         key={b.id}
-                        className="p-5 rounded-2xl bg-white border border-slate-200 space-y-3"
+                        className="p-4 md:p-5 rounded-2xl bg-white border border-slate-200 space-y-3"
                       >
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                          <div>
-                            <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                               <span className="font-display font-bold text-base text-slate-900">
                                 {b.customer_name}
                               </span>
-                              <span className="text-xs font-semibold text-[#2C6289] tabular-nums">
+                              <a
+                                href={`tel:${b.customer_phone.replace(/\s+/g, '')}`}
+                                className="text-xs font-semibold text-[#2C6289] tabular-nums"
+                              >
                                 {b.customer_phone}
-                              </span>
+                              </a>
                               {b.customer_email && (
-                                <span className="text-xs text-slate-400">{b.customer_email}</span>
+                                <span className="text-xs text-slate-400 break-all">{b.customer_email}</span>
                               )}
                             </div>
                             <p className="text-xs text-slate-600 mt-1">
@@ -2077,7 +2306,7 @@ export function AdminPage({
                             )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
                             <select
                               value={b.status}
                               onChange={async (e) => {
@@ -2097,7 +2326,7 @@ export function AdminPage({
                                 await loadAdminData(adminToken);
                                 showToast('Statut de réservation mis à jour avec succès !');
                               }}
-                              className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${statusBadgeClass(
+                              className={`flex-1 md:flex-none min-h-[44px] md:min-h-0 px-3 py-1.5 rounded-lg border text-base md:text-xs font-semibold ${statusBadgeClass(
                                 b.status
                               )}`}
                             >
@@ -2113,7 +2342,7 @@ export function AdminPage({
                                 href={waReply}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="p-2 rounded-lg bg-[#109E61] text-white"
+                                className="min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 p-2 rounded-lg bg-[#109E61] text-white flex items-center justify-center shrink-0"
                                 title="Contacter sur WhatsApp"
                               >
                                 <MessageCircle className="w-4 h-4" />
@@ -2131,7 +2360,7 @@ export function AdminPage({
                                 await loadAdminData(adminToken);
                                 showToast('Réservation supprimée avec succès !');
                               }}
-                              className="p-2 rounded-lg text-red-500 hover:bg-red-50"
+                              className="min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 p-2 rounded-lg text-red-500 hover:bg-red-50 flex items-center justify-center shrink-0"
                               title="Supprimer"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -2139,7 +2368,7 @@ export function AdminPage({
                           </div>
                         </div>
 
-                        <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row gap-2 sm:items-end">
+                        <div className="pt-2 border-t border-slate-100 flex flex-col md:flex-row gap-2 md:items-end">
                           <div className="flex-1">
                             <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                               Note interne (visible uniquement par l&apos;équipe)
@@ -2154,7 +2383,7 @@ export function AdminPage({
                                 }))
                               }
                               placeholder="Ex. Client rappelé, acompte en attente..."
-                              className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
+                              className="w-full rounded-lg border border-slate-200 px-3 py-2 md:py-1.5 text-base md:text-xs focus:outline-none focus:ring-2 focus:ring-[#2C6289]"
                             />
                           </div>
                           <button
@@ -2176,7 +2405,7 @@ export function AdminPage({
                               await loadAdminData(adminToken);
                               showToast('Note interne enregistrée avec succès !');
                             }}
-                            className="px-3.5 py-2 rounded-lg bg-[#EDF3F7] text-[#2C6289] hover:bg-[#D2DDE6] text-xs font-semibold whitespace-nowrap"
+                            className="w-full md:w-auto min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-lg bg-[#EDF3F7] text-[#2C6289] hover:bg-[#D2DDE6] text-xs font-semibold whitespace-nowrap"
                           >
                             Enregistrer la note
                           </button>
@@ -2290,14 +2519,14 @@ export function AdminPage({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <input
                     type="text"
                     placeholder="Nom du client *"
                     value={newTestAuthor}
                     onChange={(e) => setNewTestAuthor(e.target.value)}
                     disabled={isPreviewLocked}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
+                    className="min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm disabled:bg-slate-50"
                   />
                   <input
                     type="text"
@@ -2305,7 +2534,7 @@ export function AdminPage({
                     value={newTestCity}
                     onChange={(e) => setNewTestCity(e.target.value)}
                     disabled={isPreviewLocked}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
+                    className="min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm disabled:bg-slate-50"
                   />
                   <input
                     type="text"
@@ -2313,7 +2542,7 @@ export function AdminPage({
                     value={newTestTrip}
                     onChange={(e) => setNewTestTrip(e.target.value)}
                     disabled={isPreviewLocked}
-                    className="rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
+                    className="min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm disabled:bg-slate-50"
                   />
                 </div>
                 <textarea
@@ -2322,7 +2551,7 @@ export function AdminPage({
                   value={newTestComment}
                   onChange={(e) => setNewTestComment(e.target.value)}
                   disabled={isPreviewLocked}
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm disabled:bg-slate-50"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm disabled:bg-slate-50"
                 />
                 <button
                   type="button"
@@ -2371,7 +2600,7 @@ export function AdminPage({
                       setNewTestSaving(false);
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold hover:bg-[#234f6e] disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full md:w-auto min-h-[44px] md:min-h-0 justify-center inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#2C6289] text-white text-sm md:text-xs font-semibold hover:bg-[#234f6e] disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {newTestSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>{newTestSaving ? 'Enregistrement...' : "Ajouter l'avis"}</span>
@@ -2768,10 +2997,10 @@ export function AdminPage({
 
           {/* 7. ÉQUIPE, FAQ & INSTAGRAM */}
           {activeSection === 'community' && (
-            <div className="space-y-8">
+            <div className="space-y-5 md:space-y-8">
               {/* Équipe */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 md:p-6 space-y-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div>
                     <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
                       <Users className="w-4 h-4 text-[#2C6289]" />
@@ -2788,9 +3017,9 @@ export function AdminPage({
                       setEditingTeamMember(null);
                       setTeamEditorOpen(true);
                     }}
-                    className="px-4 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap self-start sm:self-auto"
+                    className="w-full md:w-auto min-h-[44px] md:min-h-0 justify-center px-4 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm md:text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                   >
-                    <Plus className="w-3.5 h-3.5" />
+                    <Plus className="w-4 h-4 md:w-3.5 md:h-3.5" />
                     <span>Ajouter un membre</span>
                   </button>
                 </div>
@@ -2938,25 +3167,25 @@ export function AdminPage({
               </div>
 
               {/* FAQ */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 md:p-6 space-y-4">
                 <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
                   <HelpCircle className="w-4 h-4 text-[#2C6289]" />
                   <span>Questions fréquentes (FAQ)</span>
                 </h2>
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <input
                     type="text"
                     placeholder="Question *"
                     value={newFaqQ}
                     onChange={(e) => setNewFaqQ(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                   />
                   <textarea
                     rows={2}
                     placeholder="Réponse *"
                     value={newFaqA}
                     onChange={(e) => setNewFaqA(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                   />
                   <button
                     type="button"
@@ -2984,7 +3213,7 @@ export function AdminPage({
                       await onRefreshBootstrap();
                       showToast('Question ajoutée avec succès !');
                     }}
-                    className="px-4 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold"
+                    className="w-full md:w-auto min-h-[44px] md:min-h-0 px-4 py-2 rounded-xl bg-[#2C6289] text-white text-sm md:text-xs font-semibold"
                   >
                     Ajouter une question
                   </button>
@@ -3029,7 +3258,7 @@ export function AdminPage({
               </div>
 
               {/* Galerie Instagram */}
-              <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 md:p-6 space-y-4 md:space-y-5">
                 <div className="space-y-1">
                   <h2 className="font-display font-bold text-base text-slate-900 flex items-center gap-2">
                     <Instagram className="w-4 h-4 text-pink-600" />
@@ -3533,7 +3762,7 @@ export function AdminPage({
 
           {/* 8. PARAMÈTRES DU SITE */}
           {activeSection === 'settings' && (
-            <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-5">
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 md:p-6 space-y-5">
               <h2 className="font-display font-bold text-base text-slate-900">
                 Informations générales & Logo SMART ORGA
               </h2>
@@ -3548,7 +3777,7 @@ export function AdminPage({
                   />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <label className="cursor-pointer px-3.5 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold inline-flex items-center gap-1.5">
+                  <label className="cursor-pointer min-h-[44px] md:min-h-0 px-3.5 py-2 rounded-xl bg-[#2C6289] text-white text-xs font-semibold inline-flex items-center gap-1.5">
                     <ImagePlus className="w-4 h-4" />
                     <span>Téléverser le logo officiel</span>
                     <input
@@ -3571,7 +3800,7 @@ export function AdminPage({
                     <button
                       type="button"
                       onClick={() => setSiteDraft({ ...siteDraft, logo_url: '' })}
-                      className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+                      className="min-h-[44px] md:min-h-0 px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
                     >
                       Retirer le logo
                     </button>
@@ -3579,7 +3808,7 @@ export function AdminPage({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Nom de l&apos;agence
@@ -3588,7 +3817,7 @@ export function AdminPage({
                     type="text"
                     value={siteDraft.agency_name}
                     onChange={(e) => setSiteDraft({ ...siteDraft, agency_name: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                   />
                 </div>
                 <div>
@@ -3600,7 +3829,7 @@ export function AdminPage({
                     value={siteDraft.whatsapp}
                     onChange={(e) => setSiteDraft({ ...siteDraft, whatsapp: e.target.value })}
                     placeholder="+212 690 060 366"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                   />
                 </div>
                 <div>
@@ -3612,7 +3841,7 @@ export function AdminPage({
                     value={siteDraft.phone}
                     onChange={(e) => setSiteDraft({ ...siteDraft, phone: e.target.value })}
                     placeholder="+212 663 400 968"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                   />
                 </div>
                 <div>
@@ -3624,7 +3853,7 @@ export function AdminPage({
                     value={siteDraft.email}
                     onChange={(e) => setSiteDraft({ ...siteDraft, email: e.target.value })}
                     placeholder="smartorga.travel@gmail.com"
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                   />
                 </div>
                 <div>
@@ -3635,14 +3864,14 @@ export function AdminPage({
                     type="text"
                     value={siteDraft.address}
                     onChange={(e) => setSiteDraft({ ...siteDraft, address: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Compte Instagram (url & identifiant)
                   </label>
-                  <div className="flex gap-2">
+                  <div className="flex flex-col md:flex-row gap-2">
                     <input
                       type="text"
                       value={siteDraft.instagram_handle}
@@ -3650,14 +3879,14 @@ export function AdminPage({
                         setSiteDraft({ ...siteDraft, instagram_handle: e.target.value })
                       }
                       placeholder="@smart_orga"
-                      className="w-36 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                      className="w-full md:w-36 min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                     />
                     <input
                       type="url"
                       value={siteDraft.instagram_url}
                       onChange={(e) => setSiteDraft({ ...siteDraft, instagram_url: e.target.value })}
                       placeholder="https://instagram.com/..."
-                      className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                      className="w-full md:flex-1 min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                     />
                   </div>
                 </div>
@@ -3671,7 +3900,7 @@ export function AdminPage({
                     onChange={(e) =>
                       setSiteDraft({ ...siteDraft, top_bar_departures: e.target.value })
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                   />
                 </div>
                 <div>
@@ -3684,7 +3913,7 @@ export function AdminPage({
                     onChange={(e) =>
                       setSiteDraft({ ...siteDraft, top_bar_destinations: e.target.value })
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                    className="w-full min-h-[44px] md:min-h-0 rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                   />
                 </div>
               </div>
@@ -3699,7 +3928,7 @@ export function AdminPage({
                   onChange={(e) =>
                     setSiteDraft({ ...siteDraft, footer_description: e.target.value })
                   }
-                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-base md:text-sm"
                 />
               </div>
 
@@ -3712,7 +3941,7 @@ export function AdminPage({
                     rows={3}
                     value={siteDraft.terms_content}
                     onChange={(e) => setSiteDraft({ ...siteDraft, terms_content: e.target.value })}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-base md:text-xs"
                   />
                 </div>
                 <div>
@@ -3725,7 +3954,7 @@ export function AdminPage({
                     onChange={(e) =>
                       setSiteDraft({ ...siteDraft, privacy_content: e.target.value })
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-base md:text-xs"
                   />
                 </div>
                 <div>
@@ -3738,7 +3967,7 @@ export function AdminPage({
                     onChange={(e) =>
                       setSiteDraft({ ...siteDraft, cancellation_general_content: e.target.value })
                     }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-base md:text-xs"
                   />
                 </div>
               </div>
@@ -3759,7 +3988,7 @@ export function AdminPage({
                   await onRefreshBootstrap();
                   showToast('Paramètres enregistrés avec succès !');
                 }}
-                className="px-5 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full md:w-auto min-h-[46px] md:min-h-0 px-5 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isPreviewLocked ? 'Lecture seule (enregistrement désactivé)' : 'Enregistrer les paramètres'}
               </button>
@@ -3767,6 +3996,18 @@ export function AdminPage({
           )}
         </div>
       </div>
+
+      {/* Barre de navigation inférieure mobile + menu secondaire (< 768px uniquement) */}
+      <AdminMobileBottomNav
+        activeSection={activeSection}
+        onSelectSection={setActiveSection}
+        newBookingsCount={kpis.newBookings}
+        isPreviewLocked={isPreviewLocked}
+        adminEmail={adminEmail}
+        onCreateTrip={handleOpenCreateTrip}
+        onNavigateHome={() => onNavigate('/')}
+        onLogout={handleLogout}
+      />
 
       <TripEditorModal
         isOpen={!isPreviewLocked && tripEditorOpen}
