@@ -68,9 +68,24 @@ export function TripDetailPage({
   const [selectedPackageId, setSelectedPackageId] = useState<number | null>(null);
   const [expandedPackageKeys, setExpandedPackageKeys] = useState<string[]>([]);
   const [cancellationOpen, setCancellationOpen] = useState(false);
+  const [datesModalOpen, setDatesModalOpen] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [showAllDates, setShowAllDates] = useState(false);
   const isMobile = useIsMobileViewport();
+
+  useEffect(() => {
+    if (!datesModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDatesModalOpen(false);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [datesModalOpen]);
 
   useEffect(() => {
     let active = true;
@@ -80,6 +95,7 @@ export function TripDetailPage({
       setActiveImageIdx(0);
       setExpandedPackageKeys([]);
       setCancellationOpen(false);
+      setDatesModalOpen(false);
       setShowAllDates(false);
       try {
         let data: { trip: TripDetail; similarTrips: TripSummary[] } | null = null;
@@ -202,6 +218,11 @@ export function TripDetailPage({
   const recurrenceText =
     trip.departure_mode === 'recurring' && (trip.recurrence_days?.length ?? 0) > 0
       ? formatRecurrenceSummary(trip.recurrence_days ?? [])
+      : '';
+  const mobileDepartureSummary = recurrenceText
+    ? recurrenceText
+    : upcomingDated.length > 0
+      ? formatDateFr(upcomingDated[0].departure_date)
       : '';
   const visibleDated = showAllDates ? upcomingDated : upcomingDated.slice(0, 8);
   const waDirectUrl = buildWhatsAppUrl(
@@ -511,43 +532,70 @@ export function TripDetailPage({
               )}
 
               {upcomingDated.length > 0 && (
-                <div className="p-4 rounded-xl border border-slate-200/80 bg-[#F8FAFC] space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
-                      <Calendar className="w-3.5 h-3.5 text-[#2C6289]" />
-                      <span>Prochaines dates de départ</span>
-                    </p>
-                    {recurrenceText && (
-                      <span className="text-[11px] font-medium text-[#2C6289]">
-                        {recurrenceText}
+                <>
+                  {/* Mobile (< 768px) : carte compacte cliquable ouvrant la fenêtre des dates */}
+                  <button
+                    type="button"
+                    onClick={() => setDatesModalOpen(true)}
+                    className="md:hidden w-full px-4 py-3 rounded-xl border border-slate-200/80 bg-[#F8FAFC] active:bg-[#EDF3F7] transition-colors flex items-center justify-between gap-3 text-left"
+                    aria-haspopup="dialog"
+                    aria-expanded={datesModalOpen}
+                  >
+                    <div className="min-w-0 flex items-center gap-2.5">
+                      <span className="w-8 h-8 rounded-lg bg-white border border-slate-200/80 flex items-center justify-center shrink-0">
+                        <Calendar className="w-4 h-4 text-[#2C6289]" />
                       </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {visibleDated.map((dep, idx) => {
-                      const fr = formatDateFr(dep.departure_date);
-                      return (
-                        <span
-                          key={dep.id ?? `${dep.departure_date}-${idx}`}
-                          className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 tabular-nums"
-                        >
-                          {fr}
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-medium text-slate-500 leading-tight">
+                          Prochain départ
+                        </p>
+                        <p className="font-display font-bold text-[13px] text-slate-900 leading-snug truncate tabular-nums">
+                          {mobileDepartureSummary}
+                        </p>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
+                  </button>
+
+                  {/* Tablet & Desktop (>= 768px) : affichage original inchangé */}
+                  <div className="hidden md:block p-4 rounded-xl border border-slate-200/80 bg-[#F8FAFC] space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                        <Calendar className="w-3.5 h-3.5 text-[#2C6289]" />
+                        <span>Prochaines dates de départ</span>
+                      </p>
+                      {recurrenceText && (
+                        <span className="text-[11px] font-medium text-[#2C6289]">
+                          {recurrenceText}
                         </span>
-                      );
-                    })}
-                    {upcomingDated.length > 8 && (
-                      <button
-                        type="button"
-                        onClick={() => setShowAllDates((prev) => !prev)}
-                        className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[#2C6289] hover:bg-[#EDF3F7] transition-colors"
-                      >
-                        {showAllDates
-                          ? 'Réduire'
-                          : `+ ${upcomingDated.length - 8} autre${upcomingDated.length - 8 > 1 ? 's' : ''} date${upcomingDated.length - 8 > 1 ? 's' : ''}`}
-                      </button>
-                    )}
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {visibleDated.map((dep, idx) => {
+                        const fr = formatDateFr(dep.departure_date);
+                        return (
+                          <span
+                            key={dep.id ?? `${dep.departure_date}-${idx}`}
+                            className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 tabular-nums"
+                          >
+                            {fr}
+                          </span>
+                        );
+                      })}
+                      {upcomingDated.length > 8 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAllDates((prev) => !prev)}
+                          className="px-2.5 py-1 rounded-lg text-xs font-semibold text-[#2C6289] hover:bg-[#EDF3F7] transition-colors"
+                        >
+                          {showAllDates
+                            ? 'Réduire'
+                            : `+ ${upcomingDated.length - 8} autre${upcomingDated.length - 8 > 1 ? 's' : ''} date${upcomingDated.length - 8 > 1 ? 's' : ''}`}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
+                </>
               )}
             </div>
 
@@ -1104,6 +1152,70 @@ export function TripDetailPage({
         trip={trip}
         initialPackageId={selectedPackage?.id ?? null}
       />
+
+      {/* Popup mobile des dates de départ disponibles */}
+      {datesModalOpen && upcomingDated.length > 0 && (
+        <div
+          className="md:hidden fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mobile-dates-dialog-title"
+          onClick={() => setDatesModalOpen(false)}
+        >
+          <div
+            className="w-full max-h-[82vh] bg-white rounded-t-2xl shadow-2xl flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-slate-100 shrink-0">
+              <div className="min-w-0">
+                <h2
+                  id="mobile-dates-dialog-title"
+                  className="font-display font-bold text-sm text-slate-900 flex items-center gap-2"
+                >
+                  <Calendar className="w-4 h-4 text-[#2C6289] shrink-0" />
+                  <span>Dates de départ disponibles</span>
+                </h2>
+                <p className="text-[11px] text-[#2C6289] font-medium mt-0.5 truncate">
+                  {recurrenceText
+                    ? `${recurrenceText} · ${upcomingDated.length} date${upcomingDated.length > 1 ? 's' : ''}`
+                    : `${upcomingDated.length} date${upcomingDated.length > 1 ? 's' : ''} disponible${upcomingDated.length > 1 ? 's' : ''}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDatesModalOpen(false)}
+                aria-label="Fermer"
+                className="w-8 h-8 rounded-full bg-slate-100 active:bg-slate-200 text-slate-600 flex items-center justify-center shrink-0 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto px-4 py-4 flex-1">
+              <div className="grid grid-cols-2 gap-2">
+                {upcomingDated.map((dep, idx) => (
+                  <span
+                    key={dep.id ?? `${dep.departure_date}-${idx}`}
+                    className="px-3 py-2.5 rounded-xl bg-[#F8FAFC] border border-slate-200/80 text-xs font-semibold text-slate-800 tabular-nums text-center"
+                  >
+                    {formatDateFr(dep.departure_date)}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-slate-100 shrink-0 bg-white">
+              <button
+                type="button"
+                onClick={() => setDatesModalOpen(false)}
+                className="w-full py-2.5 rounded-xl bg-[#2C6289] active:bg-[#234F6F] text-white text-xs font-semibold transition-colors"
+              >
+                Fermer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }
