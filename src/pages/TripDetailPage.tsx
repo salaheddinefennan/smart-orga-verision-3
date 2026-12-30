@@ -5,6 +5,7 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -62,6 +63,7 @@ export function TripDetailPage({
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [selectedPackageId, setSelectedPackageId] = useState<number | null>(null);
+  const [expandedPackageKeys, setExpandedPackageKeys] = useState<string[]>([]);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [showAllDates, setShowAllDates] = useState(false);
 
@@ -71,6 +73,7 @@ export function TripDetailPage({
       setLoading(true);
       setNotFound(false);
       setActiveImageIdx(0);
+      setExpandedPackageKeys([]);
       setShowAllDates(false);
       try {
         let data: { trip: TripDetail; similarTrips: TripSummary[] } | null = null;
@@ -576,88 +579,182 @@ export function TripDetailPage({
                 <h2 className="font-display font-bold text-lg sm:text-xl text-slate-900">
                   Formules &amp; Tarifs
                 </h2>
-                <div className="space-y-3">
-                  {trip.packages.map((pkg) => {
+                <div className="space-y-2.5">
+                  {trip.packages.map((pkg, idx) => {
+                    const pkgKey = pkg.id != null ? String(pkg.id) : `idx-${idx}`;
                     const isSelected = selectedPackage?.id === pkg.id;
+                    const isExpanded = expandedPackageKeys.includes(pkgKey);
                     const saving =
                       pkg.old_price && pkg.old_price > pkg.price ? pkg.old_price - pkg.price : 0;
+                    const hasOldPrice = Boolean(pkg.old_price && pkg.old_price > pkg.price);
+                    const hasDescription = Boolean(pkg.description && pkg.description.trim());
+                    const hasServices = Boolean(
+                      pkg.included_services && pkg.included_services.trim()
+                    );
+                    const hasConditions = Boolean(pkg.conditions && pkg.conditions.trim());
+                    const hasAnyDetails = hasDescription || hasServices || hasConditions;
+                    const panelId = `package-details-${pkgKey}`;
+
+                    const toggleExpanded = () => {
+                      setExpandedPackageKeys((prev) =>
+                        prev.includes(pkgKey)
+                          ? prev.filter((k) => k !== pkgKey)
+                          : [...prev, pkgKey]
+                      );
+                    };
 
                     return (
-                      <button
-                        key={pkg.id}
-                        type="button"
-                        onClick={() => setSelectedPackageId(pkg.id ?? null)}
-                        className={`w-full text-left p-4 sm:p-5 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                      <div
+                        key={pkgKey}
+                        className={`rounded-2xl border transition-colors overflow-hidden ${
                           isSelected
                             ? 'border-[#2C6289] bg-[#F4F7FA] ring-1 ring-[#2C6289]'
                             : 'border-slate-200 bg-white hover:border-slate-300'
                         }`}
                       >
-                        <div className="flex items-start gap-3 min-w-0">
-                          <span
-                            className={`mt-0.5 w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
-                              isSelected
-                                ? 'border-[#2C6289] bg-[#2C6289]'
-                                : 'border-slate-300 bg-white'
-                            }`}
+                        {/* En-tête compact : clic = ouvrir / refermer les détails */}
+                        <div className="flex items-center gap-2.5 sm:gap-3 px-3.5 py-3 sm:px-4 sm:py-3.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPackageId(pkg.id ?? null)}
+                            aria-label={`Sélectionner la formule ${pkg.name}`}
+                            aria-pressed={isSelected}
+                            title={`Sélectionner ${pkg.name}`}
+                            className="shrink-0 p-1 -m-1 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2C6289]/50"
                           >
-                            {isSelected && <span className="w-2 h-2 rounded-full bg-white" />}
-                          </span>
-                          <div className="space-y-1 min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`w-5 h-5 rounded-full border flex items-center justify-center transition-colors ${
+                                isSelected
+                                  ? 'border-[#2C6289] bg-[#2C6289]'
+                                  : 'border-slate-300 bg-white hover:border-[#2C6289]/60'
+                              }`}
+                            >
+                              {isSelected && <span className="w-2 h-2 rounded-full bg-white" />}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={toggleExpanded}
+                            aria-expanded={isExpanded}
+                            aria-controls={panelId}
+                            className="flex-1 min-w-0 flex items-center justify-between gap-2.5 sm:gap-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#2C6289]/40 rounded-lg"
+                          >
+                            <div className="min-w-0 flex flex-wrap items-center gap-1.5 sm:gap-2">
                               <span className="font-display font-bold text-sm sm:text-[15px] text-slate-900">
                                 {pkg.name}
                               </span>
                               {pkg.is_default && (
-                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px] font-semibold">
+                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] sm:text-[10.5px] font-semibold">
                                   Par défaut
                                 </span>
                               )}
                               {isSelected && (
-                                <span className="px-2 py-0.5 rounded bg-[#EDF3F7] text-[#2C6289] text-[10.5px] font-semibold">
+                                <span className="px-2 py-0.5 rounded bg-[#EDF3F7] text-[#2C6289] text-[10px] sm:text-[10.5px] font-semibold">
                                   Sélectionnée
                                 </span>
                               )}
                             </div>
-                            {pkg.description && (
-                              <p className="text-xs text-slate-500 leading-relaxed">
-                                {pkg.description}
-                              </p>
-                            )}
-                            {pkg.included_services && pkg.included_services.trim() && (
-                              <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
-                                {pkg.included_services}
-                              </p>
-                            )}
-                            {pkg.conditions && (
-                              <p className="text-[11px] text-slate-400">{pkg.conditions}</p>
-                            )}
-                          </div>
+
+                            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+                              <div className="text-right">
+                                <div className="flex items-baseline justify-end gap-1 leading-none">
+                                  <span className="font-display font-extrabold text-base sm:text-lg text-slate-900 tabular-nums">
+                                    {formatMad(pkg.price)}
+                                  </span>
+                                  <span className="text-[11px] sm:text-xs font-bold text-slate-600">
+                                    MAD
+                                  </span>
+                                </div>
+                                {hasOldPrice && (
+                                  <div className="text-[11px] text-slate-400 line-through tabular-nums mt-0.5 leading-none">
+                                    {formatMad(pkg.old_price!)} MAD
+                                  </div>
+                                )}
+                              </div>
+
+                              <ChevronDown
+                                className={`w-4 h-4 text-slate-400 transition-transform duration-300 ease-out shrink-0 ${
+                                  isExpanded ? 'rotate-180 text-[#2C6289]' : ''
+                                }`}
+                                aria-hidden="true"
+                              />
+                            </div>
+                          </button>
                         </div>
 
-                        <div className="sm:text-right shrink-0 pl-8 sm:pl-0">
-                          <div className="flex sm:justify-end items-baseline gap-1">
-                            <span className="font-display font-extrabold text-lg text-slate-900 tabular-nums">
-                              {formatMad(pkg.price)}
-                            </span>
-                            <span className="text-xs font-bold text-slate-600">MAD</span>
-                          </div>
-                          {(pkg.old_price || saving > 0) && (
-                            <div className="flex sm:justify-end items-center gap-1.5 mt-0.5">
-                              {pkg.old_price && pkg.old_price > pkg.price && (
-                                <span className="text-xs text-slate-400 line-through tabular-nums">
-                                  {formatMad(pkg.old_price)} MAD
-                                </span>
+                        {/* Détails déroulants (Accordion fluide, masqués par défaut) */}
+                        <div
+                          id={panelId}
+                          aria-hidden={!isExpanded}
+                          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                            isExpanded
+                              ? 'grid-rows-[1fr] opacity-100'
+                              : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                          }`}
+                        >
+                          <div className="overflow-hidden">
+                            <div className="px-4 pb-4 pt-3 sm:px-5 sm:pb-4 border-t border-slate-200/70 space-y-2.5 ml-0 sm:ml-8">
+                              {hasDescription && (
+                                <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed whitespace-pre-line">
+                                  {pkg.description}
+                                </p>
                               )}
-                              {saving > 0 && (
-                                <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-[#109E61] text-[10.5px] font-bold tabular-nums">
-                                  -{formatMad(saving)} MAD
-                                </span>
+                              {hasServices && (
+                                <div className="space-y-1">
+                                  <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                                    Prestations incluses
+                                  </p>
+                                  <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed whitespace-pre-line">
+                                    {pkg.included_services}
+                                  </p>
+                                </div>
                               )}
+                              {hasConditions && (
+                                <p className="text-[11.5px] text-slate-500 leading-relaxed whitespace-pre-line">
+                                  <span className="font-semibold text-slate-600">Conditions : </span>
+                                  {pkg.conditions}
+                                </p>
+                              )}
+                              {!hasAnyDetails && (
+                                <p className="text-xs text-slate-400 italic">
+                                  Aucun détail supplémentaire renseigné pour cette formule.
+                                </p>
+                              )}
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                                {saving > 0 ? (
+                                  <span className="px-2 py-0.5 rounded bg-emerald-50 text-[#109E61] text-[11px] font-bold tabular-nums">
+                                    Économie : -{formatMad(saving)} MAD
+                                  </span>
+                                ) : (
+                                  <span />
+                                )}
+
+                                <button
+                                  type="button"
+                                  tabIndex={isExpanded ? 0 : -1}
+                                  onClick={() => setSelectedPackageId(pkg.id ?? null)}
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                                    isSelected
+                                      ? 'bg-[#2C6289]/10 text-[#2C6289] cursor-default'
+                                      : 'bg-[#2C6289] text-white hover:bg-[#234F6F]'
+                                  }`}
+                                >
+                                  {isSelected ? (
+                                    <>
+                                      <Check className="w-3.5 h-3.5" />
+                                      <span>Formule sélectionnée</span>
+                                    </>
+                                  ) : (
+                                    <span>Sélectionner cette formule</span>
+                                  )}
+                                </button>
+                              </div>
                             </div>
-                          )}
+                          </div>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
