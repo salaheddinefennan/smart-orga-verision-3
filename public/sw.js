@@ -10,7 +10,7 @@
  * - Architecture Push Notifications prête pour une activation future (aucun service payant actif)
  */
 
-const SW_VERSION = 'v4';
+const SW_VERSION = 'v5';
 const STATIC_CACHE = `smartorga-static-${SW_VERSION}`;
 const RUNTIME_CACHE = `smartorga-runtime-${SW_VERSION}`;
 const FONTS_CACHE = `smartorga-fonts-${SW_VERSION}`;
