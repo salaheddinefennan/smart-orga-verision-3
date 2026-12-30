@@ -14,6 +14,68 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="preload" as="image" href="/assets/aistudio/_______Smart_Orga_____________2c42259f.png" />
+    <!-- iOS native PWA Splash Screens (exact Smart Orga splash image) -->
+    <link rel="apple-touch-startup-image" href="/splash/iphone-16-pro-max.png" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-16-pro.png" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-15-pro-max.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-15-pro.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-14.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-mini.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-11.png" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/iphone-se.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/ipad-air.png" media="(device-width: 820px) and (device-height: 1180px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/ipad-pro-11.png" media="(device-width: 834px) and (device-height: 1194px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+    <link rel="apple-touch-startup-image" href="/splash/ipad-pro-13.png" media="(device-width: 1024px) and (device-height: 1366px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)" />
+    <style>
+      #smartorga-pwa-splash {
+        display: none;
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100dvh;
+        background: #ffffff;
+        z-index: 99999;
+        align-items: center;
+        justify-content: center;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        opacity: 1;
+        transform: scale(1);
+        transition: opacity 420ms ease-out, transform 420ms ease-out;
+      }
+      #smartorga-pwa-splash.is-visible {
+        display: flex;
+      }
+      #smartorga-pwa-splash.is-hiding {
+        opacity: 0;
+        transform: scale(1.025);
+        pointer-events: none;
+      }
+      #smartorga-pwa-splash img {
+        display: block;
+        width: min(72vw, 380px);
+        max-height: 72dvh;
+        height: auto;
+        object-fit: contain;
+        user-select: none;
+        -webkit-user-drag: none;
+      }
+      @media (min-width: 768px) {
+        #smartorga-pwa-splash img {
+          width: min(46vw, 420px);
+          max-height: 62dvh;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #smartorga-pwa-splash {
+          transition: opacity 150ms linear;
+          transform: none;
+        }
+        #smartorga-pwa-splash.is-hiding {
+          transform: none;
+        }
+      }
+    </style>
     <title>SMART ORGA — Voyages organisés, excursions et circuits sur-mesure</title>
     <meta
       name="description"
@@ -40,6 +102,46 @@
     />
   </head>
   <body class="bg-white text-slate-900 antialiased selection:bg-[#2C6289]/15 selection:text-[#2C6289]">
+    <div id="smartorga-pwa-splash" aria-hidden="true">
+      <img
+        src="/assets/aistudio/_______Smart_Orga_____________2c42259f.png"
+        alt="Smart Orga"
+        decoding="sync"
+        loading="eager"
+      />
+    </div>
+    <script>
+      (function () {
+        var isStandalone =
+          (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+          window.navigator.standalone === true ||
+          (document.referrer && document.referrer.indexOf('android-app://') === 0);
+        if (!isStandalone) return;
+        var alreadyShown = false;
+        try {
+          alreadyShown = window.sessionStorage.getItem('smartorga_splash_shown') === '1';
+        } catch (e) {}
+        if (alreadyShown) return;
+        var splash = document.getElementById('smartorga-pwa-splash');
+        if (!splash) return;
+        window.__smartOrgaSplashStart = Date.now();
+        window.__smartOrgaSplashDismissed = false;
+        splash.classList.add('is-visible');
+        // Sécurité : disparition automatique si le réseau est très lent
+        window.setTimeout(function () {
+          if (window.__smartOrgaSplashDismissed) return;
+          window.__smartOrgaSplashDismissed = true;
+          try {
+            window.sessionStorage.setItem('smartorga_splash_shown', '1');
+          } catch (e) {}
+          splash.classList.add('is-hiding');
+          window.setTimeout(function () {
+            splash.classList.remove('is-visible', 'is-hiding');
+            if (splash.parentNode) splash.parentNode.removeChild(splash);
+          }, 450);
+        }, 3200);
+      })();
+    </script>
     <div id="root"></div>
     <script>
       window.__smartOrgaDeferredPrompt = null;

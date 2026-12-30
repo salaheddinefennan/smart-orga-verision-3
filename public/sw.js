@@ -10,7 +10,7 @@
  * - Architecture Push Notifications prête pour une activation future (aucun service payant actif)
  */
 
-const SW_VERSION = 'v1';
+const SW_VERSION = 'v2';
 const STATIC_CACHE = `smartorga-static-${SW_VERSION}`;
 const RUNTIME_CACHE = `smartorga-runtime-${SW_VERSION}`;
 const FONTS_CACHE = `smartorga-fonts-${SW_VERSION}`;
@@ -23,6 +23,7 @@ const PRECACHE_URLS = [
   '/pwa-512x512.png',
   '/apple-touch-icon.png',
   '/favicon-32x32.png',
+  '/assets/aistudio/_______Smart_Orga_____________2c42259f.png',
 ];
 
 function isSupabaseOrApiRequest(url) {

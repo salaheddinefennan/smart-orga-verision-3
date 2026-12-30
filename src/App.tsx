@@ -12,6 +12,7 @@ import { PrivateTripPage } from './pages/PrivateTripPage';
 import { TripDetailPage } from './pages/TripDetailPage';
 import { isFrontendSupabaseEnabled } from './lib/supabaseClient';
 import { fetchSupabaseBootstrap } from './lib/supabasePublicRead';
+import { usePWASplashDismiss } from './pwa/usePWASplashDismiss';
 import type { BootstrapData, TripSummary } from './types/travel';
 import {
   OFFICIAL_BOOKING_WHATSAPP,
@@ -35,6 +36,8 @@ export default function App() {
   const [loadError, setLoadError] = useState('');
 
   const [quickBookingTrip, setQuickBookingTrip] = useState<TripSummary | null>(null);
+
+  usePWASplashDismiss(!loading);
 
   const loadData = useCallback(async () => {
     try {

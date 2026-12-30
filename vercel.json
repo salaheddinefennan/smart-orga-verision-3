@@ -30,7 +30,7 @@
     { "source": "/sitemap.xml", "destination": "/api/index" },
     { "source": "/robots.txt", "destination": "/api/index" },
     {
-      "source": "/((?!api/|assets/|src/assets/|uploads/|favicon|apple-touch-icon|pwa-|manifest\\.json|sw\\.js|offline\\.html|robots\\.txt|sitemap\\.xml).*)",
+      "source": "/((?!api/|assets/|src/assets/|uploads/|splash/|favicon|apple-touch-icon|pwa-|manifest\\.json|sw\\.js|offline\\.html|robots\\.txt|sitemap\\.xml).*)",
       "destination": "/index.html"
     }
   ]
