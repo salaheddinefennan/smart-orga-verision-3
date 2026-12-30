@@ -57,10 +57,12 @@ import type { BootstrapData, TeamMember, TripSummary } from '../types/travel';
 import {
   buildWhatsAppUrl,
   clearRecentlyViewedTrips,
+  formatFrenchTripTitle,
   formatMad,
   getRecentlyViewedTrips,
   sanitizeHref,
 } from '../utils/format';
+import { useIsMobileViewport } from '../utils/useIsMobileViewport';
 
 interface HomePageProps {
   bootstrap: BootstrapData;
@@ -91,6 +93,7 @@ export function HomePage({
 
   const [heroSlideIndex, setHeroSlideIndex] = useState(0);
   const [recentTrips, setRecentTrips] = useState<TripSummary[]>([]);
+  const isMobile = useIsMobileViewport();
   const [activeTestimonialIdx, setActiveTestimonialIdx] = useState(0);
   const [openFaqId, setOpenFaqId] = useState<number | null>(faqs[0]?.id ?? null);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
@@ -1022,8 +1025,8 @@ export function HomePage({
                       className="w-20 aspect-video lg:w-[88px] rounded-lg object-cover shrink-0"
                     />
                     <div className="min-w-0 flex-1">
-                      <h3 className="font-display font-semibold text-xs lg:text-[13px] leading-snug text-slate-900">
-                        {trip.title}
+                      <h3 className="font-display font-semibold text-xs lg:text-[13px] leading-snug max-md:leading-[1.32] max-md:tracking-[-0.01em] max-md:break-normal max-md:[hyphens:none] max-md:[overflow-wrap:normal] max-md:[text-wrap:balance] text-slate-900">
+                        {isMobile ? formatFrenchTripTitle(trip.title) : trip.title}
                       </h3>
                       <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] lg:text-[11.5px]">
                         <span className="text-slate-400 truncate inline-flex items-center gap-1">

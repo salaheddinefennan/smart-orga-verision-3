@@ -35,10 +35,13 @@ import {
 } from '../../shared/tripSchedule';
 import {
   buildWhatsAppUrl,
+  formatFrenchTripTitle,
   formatMad,
+  getMobileTripDetailTitleClasses,
   pushRecentlyViewedTrip,
   updatePageSeo,
 } from '../utils/format';
+import { useIsMobileViewport } from '../utils/useIsMobileViewport';
 
 interface TripDetailPageProps {
   slug: string;
@@ -67,6 +70,7 @@ export function TripDetailPage({
   const [cancellationOpen, setCancellationOpen] = useState(false);
   const [bookingOpen, setBookingOpen] = useState(false);
   const [showAllDates, setShowAllDates] = useState(false);
+  const isMobile = useIsMobileViewport();
 
   useEffect(() => {
     let active = true;
@@ -411,8 +415,10 @@ export function TripDetailPage({
                   <p className="text-xs font-bold text-[#2C6289]">{trip.category_title}</p>
                 )}
 
-                <h1 className="font-display font-extrabold text-[22px] sm:text-4xl leading-snug sm:leading-tight text-slate-900 [text-wrap:balance]">
-                  {trip.title}
+                <h1
+                  className={`font-display font-extrabold w-full ${getMobileTripDetailTitleClasses(trip.title)} max-md:tracking-[-0.018em] max-md:break-normal max-md:[hyphens:none] max-md:[overflow-wrap:normal] md:text-4xl md:leading-tight md:tracking-normal text-slate-900`}
+                >
+                  {isMobile ? formatFrenchTripTitle(trip.title) : trip.title}
                 </h1>
               </div>
 

@@ -14,7 +14,8 @@ import {
 import { FR_LOCALE } from '../i18n/fr';
 import type { SiteSettings, TripSummary } from '../types/travel';
 import { OFFICIAL_BOOKING_WHATSAPP } from '../../shared/defaults';
-import { buildWhatsAppUrl, formatMad } from '../utils/format';
+import { buildWhatsAppUrl, formatFrenchTripTitle, formatMad } from '../utils/format';
+import { useIsMobileViewport } from '../utils/useIsMobileViewport';
 import { SafeImage } from './SafeImage';
 
 interface CardNavProps {
@@ -34,6 +35,7 @@ function formatCompactDepartureCities(raw?: string): string {
 }
 
 export function FeaturedTripCompactCard({ trip, onOpenTrip }: CardNavProps) {
+  const isMobile = useIsMobileViewport();
   const compactCities = formatCompactDepartureCities(trip.departure_cities);
 
   return (
@@ -53,8 +55,8 @@ export function FeaturedTripCompactCard({ trip, onOpenTrip }: CardNavProps) {
       </div>
 
       <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col">
-        <h3 className="font-display font-bold text-[13.5px] sm:text-[15px] leading-[1.28] text-[#0B172A] min-h-[2.56em] group-hover:text-[#2C6289] transition-colors">
-          {trip.title}
+        <h3 className="font-display font-bold text-[13.5px] sm:text-[15px] leading-[1.28] max-md:text-[clamp(0.8125rem,3.45vw,0.9375rem)] max-md:leading-[1.3] max-md:tracking-[-0.015em] max-md:break-normal max-md:[hyphens:none] max-md:[overflow-wrap:normal] max-md:[text-wrap:balance] text-[#0B172A] min-h-[2.56em] group-hover:text-[#2C6289] transition-colors">
+          {isMobile ? formatFrenchTripTitle(trip.title) : trip.title}
         </h3>
 
         <div className="mt-1.5 sm:mt-2 space-y-1 text-[11px] sm:text-[12px] text-slate-600 leading-[1.3]">
@@ -97,6 +99,7 @@ export function FeaturedTripCompactCard({ trip, onOpenTrip }: CardNavProps) {
 }
 
 export function StandardTripCard({ trip, onOpenTrip }: CardNavProps) {
+  const isMobile = useIsMobileViewport();
   const discount =
     trip.old_price && trip.old_price > trip.base_price
       ? trip.old_price - trip.base_price
@@ -154,8 +157,8 @@ export function StandardTripCard({ trip, onOpenTrip }: CardNavProps) {
             <span className="truncate">{routePreview}</span>
           </div>
 
-          <h3 className="font-display font-bold text-[15px] sm:text-[15.5px] lg:text-[16px] leading-[1.32] text-[#0B172A] min-h-[2.64em] group-hover:text-[#2C6289] transition-colors">
-            {trip.title}
+          <h3 className="font-display font-bold text-[15px] sm:text-[15.5px] lg:text-[16px] leading-[1.32] max-md:text-[clamp(0.9375rem,3.9vw,1rem)] max-md:leading-[1.32] max-md:tracking-[-0.015em] max-md:break-normal max-md:[hyphens:none] max-md:[overflow-wrap:normal] max-md:[text-wrap:balance] text-[#0B172A] min-h-[2.64em] group-hover:text-[#2C6289] transition-colors">
+            {isMobile ? formatFrenchTripTitle(trip.title) : trip.title}
           </h3>
 
           <div className="mt-2.5 flex items-center gap-1.5 text-[12px] text-slate-600">
@@ -213,6 +216,7 @@ export function DetailedSimilarTripCard({
   onOpenTrip,
   onRequestBooking,
 }: DetailedCardProps) {
+  const isMobile = useIsMobileViewport();
   const discount =
     trip.old_price && trip.old_price > trip.base_price
       ? trip.old_price - trip.base_price
@@ -277,9 +281,9 @@ export function DetailedSimilarTripCard({
 
           <h3
             onClick={() => onOpenTrip(trip.slug)}
-            className="cursor-pointer font-display font-bold text-[16px] leading-snug text-slate-900 hover:text-[#2C6289] transition-colors"
+            className="cursor-pointer font-display font-bold text-[16px] leading-snug max-md:text-[clamp(0.9375rem,3.9vw,1rem)] max-md:leading-[1.3] max-md:tracking-[-0.015em] max-md:break-normal max-md:[hyphens:none] max-md:[overflow-wrap:normal] max-md:[text-wrap:balance] text-slate-900 hover:text-[#2C6289] transition-colors"
           >
-            {trip.title}
+            {isMobile ? formatFrenchTripTitle(trip.title) : trip.title}
           </h3>
 
           {(trip.primary_departure_label.trim() || trip.participants_range.trim()) && (
