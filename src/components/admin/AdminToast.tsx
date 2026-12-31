@@ -58,9 +58,11 @@ export function useAdminToasts() {
 
   const showToast = useCallback<ShowAdminToastFn>(
     (message, type = 'success', detail) => {
-      const cleanMessage = message.trim();
+      const cleanMessage =
+        typeof message === 'string' ? message.trim() : String(message ?? '').trim();
       if (!cleanMessage) return;
-      const cleanDetail = detail?.trim() || undefined;
+      const cleanDetail =
+        typeof detail === 'string' && detail.trim() ? detail.trim() : undefined;
       const durationMs = type === 'error' ? 5800 : 3600;
 
       setToasts((prev) => {

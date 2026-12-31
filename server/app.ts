@@ -380,9 +380,25 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/avif']);
-    if (allowed.has(file.mimetype)) {
+    const mime = (file.mimetype || '').toLowerCase().trim();
+    const extMatch = (file.originalname || '').toLowerCase().match(/\.[a-z0-9]+$/);
+    const ext = extMatch ? extMatch[0] : '';
+    const allowedMime = new Set([
+      'image/jpeg',
+      'image/jpg',
+      'image/pjpeg',
+      'image/png',
+      'image/x-png',
+      'image/webp',
+      'image/avif',
+    ]);
+    const allowedExt = new Set(['.jpg', '.jpeg', '.png', '.webp', '.avif']);
+    if (allowedMime.has(mime)) {
       cb(null, true);
+    } else if ((!mime || mime === 'application/octet-stream') && allowedExt.has(ext)) {
+      cb(null, true);
+    } else if (mime === 'image/heic' || mime === 'image/heif' || ext === '.heic' || ext === '.heif') {
+      cb(new Error("Format d'image non supporté (HEIC). Veuillez convertir la photo en JPG, PNG, WebP ou AVIF."));
     } else {
       cb(new Error("Format d'image non supporté. Utilisez JPG, PNG, WebP ou AVIF."));
     }
@@ -1120,6 +1136,12 @@ app.use(
       if (err.code === 'LIMIT_FILE_SIZE') {
         res.status(413).json({
           error: "L'image dépasse la taille maximale autorisée (10 Mo par fichier).",
+        });
+        return;
+      }
+      if (err.code === 'LIMIT_FILE_COUNT') {
+        res.status(400).json({
+          error: 'Trop de fichiers envoyés simultanément (maximum 10 par lot).',
         });
         return;
       }

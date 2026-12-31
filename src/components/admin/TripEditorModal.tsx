@@ -72,6 +72,12 @@ import {
 import { SafeImage } from '../SafeImage';
 import { useIsMobileViewport } from '../../utils/useIsMobileViewport';
 import { formatMad } from '../../utils/format';
+import {
+  prepareMobileImageFile,
+  uploadSingleTripImageFile,
+  type MobileUploadFailure,
+  type MobileUploadProgress,
+} from '../../utils/mobileImageOptimizer';
 import type { ShowAdminToastFn } from './AdminToast';
 import type {
   TripBlockType,
@@ -298,6 +304,12 @@ export function TripEditorModal({
   const [replacingImageIdx, setReplacingImageIdx] = useState<number | null>(null);
   const replaceTargetIdxRef = useRef<number | null>(null);
   const replaceFileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadAbortRef = useRef<AbortController | null>(null);
+  const isMountedRef = useRef<boolean>(true);
+  const [mobileUploadProgress, setMobileUploadProgress] =
+    useState<MobileUploadProgress | null>(null);
+  const [mobileUploadFailures, setMobileUploadFailures] = useState<MobileUploadFailure[]>([]);
   const [previewImage, setPreviewImage] = useState<TripImage | null>(null);
 
   // Blocs de contenu : glisser-déposer
@@ -311,7 +323,11 @@ export function TripEditorModal({
   const [errorMsg, setErrorMsg] = useState('');
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
+      uploadAbortRef.current?.abort();
+      uploadAbortRef.current = null;
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current);
       }
@@ -410,6 +426,10 @@ export function TripEditorModal({
     setSaveState('idle');
     setPreviewImage(null);
     setReplacingImageIdx(null);
+    uploadAbortRef.current?.abort();
+    uploadAbortRef.current = null;
+    setMobileUploadProgress(null);
+    setMobileUploadFailures([]);
     setDraggingImageIdx(null);
     setDragOverImageIdx(null);
     setDraggingBlockIdx(null);
@@ -668,9 +688,143 @@ export function TripEditorModal({
 
   if (!isOpen) return null;
 
+  const runMobileUploadQueue = async (filesToUpload: File[]) => {
+    if (filesToUpload.length === 0) return;
+
+    uploadAbortRef.current?.abort();
+    const controller = new AbortController();
+    uploadAbortRef.current = controller;
+
+    setUploading(true);
+    setErrorMsg('');
+    setMobileUploadFailures([]);
+
+    let successCount = 0;
+    const failures: MobileUploadFailure[] = [];
+
+    try {
+      for (let i = 0; i < filesToUpload.length; i += 1) {
+        if (controller.signal.aborted || !isMountedRef.current) break;
+
+        const rawFile = filesToUpload[i];
+        const safeName = rawFile?.name || `photo-${i + 1}`;
+        const basePercent = Math.round((i / filesToUpload.length) * 100);
+
+        setMobileUploadProgress({
+          current: i + 1,
+          total: filesToUpload.length,
+          fileName: safeName,
+          phase: 'preparing',
+          percent: Math.max(4, basePercent),
+        });
+
+        try {
+          // 1. Redimensionnement / compression sécurisée côté mobile (libération mémoire immédiate)
+          const preparedFile = await prepareMobileImageFile(rawFile);
+          if (controller.signal.aborted || !isMountedRef.current) break;
+
+          const midPercent = Math.round(((i + 0.45) / filesToUpload.length) * 100);
+          setMobileUploadProgress({
+            current: i + 1,
+            total: filesToUpload.length,
+            fileName: safeName,
+            phase: 'uploading',
+            percent: Math.max(10, midPercent),
+          });
+
+          // 2. Envoi unitaire vers le pipeline serveur WebP multi-tailles + Supabase Storage
+          const uploaded = await uploadSingleTripImageFile({
+            file: preparedFile,
+            adminToken,
+            signal: controller.signal,
+          });
+
+          if (!isMountedRef.current) break;
+
+          setImages((prev) => {
+            const hasPrimary = prev.some((im) => im.is_primary);
+            return [
+              ...prev,
+              {
+                ...uploaded,
+                is_primary: !hasPrimary,
+                sort_order: prev.length,
+              },
+            ];
+          });
+          successCount += 1;
+        } catch (err) {
+          if (controller.signal.aborted || !isMountedRef.current) break;
+          const reason =
+            err instanceof Error && err.message
+              ? err.message
+              : "Impossible d'importer cette image.";
+          failures.push({
+            id: `${Date.now()}-${i}-${safeName}`,
+            file: rawFile,
+            fileName: safeName,
+            reason,
+          });
+        } finally {
+          // Céder la main au thread UI/GC entre chaque image volumineuse
+          await new Promise((resolve) => window.setTimeout(resolve, 16));
+        }
+      }
+
+      if (!isMountedRef.current) return;
+
+      if (failures.length > 0) {
+        setMobileUploadFailures(failures);
+        const firstReason = failures[0].reason;
+        const summary =
+          failures.length === 1
+            ? `1 image n'a pas pu être importée : ${firstReason}`
+            : `${failures.length} images n'ont pas pu être importées.`;
+        setErrorMsg(summary);
+        onNotify?.(summary, 'error');
+      }
+
+      if (successCount > 0) {
+        onNotify?.(
+          successCount > 1
+            ? `${successCount} images importées avec succès !`
+            : 'Image importée avec succès !',
+          'success'
+        );
+      }
+    } finally {
+      if (uploadAbortRef.current === controller) {
+        uploadAbortRef.current = null;
+      }
+      if (isMountedRef.current) {
+        setMobileUploadProgress(null);
+        setUploading(false);
+      }
+    }
+  };
+
+  const handleRetryFailedMobileUploads = () => {
+    if (uploading || mobileUploadFailures.length === 0) return;
+    const filesToRetry = mobileUploadFailures.map((item) => item.file);
+    void runMobileUploadQueue(filesToRetry);
+  };
+
   const handleUploadImages = async (e: ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files ? Array.from(e.target.files) : [];
+    const inputEl = e.currentTarget;
+    const files = inputEl?.files ? Array.from(inputEl.files) : [];
+    // Réinitialiser la valeur immédiatement après copie pour éviter les crashs post-await sur mobile
+    try {
+      if (inputEl) inputEl.value = '';
+    } catch {
+      // Ignore reset errors
+    }
     if (files.length === 0) return;
+
+    if (isMobile) {
+      await runMobileUploadQueue(files);
+      return;
+    }
+
     setUploading(true);
     setErrorMsg('');
     try {
@@ -687,21 +841,25 @@ export function TripEditorModal({
           headers: { Authorization: `Bearer ${adminToken}` },
           body: fd,
         });
-        let data: { error?: string; images?: TripImage[] } = {};
+        let data: { error?: string; images?: TripImage[] } | null = null;
         try {
-          data = await res.json();
+          const parsed = await res.json();
+          data =
+            parsed && typeof parsed === 'object'
+              ? (parsed as { error?: string; images?: TripImage[] })
+              : null;
         } catch {
-          // Ignore parse error
+          data = null;
         }
         if (!res.ok) {
           const uploadErr =
-            data.error ||
+            (data && typeof data.error === 'string' && data.error) ||
             `Échec du téléversement du lot (${chunk.map((f) => f.name).join(', ')}).`;
           setErrorMsg(uploadErr);
           onNotify?.(uploadErr, 'error');
           break;
         }
-        if (Array.isArray(data.images)) {
+        if (data && Array.isArray(data.images)) {
           collected.push(...data.images);
         }
       }
@@ -728,7 +886,6 @@ export function TripEditorModal({
       onNotify?.(netErr, 'error');
     } finally {
       setUploading(false);
-      e.target.value = '';
     }
   };
 
@@ -741,35 +898,57 @@ export function TripEditorModal({
   };
 
   const handleReplaceImageFile = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const inputEl = e.currentTarget;
+    const file = inputEl?.files?.[0] ?? null;
     const targetIdx = replaceTargetIdxRef.current;
-    e.target.value = '';
+    try {
+      if (inputEl) inputEl.value = '';
+    } catch {
+      // Ignore reset errors
+    }
     replaceTargetIdxRef.current = null;
     if (!file || targetIdx === null) return;
 
     setReplacingImageIdx(targetIdx);
     setErrorMsg('');
     try {
-      const fd = new FormData();
-      fd.append('files', file);
-      const res = await fetch('/api/admin/upload', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${adminToken}` },
-        body: fd,
-      });
-      let data: { error?: string; images?: TripImage[] } = {};
-      try {
-        data = await res.json();
-      } catch {
-        // Ignore parse error
+      let uploaded: TripImage;
+      if (isMobile) {
+        const preparedFile = await prepareMobileImageFile(file);
+        uploaded = await uploadSingleTripImageFile({
+          file: preparedFile,
+          adminToken,
+        });
+      } else {
+        const fd = new FormData();
+        fd.append('files', file);
+        const res = await fetch('/api/admin/upload', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${adminToken}` },
+          body: fd,
+        });
+        let data: { error?: string; images?: TripImage[] } | null = null;
+        try {
+          const parsed = await res.json();
+          data =
+            parsed && typeof parsed === 'object'
+              ? (parsed as { error?: string; images?: TripImage[] })
+              : null;
+        } catch {
+          data = null;
+        }
+        if (!res.ok || !data || !Array.isArray(data.images) || !data.images[0]) {
+          const uploadErr =
+            (data && typeof data.error === 'string' && data.error) ||
+            "Impossible de remplacer l'image.";
+          setErrorMsg(uploadErr);
+          onNotify?.(uploadErr, 'error');
+          return;
+        }
+        uploaded = data.images[0];
       }
-      if (!res.ok || !Array.isArray(data.images) || !data.images[0]) {
-        const uploadErr = data.error || "Impossible de remplacer l'image.";
-        setErrorMsg(uploadErr);
-        onNotify?.(uploadErr, 'error');
-        return;
-      }
-      const uploaded = data.images[0];
+
+      if (!isMountedRef.current) return;
       setImages((prev) =>
         prev.map((img, i) =>
           i === targetIdx
@@ -783,12 +962,18 @@ export function TripEditorModal({
         )
       );
       onNotify?.('Image remplacée avec succès !', 'success');
-    } catch {
-      const netErr = "Erreur réseau lors du remplacement de l'image.";
-      setErrorMsg(netErr);
-      onNotify?.(netErr, 'error');
+    } catch (err) {
+      if (!isMountedRef.current) return;
+      const errMsg =
+        err instanceof Error && err.message
+          ? err.message
+          : "Erreur réseau lors du remplacement de l'image.";
+      setErrorMsg(errMsg);
+      onNotify?.(errMsg, 'error');
     } finally {
-      setReplacingImageIdx(null);
+      if (isMountedRef.current) {
+        setReplacingImageIdx(null);
+      }
     }
   };
 
@@ -2390,30 +2575,137 @@ export function TripEditorModal({
                           Téléverser des photos (WebP multi-tailles)
                         </p>
                         <p className="text-[11px] md:text-xs text-slate-500">
-                          JPG, PNG, WebP, AVIF (max 10 Mo). Glissez la poignée pour réorganiser.
+                          {isMobile
+                            ? 'JPG, PNG, WebP, AVIF. Optimisation automatique avant envoi.'
+                            : 'JPG, PNG, WebP, AVIF (max 10 Mo). Glissez la poignée pour réorganiser.'}
                         </p>
                       </div>
-                      <label
-                        className={`${
-                          isMobile ? 'w-full min-h-[42px] justify-center' : ''
-                        } cursor-pointer px-4 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] active:bg-[#1e435f] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0`}
-                      >
-                        {uploading ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <ImagePlus className="w-4 h-4" />
-                        )}
-                        <span>{uploading ? 'Optimisation...' : 'Choisir des images'}</span>
-                        <input
-                          type="file"
-                          multiple
-                          accept="image/jpeg,image/png,image/webp,image/avif"
-                          disabled={uploading}
-                          onChange={handleUploadImages}
-                          className="sr-only"
-                        />
-                      </label>
+                      {isMobile ? (
+                        <>
+                          <input
+                            ref={uploadInputRef}
+                            type="file"
+                            multiple
+                            accept="image/jpeg,image/png,image/webp,image/avif"
+                            onChange={handleUploadImages}
+                            className="hidden"
+                          />
+                          <button
+                            type="button"
+                            disabled={uploading}
+                            onClick={() => uploadInputRef.current?.click()}
+                            className="w-full min-h-[42px] justify-center cursor-pointer px-4 py-2 rounded-xl bg-[#2C6289] active:bg-[#1e435f] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0 disabled:opacity-70"
+                          >
+                            {uploading ? (
+                              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                            ) : (
+                              <ImagePlus className="w-4 h-4 shrink-0" />
+                            )}
+                            <span>
+                              {uploading && mobileUploadProgress
+                                ? `${mobileUploadProgress.phase === 'preparing' ? 'Optimisation' : 'Envoi'} ${mobileUploadProgress.current}/${mobileUploadProgress.total}...`
+                                : uploading
+                                  ? 'Optimisation...'
+                                  : 'Choisir des images'}
+                            </span>
+                          </button>
+                        </>
+                      ) : (
+                        <label className="cursor-pointer px-4 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] active:bg-[#1e435f] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0">
+                          {uploading ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <ImagePlus className="w-4 h-4" />
+                          )}
+                          <span>{uploading ? 'Optimisation...' : 'Choisir des images'}</span>
+                          <input
+                            type="file"
+                            multiple
+                            accept="image/jpeg,image/png,image/webp,image/avif"
+                            disabled={uploading}
+                            onChange={handleUploadImages}
+                            className="sr-only"
+                          />
+                        </label>
+                      )}
                     </div>
+
+                    {isMobile && mobileUploadProgress && (
+                      <div
+                        className="rounded-xl border border-[#2C6289]/25 bg-[#EDF3F7]/70 p-3 space-y-2"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold text-[#234F6F]">
+                          <span className="truncate min-w-0">
+                            {mobileUploadProgress.phase === 'preparing'
+                              ? 'Optimisation en cours'
+                              : 'Importation en cours'}{' '}
+                            ({mobileUploadProgress.current}/{mobileUploadProgress.total})
+                          </span>
+                          <span className="tabular-nums shrink-0">
+                            {mobileUploadProgress.percent}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-white overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[#2C6289] transition-all duration-300"
+                            style={{ width: `${Math.min(100, Math.max(5, mobileUploadProgress.percent))}%` }}
+                          />
+                        </div>
+                        <p className="text-[11px] text-slate-600 truncate">
+                          {mobileUploadProgress.fileName}
+                        </p>
+                      </div>
+                    )}
+
+                    {isMobile && mobileUploadFailures.length > 0 && (
+                      <div
+                        className="rounded-xl border border-red-200 bg-red-50/90 p-3 space-y-2"
+                        role="alert"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2 min-w-0">
+                            <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                            <div className="min-w-0 space-y-1">
+                              <p className="text-[12px] font-semibold text-red-900">
+                                {mobileUploadFailures.length > 1
+                                  ? `${mobileUploadFailures.length} images n'ont pas pu être importées`
+                                  : "L'image n'a pas pu être importée"}
+                              </p>
+                              <ul className="space-y-0.5">
+                                {mobileUploadFailures.map((fail) => (
+                                  <li
+                                    key={fail.id}
+                                    className="text-[11px] text-red-800 leading-snug break-words"
+                                  >
+                                    <span className="font-semibold">{fail.fileName} :</span>{' '}
+                                    {fail.reason}
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setMobileUploadFailures([])}
+                            aria-label="Fermer les erreurs"
+                            className="p-1 rounded-lg text-red-500 active:bg-red-100 shrink-0"
+                          >
+                            <X className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={uploading}
+                          onClick={handleRetryFailedMobileUploads}
+                          className="w-full min-h-[38px] rounded-lg border border-red-200 bg-white active:bg-red-50 text-[12px] font-semibold text-red-700 inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Réessayer</span>
+                        </button>
+                      </div>
+                    )}
 
                     {images.length === 0 ? (
                       <p className="text-center py-6 md:py-8 text-xs md:text-sm text-slate-400">

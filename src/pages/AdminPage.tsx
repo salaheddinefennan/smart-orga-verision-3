@@ -39,6 +39,7 @@ import {
   TeamMemberEditorModal,
   type TeamMemberFormPayload,
 } from '../components/admin/TeamMemberEditorModal';
+import { AdminErrorBoundary } from '../components/admin/AdminErrorBoundary';
 import { TripEditorModal } from '../components/admin/TripEditorModal';
 import { BrandLogo } from '../components/BrandLogo';
 import { SafeImage } from '../components/SafeImage';
@@ -4009,23 +4010,29 @@ export function AdminPage({
         onLogout={handleLogout}
       />
 
-      <TripEditorModal
-        isOpen={!isPreviewLocked && tripEditorOpen}
-        tripId={editingTripId}
-        categories={categories}
-        adminToken={adminToken}
+      <AdminErrorBoundary
+        title="Erreur lors de l'édition du voyage"
+        description="Une erreur est survenue pendant la manipulation du formulaire ou d'une image. Vos données enregistrées sont intactes."
         onClose={() => setTripEditorOpen(false)}
-        onSaved={async (created) => {
-          await loadAdminData(adminToken);
-          await onRefreshBootstrap();
-          showToast(
-            created
-              ? 'Voyage créé avec succès !'
-              : 'Modifications enregistrées avec succès !'
-          );
-        }}
-        onNotify={showToast}
-      />
+      >
+        <TripEditorModal
+          isOpen={!isPreviewLocked && tripEditorOpen}
+          tripId={editingTripId}
+          categories={categories}
+          adminToken={adminToken}
+          onClose={() => setTripEditorOpen(false)}
+          onSaved={async (created) => {
+            await loadAdminData(adminToken);
+            await onRefreshBootstrap();
+            showToast(
+              created
+                ? 'Voyage créé avec succès !'
+                : 'Modifications enregistrées avec succès !'
+            );
+          }}
+          onNotify={showToast}
+        />
+      </AdminErrorBoundary>
 
       <CustomSectionModal
         isOpen={!isPreviewLocked && customSectionModalOpen}

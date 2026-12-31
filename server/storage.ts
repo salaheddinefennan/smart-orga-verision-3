@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import sharp from 'sharp';
+import sharp, { type OutputInfo } from 'sharp';
 import { getUploadDir } from './db.ts';
 import { getStorageBucketName, getSupabaseAdmin, getSupabaseUrl } from './supabase.ts';
 
@@ -54,6 +54,45 @@ function expandVariantPaths(storagePath: string): string[] {
   return [`${baseKey}_thumb.webp`, `${baseKey}_card.webp`, `${baseKey}_large.webp`];
 }
 
+const MAX_INPUT_PIXELS = 120_000_000;
+const MAX_BASE_WIDTH = 1440;
+
+function formatSharpError(err: unknown, originalName: string): Error {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+  const lower = raw.toLowerCase();
+  const ext = path.extname(originalName || '').toLowerCase();
+
+  if (lower.includes('pixel limit') || lower.includes('exceeds pixel limit')) {
+    return new Error(
+      `Résolution d'image trop élevée (${originalName}). Veuillez réduire la photo avant de l'importer.`
+    );
+  }
+  if (
+    ext === '.heic' ||
+    ext === '.heif' ||
+    lower.includes('hevc') ||
+    lower.includes('heic') ||
+    lower.includes('unsupported image format')
+  ) {
+    return new Error(
+      `Format non supporté (${originalName}). Veuillez utiliser JPG, PNG, WebP ou AVIF.`
+    );
+  }
+  if (lower.includes('corrupt') || lower.includes('premature end') || lower.includes('bad seek')) {
+    return new Error(
+      `Fichier image invalide ou endommagé (${originalName}).`
+    );
+  }
+  if (err instanceof Error && err.message.startsWith("Échec de l'envoi")) {
+    return err;
+  }
+  return new Error(
+    err instanceof Error && err.message
+      ? err.message
+      : `Impossible de traiter l'image (${originalName}).`
+  );
+}
+
 export async function processAndStoreImages(
   files: Array<{ buffer: Buffer; originalname: string }>
 ): Promise<UploadedImageResult[]> {
@@ -61,42 +100,62 @@ export async function processAndStoreImages(
   const bucket = getStorageBucketName();
   const uploadDir = getUploadDir();
   const results: UploadedImageResult[] = [];
+  // Traiter de la plus grande à la plus petite variante afin de libérer la mémoire immédiatement
+  const orderedVariants = [...VARIANTS].sort((a, b) => b.width - a.width);
 
   for (const file of files) {
     const id = crypto.randomBytes(8).toString('hex');
     const baseName = `${Date.now()}_${id}`;
     const uploadedPaths: string[] = [];
+    let masterRaw: { data: Buffer; info: OutputInfo } | null = null;
 
     try {
-      const variantResults = await Promise.all(
-        VARIANTS.map(async (v) => {
-          const filename = `${baseName}_${v.suffix}.webp`;
-          const webpBuffer = await sharp(file.buffer)
-            .rotate()
-            .resize({ width: v.width, withoutEnlargement: true })
-            .webp({ quality: v.quality })
-            .toBuffer();
+      // Un seul décodage + rotation EXIF + plafonnement à 1440px (au lieu de 3 décodages parallèles)
+      masterRaw = await sharp(file.buffer, {
+        limitInputPixels: MAX_INPUT_PIXELS,
+        sequentialRead: true,
+        failOn: 'none',
+      })
+        .rotate()
+        .resize({ width: MAX_BASE_WIDTH, withoutEnlargement: true })
+        .raw()
+        .toBuffer({ resolveWithObject: true });
 
-          if (supabase) {
-            const storagePath = `media/${filename}`;
-            const { error } = await supabase.storage
-              .from(bucket)
-              .upload(storagePath, webpBuffer, {
-                contentType: 'image/webp',
-                cacheControl: '31536000',
-                upsert: false,
-              });
-            if (error) {
-              throw new Error(`Échec de l'envoi vers Supabase Storage (${bucket}) : ${error.message}`);
-            }
-            uploadedPaths.push(storagePath);
-            const { data: pub } = supabase.storage.from(bucket).getPublicUrl(storagePath);
-            if (!pub?.publicUrl) {
-              throw new Error(`URL publique introuvable après l'envoi vers ${bucket}.`);
-            }
-            return { suffix: v.suffix, url: pub.publicUrl };
+      const urlMap: Partial<Record<'thumb' | 'card' | 'large', string>> = {};
+
+      for (const v of orderedVariants) {
+        const filename = `${baseName}_${v.suffix}.webp`;
+        let webpBuffer: Buffer | null = await sharp(masterRaw.data, {
+          raw: {
+            width: masterRaw.info.width,
+            height: masterRaw.info.height,
+            channels: masterRaw.info.channels,
+          },
+          limitInputPixels: MAX_INPUT_PIXELS,
+        })
+          .resize({ width: v.width, withoutEnlargement: true })
+          .webp({ quality: v.quality })
+          .toBuffer();
+
+        if (supabase) {
+          const storagePath = `media/${filename}`;
+          const { error } = await supabase.storage
+            .from(bucket)
+            .upload(storagePath, webpBuffer, {
+              contentType: 'image/webp',
+              cacheControl: '31536000',
+              upsert: false,
+            });
+          if (error) {
+            throw new Error(`Échec de l'envoi vers Supabase Storage (${bucket}) : ${error.message}`);
           }
-
+          uploadedPaths.push(storagePath);
+          const { data: pub } = supabase.storage.from(bucket).getPublicUrl(storagePath);
+          if (!pub?.publicUrl) {
+            throw new Error(`URL publique introuvable après l'envoi vers ${bucket}.`);
+          }
+          urlMap[v.suffix] = pub.publicUrl;
+        } else {
           if (!fs.existsSync(uploadDir)) {
             fs.mkdirSync(uploadDir, { recursive: true });
           }
@@ -105,20 +164,18 @@ export async function processAndStoreImages(
             throw new Error('Chemin de fichier invalide.');
           }
           await fs.promises.writeFile(resolved, webpBuffer);
-          return { suffix: v.suffix, url: `/uploads/${filename}` };
-        })
-      );
+          urlMap[v.suffix] = `/uploads/${filename}`;
+        }
 
-      const urlMap = Object.fromEntries(variantResults.map((r) => [r.suffix, r.url])) as Record<
-        'thumb' | 'card' | 'large',
-        string
-      >;
+        // Libérer explicitement le buffer WebP de la variante avant la suivante
+        webpBuffer = null;
+      }
 
       results.push({
-        url_thumb: urlMap.thumb,
-        url_card: urlMap.card,
-        url_large: urlMap.large,
-        alt_text: path.parse(file.originalname).name.replace(/[-_]+/g, ' '),
+        url_thumb: urlMap.thumb ?? '',
+        url_card: urlMap.card ?? '',
+        url_large: urlMap.large ?? '',
+        alt_text: path.parse(file.originalname || 'photo').name.replace(/[-_]+/g, ' '),
       });
     } catch (err) {
       // Nettoie les variantes déjà téléversées pour ce fichier en cas d'échec partiel
@@ -129,7 +186,9 @@ export async function processAndStoreImages(
           console.warn('[SMART ORGA] Échec du nettoyage partiel Storage :', cleanupErr);
         }
       }
-      throw err;
+      throw formatSharpError(err, file.originalname || 'image');
+    } finally {
+      masterRaw = null;
     }
   }
 
