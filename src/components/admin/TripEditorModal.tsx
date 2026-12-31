@@ -673,16 +673,6 @@ export function TripEditorModal({
   );
   const recurrenceSummary = useMemo(() => formatRecurrenceSummary(recurrenceDays), [recurrenceDays]);
 
-  const handleDestinationChange = (nextDestination: string) => {
-    if (!regionManuallySet) {
-      const suggested = suggestRegionFromDestination(nextDestination);
-      setForm((prev) => ({ ...prev, destination: nextDestination, region: suggested }));
-      setRegionAutoSuggested(Boolean(suggested));
-    } else {
-      setForm((prev) => ({ ...prev, destination: nextDestination }));
-    }
-  };
-
   const handleAddSpecificDate = () => {
     setSpecificDateError('');
     const clean = normalizeIsoDate(specificDateInput);
@@ -1099,10 +1089,9 @@ export function TripEditorModal({
     setSaveState('idle');
 
     const titleTrimmed = form.title.trim();
-    const destinationTrimmed = form.destination.trim();
-    if (!titleTrimmed || !destinationTrimmed) {
+    if (!titleTrimmed) {
       focusSection('general');
-      setErrorMsg('Le nom du voyage et la destination sont obligatoires.');
+      setErrorMsg('Le nom du voyage est obligatoire.');
       setSaveState('error');
       return;
     }
@@ -1245,17 +1234,20 @@ export function TripEditorModal({
       return;
     }
 
+    const cleanItinerarySteps = itinerarySteps.map((s) => s.trim()).filter(Boolean);
+    const derivedDestination = tripId
+      ? form.destination.trim() || cleanItinerarySteps[0] || form.region.trim() || titleTrimmed
+      : cleanItinerarySteps[0] || form.region.trim() || titleTrimmed;
+
     const payload = {
       category_id: form.category_id ? Number(form.category_id) : null,
       title: titleTrimmed,
       slug: form.slug.trim(),
       short_description: descriptionValue,
       full_description: descriptionValue,
-      destination: destinationTrimmed,
+      destination: derivedDestination,
       region: form.region,
-      itinerary_steps: itinerarySteps
-        .map((s) => s.trim())
-        .filter(Boolean),
+      itinerary_steps: cleanItinerarySteps,
       duration_label:
         durationModified || !legacyDurationRaw
           ? formatDurationLabel(durationDays, durationNights)
@@ -1501,7 +1493,7 @@ export function TripEditorModal({
                 <EditorSectionFrame
                   id="general"
                   title="1. Informations & SEO"
-                  subtitle="Titre, destination, durée, groupe, statut et référencement"
+                  subtitle="Titre, région, durée, itinéraire, statut et référencement"
                   isMobile={isMobile}
                   isTabActive={tab === 'general'}
                   isOpen={openSections.general}
@@ -1538,7 +1530,7 @@ export function TripEditorModal({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
                           Catégorie
@@ -1555,18 +1547,6 @@ export function TripEditorModal({
                             </option>
                           ))}
                         </select>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Destination *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={form.destination}
-                          onChange={(e) => handleDestinationChange(e.target.value)}
-                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                        />
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -1591,7 +1571,7 @@ export function TripEditorModal({
                         </select>
                         {regionAutoSuggested && form.region && (
                           <p className="mt-1 text-[11px] text-[#2C6289]">
-                            Suggérée selon la destination
+                            Suggérée selon l&apos;itinéraire
                           </p>
                         )}
                         {!form.region && legacyRegionRaw && (
@@ -1731,6 +1711,11 @@ export function TripEditorModal({
                                     setItinerarySteps((prev) =>
                                       prev.map((item, i) => (i === idx ? val : item))
                                     );
+                                    if (idx === 0 && !regionManuallySet) {
+                                      const suggested = suggestRegionFromDestination(val);
+                                      setForm((prev) => ({ ...prev, region: suggested }));
+                                      setRegionAutoSuggested(Boolean(suggested));
+                                    }
                                   }}
                                   placeholder={
                                     idx === 0
