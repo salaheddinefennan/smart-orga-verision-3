@@ -135,7 +135,6 @@ const EMPTY_FORM = {
   description: '',
   destination: '',
   region: '',
-  itinerary_steps_text: '',
   promo_banner_text: '',
   offer_valid_until: '',
   status: 'draft' as 'draft' | 'published',
@@ -149,6 +148,24 @@ const EMPTY_FORM = {
   cancellation_policy: DEFAULT_CANCELLATION_POLICY,
   program_text: '',
 };
+
+function normalizeInitialItinerarySteps(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [''];
+  const cleaned = raw
+    .filter((entry): entry is string => typeof entry === 'string')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (cleaned.length === 0) return [''];
+  // Compatibilité avec d'éventuelles anciennes valeurs stockées en une seule chaîne séparée par virgules
+  if (cleaned.length === 1 && cleaned[0].includes(',')) {
+    const split = cleaned[0]
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+    return split.length > 0 ? split : [''];
+  }
+  return cleaned;
+}
 
 function reorderList<T>(list: T[], fromIndex: number, toIndex: number): T[] {
   if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) {
@@ -367,6 +384,8 @@ export function TripEditorModal({
   };
 
   const [form, setForm] = useState(EMPTY_FORM);
+  const [itinerarySteps, setItinerarySteps] = useState<string[]>(['']);
+  const itineraryInputRefs = useRef<Array<HTMLInputElement | null>>([]);
   const [images, setImages] = useState<TripImage[]>([]);
   const [packages, setPackages] = useState<EditableTripPackage[]>(() => [
     createNormalDefaultPackage(),
@@ -447,6 +466,7 @@ export function TripEditorModal({
         category_id: categories[0]?.id ?? '',
         cancellation_policy: DEFAULT_CANCELLATION_POLICY,
       });
+      setItinerarySteps(['']);
       setImages([]);
       setDurationDays(DEFAULT_DURATION_DAYS);
       setDurationNights(DEFAULT_DURATION_NIGHTS);
@@ -562,7 +582,6 @@ export function TripEditorModal({
           description: mergedDescription,
           destination: t.destination,
           region: fallbackRegion,
-          itinerary_steps_text: t.itinerary_steps.join(', '),
           promo_banner_text: t.promo_banner_text,
           offer_valid_until: t.offer_valid_until,
           status: t.status,
@@ -577,6 +596,7 @@ export function TripEditorModal({
           program_text: existingProgramText ? t.program_text ?? '' : convertedLegacyText,
         });
 
+        setItinerarySteps(normalizeInitialItinerarySteps(t.itinerary_steps));
         setSelectedDepartureCities(parseDepartureCities(t.departure_cities));
         setShowOtherCityInput(false);
         setOtherCityInput('');
@@ -1233,8 +1253,7 @@ export function TripEditorModal({
       full_description: descriptionValue,
       destination: destinationTrimmed,
       region: form.region,
-      itinerary_steps: form.itinerary_steps_text
-        .split(',')
+      itinerary_steps: itinerarySteps
         .map((s) => s.trim())
         .filter(Boolean),
       duration_label:
@@ -1687,16 +1706,88 @@ export function TripEditorModal({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">
-                          Itinéraire (étapes séparées par virgule)
+                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                          Itinéraire (villes dans l&apos;ordre)
                         </label>
-                        <input
-                          type="text"
-                          value={form.itinerary_steps_text}
-                          onChange={(e) => setForm({ ...form, itinerary_steps_text: e.target.value })}
-                          placeholder="Merzouga, Rissani, Arfoud"
-                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
-                        />
+                        <div className="space-y-2">
+                          {itinerarySteps.map((step, idx) => {
+                            const canRemove = itinerarySteps.length > 1 || Boolean(step.trim());
+                            return (
+                              <div key={idx} className="flex items-center gap-1.5 min-w-0">
+                                <span
+                                  className="w-6 h-6 rounded-full bg-[#EDF3F7] text-[#2C6289] text-[11px] font-bold tabular-nums flex items-center justify-center shrink-0"
+                                  aria-hidden="true"
+                                >
+                                  {idx + 1}
+                                </span>
+                                <input
+                                  ref={(el) => {
+                                    itineraryInputRefs.current[idx] = el;
+                                  }}
+                                  type="text"
+                                  value={step}
+                                  onChange={(e) => {
+                                    const val = e.target.value;
+                                    setItinerarySteps((prev) =>
+                                      prev.map((item, i) => (i === idx ? val : item))
+                                    );
+                                  }}
+                                  placeholder={
+                                    idx === 0
+                                      ? 'Ville 1 (ex : Merzouga)'
+                                      : idx === 1
+                                        ? 'Ville 2 (ex : Rissani)'
+                                        : `Ville ${idx + 1}`
+                                  }
+                                  aria-label={`Étape ${idx + 1} de l'itinéraire`}
+                                  className="flex-1 min-w-0 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm focus:border-[#2C6289] focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const insertAt = idx + 1;
+                                    setItinerarySteps((prev) => {
+                                      const next = [...prev];
+                                      next.splice(insertAt, 0, '');
+                                      return next;
+                                    });
+                                    window.setTimeout(() => {
+                                      itineraryInputRefs.current[insertAt]?.focus();
+                                    }, 20);
+                                  }}
+                                  aria-label={`Ajouter une ville après l'étape ${idx + 1}`}
+                                  title="Ajouter une ville"
+                                  className="w-9 h-9 max-md:w-10 max-md:h-[42px] rounded-xl border border-[#2C6289]/30 bg-[#EDF3F7] text-[#2C6289] hover:bg-[#dfe9f1] active:bg-[#d2e1ed] flex items-center justify-center shrink-0 transition-colors"
+                                >
+                                  <Plus className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={!canRemove}
+                                  onClick={() => {
+                                    setItinerarySteps((prev) => {
+                                      if (prev.length <= 1) return [''];
+                                      return prev.filter((_, i) => i !== idx);
+                                    });
+                                  }}
+                                  aria-label={
+                                    itinerarySteps.length > 1
+                                      ? `Supprimer l'étape ${idx + 1}`
+                                      : "Effacer l'étape 1"
+                                  }
+                                  title={
+                                    itinerarySteps.length > 1
+                                      ? 'Supprimer cette ville'
+                                      : 'Effacer cette ville'
+                                  }
+                                  className="w-9 h-9 max-md:w-10 max-md:h-[42px] rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:border-red-200 hover:bg-red-50 active:bg-red-50 active:text-red-600 flex items-center justify-center shrink-0 transition-colors disabled:opacity-35 disabled:pointer-events-none"
+                                >
+                                  <Minus className="w-4 h-4" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
                       </div>
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">
