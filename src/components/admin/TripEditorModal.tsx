@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from 'react';
 import {
   AlertTriangle,
   ArrowDown,
@@ -6,10 +15,20 @@ import {
   ArrowUp,
   Calendar,
   Check,
+  CheckCircle2,
   ChevronDown,
+  Eye,
+  EyeOff,
+  FileText,
+  GripVertical,
+  Image as ImageIcon,
   ImagePlus,
+  Info,
+  List,
+  Loader2,
   Minus,
   Plus,
+  RefreshCw,
   Star,
   Trash2,
   X,
@@ -52,6 +71,7 @@ import {
 } from '../../../shared/tripForm';
 import { SafeImage } from '../SafeImage';
 import { useIsMobileViewport } from '../../utils/useIsMobileViewport';
+import { formatMad } from '../../utils/format';
 import type { ShowAdminToastFn } from './AdminToast';
 import type {
   TripBlockType,
@@ -124,6 +144,39 @@ const EMPTY_FORM = {
   program_text: '',
 };
 
+function reorderList<T>(list: T[], fromIndex: number, toIndex: number): T[] {
+  if (fromIndex === toIndex || fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) {
+    return list;
+  }
+  const next = [...list];
+  const [moved] = next.splice(fromIndex, 1);
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
+function getBlockTypeLabel(blockType: TripBlockType): string {
+  switch (blockType) {
+    case 'text':
+      return 'Bloc texte';
+    case 'info':
+      return 'Infos';
+    case 'image_text':
+      return 'Image + Texte';
+    case 'highlights':
+      return 'Points forts';
+    default:
+      return blockType;
+  }
+}
+
+function formatPackagePrice(price: string | number): string {
+  const raw = String(price ?? '').trim();
+  if (raw === '') return 'Prix à définir';
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0) return 'Prix invalide';
+  return `${formatMad(num)} MAD`;
+}
+
 function EditorSectionFrame({
   id,
   title,
@@ -155,33 +208,33 @@ function EditorSectionFrame({
     <section
       ref={sectionRef}
       id={`trip-editor-section-${id}`}
-      className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)] scroll-mt-3"
+      className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-[0_1px_2px_rgba(15,23,42,0.03)] scroll-mt-2"
     >
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={isOpen}
-        className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left bg-white active:bg-slate-50"
+        className="w-full min-h-[50px] px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-left bg-white active:bg-slate-50"
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 min-w-0">
-            <h3 className="font-display font-bold text-[14.5px] text-slate-900 truncate">
+            <h3 className="font-display font-bold text-[14px] leading-tight text-slate-900 truncate">
               {title}
             </h3>
             {badge !== undefined && (
-              <span className="shrink-0 px-2 py-0.5 rounded-full bg-[#EDF3F7] text-[#2C6289] text-[11px] font-bold tabular-nums">
+              <span className="shrink-0 px-1.5 py-0.5 rounded-full bg-[#EDF3F7] text-[#2C6289] text-[10.5px] font-bold tabular-nums leading-none">
                 {badge}
               </span>
             )}
           </div>
           {subtitle && (
-            <p className="text-[11.5px] text-slate-500 truncate mt-0.5">
+            <p className="text-[11px] text-slate-500 truncate mt-0.5 leading-snug">
               {subtitle}
             </p>
           )}
         </div>
         <ChevronDown
-          className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-200 ${
+          className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
             isOpen ? 'rotate-180 text-[#2C6289]' : ''
           }`}
         />
@@ -189,7 +242,7 @@ function EditorSectionFrame({
       <div
         className={
           isOpen
-            ? 'px-3.5 py-4 border-t border-slate-100 max-md:[&_input:not([type=checkbox]):not([type=radio]):not([type=file])]:text-base max-md:[&_input:not([type=checkbox]):not([type=radio]):not([type=file])]:min-h-[44px] max-md:[&_select]:text-base max-md:[&_select]:min-h-[44px] max-md:[&_textarea]:text-base'
+            ? 'px-3 py-3 border-t border-slate-100 max-md:[&_input:not([type=checkbox]):not([type=radio]):not([type=file])]:text-base max-md:[&_input:not([type=checkbox]):not([type=radio]):not([type=file])]:min-h-[42px] max-md:[&_select]:text-base max-md:[&_select]:min-h-[42px] max-md:[&_textarea]:text-base'
             : 'hidden'
         }
       >
@@ -207,6 +260,14 @@ const DEFAULT_MOBILE_SECTIONS: Record<EditorTab, boolean> = {
   blocks: false,
 };
 
+const MOBILE_NAV_TABS: Array<{ id: EditorTab; label: string }> = [
+  { id: 'general', label: 'Infos' },
+  { id: 'packages', label: 'Formules' },
+  { id: 'gallery', label: 'Galerie' },
+  { id: 'program', label: 'Programme' },
+  { id: 'blocks', label: 'Blocs de contenu' },
+];
+
 export function TripEditorModal({
   isOpen,
   tripId,
@@ -221,17 +282,51 @@ export function TripEditorModal({
   const [openSections, setOpenSections] = useState<Record<EditorTab, boolean>>(
     DEFAULT_MOBILE_SECTIONS
   );
+  const [expandedPackageIdx, setExpandedPackageIdx] = useState<number | null>(null);
+  const [expandedBlockIdx, setExpandedBlockIdx] = useState<number | null>(null);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
+  const closeTimerRef = useRef<number | null>(null);
+
   const sectionRefs = useRef<Partial<Record<EditorTab, HTMLElement | null>>>({});
+  const tabButtonRefs = useRef<Partial<Record<EditorTab, HTMLButtonElement | null>>>({});
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  // Galerie photos : glisser-déposer, remplacement individuel & aperçu plein écran
+  const [draggingImageIdx, setDraggingImageIdx] = useState<number | null>(null);
+  const [dragOverImageIdx, setDragOverImageIdx] = useState<number | null>(null);
+  const touchDragImageRef = useRef<number | null>(null);
+  const [replacingImageIdx, setReplacingImageIdx] = useState<number | null>(null);
+  const replaceTargetIdxRef = useRef<number | null>(null);
+  const replaceFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [previewImage, setPreviewImage] = useState<TripImage | null>(null);
+
+  // Blocs de contenu : glisser-déposer
+  const [draggingBlockIdx, setDraggingBlockIdx] = useState<number | null>(null);
+  const [dragOverBlockIdx, setDragOverBlockIdx] = useState<number | null>(null);
+  const touchDragBlockRef = useRef<number | null>(null);
+
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
+
   const focusSection = (target: EditorTab) => {
     setTab(target);
     if (isMobile) {
       setOpenSections((prev) => ({ ...prev, [target]: true }));
+      tabButtonRefs.current[target]?.scrollIntoView({
+        behavior: 'smooth',
+        inline: 'center',
+        block: 'nearest',
+      });
       window.setTimeout(() => {
         sectionRefs.current[target]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }, 60);
@@ -241,7 +336,16 @@ export function TripEditorModal({
   const toggleMobileSection = (target: EditorTab) => {
     setOpenSections((prev) => {
       const nextOpen = !prev[target];
-      if (nextOpen) setTab(target);
+      if (nextOpen) {
+        setTab(target);
+        window.setTimeout(() => {
+          tabButtonRefs.current[target]?.scrollIntoView({
+            behavior: 'smooth',
+            inline: 'center',
+            block: 'nearest',
+          });
+        }, 40);
+      }
       return { ...prev, [target]: nextOpen };
     });
   };
@@ -295,8 +399,21 @@ export function TripEditorModal({
 
   useEffect(() => {
     if (!isOpen) return;
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
     setTab('general');
     setOpenSections(DEFAULT_MOBILE_SECTIONS);
+    setExpandedPackageIdx(null);
+    setExpandedBlockIdx(null);
+    setSaveState('idle');
+    setPreviewImage(null);
+    setReplacingImageIdx(null);
+    setDraggingImageIdx(null);
+    setDragOverImageIdx(null);
+    setDraggingBlockIdx(null);
+    setDragOverBlockIdx(null);
     setErrorMsg('');
     setSpecificDateInput('');
     setSpecificDateError('');
@@ -623,15 +740,165 @@ export function TripEditorModal({
     return next;
   };
 
+  const handleReplaceImageFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetIdx = replaceTargetIdxRef.current;
+    e.target.value = '';
+    replaceTargetIdxRef.current = null;
+    if (!file || targetIdx === null) return;
+
+    setReplacingImageIdx(targetIdx);
+    setErrorMsg('');
+    try {
+      const fd = new FormData();
+      fd.append('files', file);
+      const res = await fetch('/api/admin/upload', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${adminToken}` },
+        body: fd,
+      });
+      let data: { error?: string; images?: TripImage[] } = {};
+      try {
+        data = await res.json();
+      } catch {
+        // Ignore parse error
+      }
+      if (!res.ok || !Array.isArray(data.images) || !data.images[0]) {
+        const uploadErr = data.error || "Impossible de remplacer l'image.";
+        setErrorMsg(uploadErr);
+        onNotify?.(uploadErr, 'error');
+        return;
+      }
+      const uploaded = data.images[0];
+      setImages((prev) =>
+        prev.map((img, i) =>
+          i === targetIdx
+            ? {
+                ...uploaded,
+                alt_text: img.alt_text || uploaded.alt_text,
+                is_primary: img.is_primary,
+                sort_order: img.sort_order,
+              }
+            : img
+        )
+      );
+      onNotify?.('Image remplacée avec succès !', 'success');
+    } catch {
+      const netErr = "Erreur réseau lors du remplacement de l'image.";
+      setErrorMsg(netErr);
+      onNotify?.(netErr, 'error');
+    } finally {
+      setReplacingImageIdx(null);
+    }
+  };
+
+  const handleImagePointerDown = (
+    e: ReactPointerEvent<HTMLButtonElement>,
+    fromIdx: number
+  ) => {
+    e.preventDefault();
+    touchDragImageRef.current = fromIdx;
+    setDraggingImageIdx(fromIdx);
+    setDragOverImageIdx(fromIdx);
+
+    const onMove = (ev: PointerEvent) => {
+      if (touchDragImageRef.current === null) return;
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      const card = el?.closest('[data-gallery-idx]') as HTMLElement | null;
+      if (card) {
+        const overIdx = Number(card.dataset.galleryIdx);
+        if (Number.isInteger(overIdx)) {
+          setDragOverImageIdx(overIdx);
+        }
+      }
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      const startIdx = touchDragImageRef.current;
+      touchDragImageRef.current = null;
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      const card = el?.closest('[data-gallery-idx]') as HTMLElement | null;
+      if (startIdx !== null && card) {
+        const targetIdx = Number(card.dataset.galleryIdx);
+        if (Number.isInteger(targetIdx) && targetIdx !== startIdx) {
+          setImages((prev) => reorderList(prev, startIdx, targetIdx));
+        }
+      }
+      setDraggingImageIdx(null);
+      setDragOverImageIdx(null);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
+  const handleBlockPointerDown = (
+    e: ReactPointerEvent<HTMLButtonElement>,
+    fromIdx: number
+  ) => {
+    e.preventDefault();
+    touchDragBlockRef.current = fromIdx;
+    setDraggingBlockIdx(fromIdx);
+    setDragOverBlockIdx(fromIdx);
+
+    const onMove = (ev: PointerEvent) => {
+      if (touchDragBlockRef.current === null) return;
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      const card = el?.closest('[data-block-idx]') as HTMLElement | null;
+      if (card) {
+        const overIdx = Number(card.dataset.blockIdx);
+        if (Number.isInteger(overIdx)) {
+          setDragOverBlockIdx(overIdx);
+        }
+      }
+    };
+
+    const onUp = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      const startIdx = touchDragBlockRef.current;
+      touchDragBlockRef.current = null;
+      const el = document.elementFromPoint(ev.clientX, ev.clientY);
+      const card = el?.closest('[data-block-idx]') as HTMLElement | null;
+      if (startIdx !== null && card) {
+        const targetIdx = Number(card.dataset.blockIdx);
+        if (Number.isInteger(targetIdx) && targetIdx !== startIdx) {
+          setSections((prev) => reorderList(prev, startIdx, targetIdx));
+          setExpandedBlockIdx((curr) => {
+            if (curr === null) return null;
+            if (curr === startIdx) return targetIdx;
+            if (startIdx < targetIdx && curr > startIdx && curr <= targetIdx) return curr - 1;
+            if (startIdx > targetIdx && curr >= targetIdx && curr < startIdx) return curr + 1;
+            return curr;
+          });
+        }
+      }
+      setDraggingBlockIdx(null);
+      setDragOverBlockIdx(null);
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving || saveState === 'success') return;
     setErrorMsg('');
+    setSaveState('idle');
 
     const titleTrimmed = form.title.trim();
     const destinationTrimmed = form.destination.trim();
     if (!titleTrimmed || !destinationTrimmed) {
       focusSection('general');
       setErrorMsg('Le nom du voyage et la destination sont obligatoires.');
+      setSaveState('error');
       return;
     }
 
@@ -639,6 +906,7 @@ export function TripEditorModal({
       if (!Number.isInteger(durationDays) || durationDays < 1 || !Number.isInteger(durationNights) || durationNights < 0) {
         focusSection('general');
         setErrorMsg('La durée doit contenir au moins 1 jour et 0 nuit ou plus.');
+        setSaveState('error');
         return;
       }
     }
@@ -647,11 +915,13 @@ export function TripEditorModal({
       if (!Number.isInteger(groupMin) || groupMin < 1 || !Number.isInteger(groupMax) || groupMax < 1) {
         focusSection('general');
         setErrorMsg('La taille du groupe doit être composée de nombres entiers positifs.');
+        setSaveState('error');
         return;
       }
       if (groupMax < groupMin) {
         focusSection('general');
         setErrorMsg('Le nombre maximum de participants doit être supérieur ou égal au minimum.');
+        setSaveState('error');
         return;
       }
     }
@@ -659,10 +929,11 @@ export function TripEditorModal({
     if (packages.length === 0) {
       focusSection('packages');
       setErrorMsg('Ajoutez au moins une formule (par exemple NORMAL) pour définir le tarif du voyage.');
+      setSaveState('error');
       return;
     }
 
-    const invalidPackage = packages.find((p) => {
+    const invalidPackageIdx = packages.findIndex((p) => {
       if (!p.name.trim()) return true;
       const rawPrice = String(p.price ?? '').trim();
       if (rawPrice === '') return true;
@@ -674,9 +945,11 @@ export function TripEditorModal({
       }
       return false;
     });
-    if (invalidPackage) {
+    if (invalidPackageIdx !== -1) {
       focusSection('packages');
+      if (isMobile) setExpandedPackageIdx(invalidPackageIdx);
       setErrorMsg('Chaque formule doit avoir un nom et un prix (MAD) valide, positif ou nul.');
+      setSaveState('error');
       return;
     }
 
@@ -701,21 +974,25 @@ export function TripEditorModal({
       if (recurrenceDays.length === 0) {
         focusSection('packages');
         setErrorMsg('Sélectionnez au moins un jour de récurrence.');
+        setSaveState('error');
         return;
       }
       if (!isValidIsoDate(recurrenceStart) || !isValidIsoDate(recurrenceEnd)) {
         focusSection('packages');
         setErrorMsg('Veuillez renseigner une date de début et une date de fin de récurrence.');
+        setSaveState('error');
         return;
       }
       if (recurrenceStart > recurrenceEnd) {
         focusSection('packages');
         setErrorMsg('La date de début de récurrence doit être antérieure ou égale à la date de fin.');
+        setSaveState('error');
         return;
       }
       if (recurringPreview.dates.length === 0) {
         focusSection('packages');
         setErrorMsg('Aucune date de départ ne correspond aux jours et à la période choisis.');
+        setSaveState('error');
         return;
       }
     }
@@ -741,6 +1018,7 @@ export function TripEditorModal({
           ]);
 
     setSaving(true);
+    setSaveState('saving');
 
     const descriptionValue = form.description.trim();
     const programTextValue = form.program_text.trim();
@@ -756,6 +1034,7 @@ export function TripEditorModal({
         "Exécutez le fichier supabase/migrations/011_trip_program_text.sql dans l'éditeur SQL Supabase, puis réessayez.";
       focusSection('program');
       setErrorMsg(`${msg} (${detail})`);
+      setSaveState('error');
       onNotify?.(msg, 'error', detail);
       setSaving(false);
       return;
@@ -829,14 +1108,23 @@ export function TripEditorModal({
       if (!res.ok) {
         const msg = data.error || "Impossible d'enregistrer le voyage.";
         setErrorMsg(data.detail ? `${msg} (${data.detail})` : msg);
+        setSaveState('error');
         onNotify?.(msg, 'error', data.detail);
       } else {
         await onSaved(!tripId);
-        onClose();
+        setSaveState('success');
+        if (closeTimerRef.current !== null) {
+          window.clearTimeout(closeTimerRef.current);
+        }
+        closeTimerRef.current = window.setTimeout(() => {
+          closeTimerRef.current = null;
+          onClose();
+        }, isMobile ? 550 : 0);
       }
     } catch {
       const netErr = "Erreur réseau lors de l'enregistrement du voyage.";
       setErrorMsg(netErr);
+      setSaveState('error');
       onNotify?.(netErr, 'error');
     } finally {
       setSaving(false);
@@ -893,34 +1181,57 @@ export function TripEditorModal({
               </button>
             </div>
 
-            {/* Index rapide horizontal vers les sections */}
+            {/* Barre de navigation horizontale collante mobile */}
             {!loading && (
-              <div className="px-3 py-2 border-b border-slate-200/70 bg-slate-50/90 flex items-center gap-1.5 overflow-x-auto shrink-0">
-                {(
-                  [
-                    { id: 'general', label: 'Infos' },
-                    { id: 'packages', label: `Formules (${packages.length})` },
-                    { id: 'gallery', label: `Photos (${images.length})` },
-                    { id: 'program', label: 'Programme' },
-                    { id: 'blocks', label: `Blocs (${sections.length})` },
-                  ] as const
-                ).map((item) => {
-                  const active = openSections[item.id];
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => focusSection(item.id)}
-                      className={`min-h-[34px] px-3 rounded-full text-[11.5px] font-semibold border whitespace-nowrap shrink-0 transition-colors ${
-                        active
-                          ? 'bg-[#2C6289] text-white border-[#2C6289]'
-                          : 'bg-white text-slate-600 border-slate-200 active:bg-slate-100'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
+              <div className="relative border-b border-slate-200/80 bg-slate-50/95 shrink-0">
+                <div
+                  className="px-2.5 pr-8 py-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth"
+                  role="tablist"
+                  aria-label="Sections du voyage"
+                >
+                  {MOBILE_NAV_TABS.map((item) => {
+                    const active = tab === item.id;
+                    const count =
+                      item.id === 'packages'
+                        ? packages.length
+                        : item.id === 'gallery'
+                          ? images.length
+                          : item.id === 'blocks'
+                            ? sections.length
+                            : undefined;
+                    return (
+                      <button
+                        key={item.id}
+                        ref={(el) => {
+                          tabButtonRefs.current[item.id] = el;
+                        }}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => focusSection(item.id)}
+                        className={`min-h-[34px] px-3 rounded-full text-[11.5px] font-semibold border whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 transition-colors ${
+                          active
+                            ? 'bg-[#2C6289] text-white border-[#2C6289] shadow-xs'
+                            : 'bg-white text-slate-600 border-slate-200/90 active:bg-slate-100'
+                        }`}
+                      >
+                        <span>{item.label}</span>
+                        {count !== undefined && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold leading-none tabular-nums ${
+                              active
+                                ? 'bg-white/20 text-white'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="pointer-events-none absolute top-0 right-0 bottom-0 w-7 bg-gradient-to-l from-slate-50/95 to-transparent" />
               </div>
             )}
           </>
@@ -975,7 +1286,7 @@ export function TripEditorModal({
             ref={scrollContainerRef}
             className={
               isMobile
-                ? 'p-3 pb-6 overflow-y-auto flex-1 space-y-3 bg-slate-50/70'
+                ? 'p-2.5 pb-10 overflow-y-auto flex-1 space-y-2.5 bg-slate-50/80'
                 : 'p-6 overflow-y-auto flex-1 space-y-5'
             }
           >
@@ -1517,21 +1828,21 @@ export function TripEditorModal({
                     sectionRefs.current.packages = el;
                   }}
                 >
-                  <div className="space-y-6">
-                    <div className="space-y-3">
+                  <div className={isMobile ? 'space-y-4' : 'space-y-6'}>
+                    <div className="space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
+                        <div className="min-w-0">
                           <h3 className="font-display font-bold text-sm text-slate-900">
                             Formules et tarifs (source unique des prix)
                           </h3>
-                          <p className="text-[11px] text-slate-500 mt-0.5">
-                            Le prix de la formule par défaut est automatiquement affiché sur les
-                            cartes et sur la page du voyage.
+                          <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                            Le prix de la formule par défaut est affiché sur les cartes et la page du voyage.
                           </p>
                         </div>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const nextIdx = packages.length;
                             setPackages((prev) => [
                               ...prev,
                               {
@@ -1544,191 +1855,256 @@ export function TripEditorModal({
                                 is_default: prev.length === 0,
                                 sort_order: prev.length,
                               },
-                            ])
-                          }
-                          className="px-3 py-1.5 rounded-lg bg-[#EDF3F7] text-[#2C6289] text-xs font-semibold inline-flex items-center gap-1"
+                            ]);
+                            if (isMobile) setExpandedPackageIdx(nextIdx);
+                          }}
+                          className={`${
+                            isMobile ? 'w-full min-h-[40px] justify-center' : ''
+                          } px-3 py-1.5 rounded-xl bg-[#EDF3F7] active:bg-[#dce7ef] text-[#2C6289] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors`}
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Ajouter une formule</span>
                         </button>
                       </div>
 
-                      {packages.map((pkg, idx) => (
-                        <div
-                          key={idx}
-                          className={`p-4 rounded-xl border space-y-3 transition-colors ${
-                            pkg.is_default
-                              ? 'border-[#2C6289]/50 bg-[#F4F7FA]/60'
-                              : 'border-slate-200 bg-slate-50/40'
-                          }`}
-                        >
-                          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                            <div className="sm:col-span-2">
-                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                Nom de la formule *
-                              </label>
-                              <input
-                                type="text"
-                                placeholder="Ex. NORMAL, VIP, PREMIUM, FAMILLE..."
-                                value={pkg.name}
-                                onChange={(e) => {
-                                  const next = [...packages];
-                                  next[idx] = { ...next[idx], name: e.target.value };
-                                  setPackages(next);
-                                }}
-                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                Prix (MAD) *
-                              </label>
-                              <input
-                                type="number"
-                                min={0}
-                                placeholder="À renseigner"
-                                value={pkg.price}
-                                onChange={(e) => {
-                                  const next = [...packages];
-                                  next[idx] = {
-                                    ...next[idx],
-                                    price: e.target.value === '' ? '' : e.target.value,
-                                  };
-                                  setPackages(next);
-                                }}
-                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white tabular-nums"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                Ancien prix (optionnel)
-                              </label>
-                              <input
-                                type="number"
-                                min={0}
-                                placeholder="Ex. 1200"
-                                value={pkg.old_price ?? ''}
-                                onChange={(e) => {
-                                  const next = [...packages];
-                                  next[idx] = {
-                                    ...next[idx],
-                                    old_price: e.target.value === '' ? null : e.target.value,
-                                  };
-                                  setPackages(next);
-                                }}
-                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white tabular-nums"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                Description / prestations incluses (optionnel)
-                              </label>
-                              <input
-                                type="text"
-                                placeholder="Ex. Transport touristique, hôtel 4*, petits-déjeuners..."
-                                value={pkg.description}
-                                onChange={(e) => {
-                                  const next = [...packages];
-                                  next[idx] = { ...next[idx], description: e.target.value };
-                                  setPackages(next);
-                                }}
-                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                                Conditions particulières (optionnel)
-                              </label>
-                              <input
-                                type="text"
-                                placeholder="Ex. Supplément chambre single..."
-                                value={pkg.conditions}
-                                onChange={(e) => {
-                                  const next = [...packages];
-                                  next[idx] = { ...next[idx], conditions: e.target.value };
-                                  setPackages(next);
-                                }}
-                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white"
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                              Détails des services inclus (optionnel)
-                            </label>
-                            <textarea
-                              rows={2}
-                              placeholder="Listez éventuellement les prestations spécifiques à cette formule..."
-                              value={pkg.included_services}
-                              onChange={(e) => {
-                                const next = [...packages];
-                                next[idx] = { ...next[idx], included_services: e.target.value };
-                                setPackages(next);
-                              }}
-                              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white"
-                            />
-                          </div>
-
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-slate-200/60">
-                            <label className="inline-flex items-center gap-2 cursor-pointer">
-                              <input
-                                type="radio"
-                                name="default-package"
-                                checked={pkg.is_default}
-                                onChange={() =>
-                                  setPackages(
-                                    packages.map((p, pIdx) => ({ ...p, is_default: pIdx === idx }))
-                                  )
+                      {packages.map((pkg, idx) => {
+                        const isPkgOpen = !isMobile || expandedPackageIdx === idx;
+                        const hasOldPrice =
+                          pkg.old_price !== null &&
+                          pkg.old_price !== undefined &&
+                          String(pkg.old_price).trim() !== '' &&
+                          Number(pkg.old_price) > 0;
+                        const pkgTitle = pkg.name.trim() || `Formule #${idx + 1}`;
+                        return (
+                          <div
+                            key={idx}
+                            className={`rounded-xl border transition-colors overflow-hidden ${
+                              pkg.is_default
+                                ? 'border-[#2C6289]/55 bg-[#F4F7FA]/75'
+                                : 'border-slate-200 bg-white md:bg-slate-50/40'
+                            }`}
+                          >
+                            {isMobile && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setExpandedPackageIdx((curr) => (curr === idx ? null : idx))
                                 }
-                              />
-                              <span className="font-semibold text-slate-800">
-                                Formule par défaut
-                              </span>
-                              {pkg.is_default && (
-                                <span className="px-2 py-0.5 rounded bg-[#EDF3F7] text-[#2C6289] text-[10.5px] font-semibold">
-                                  Prix affiché sur le site
-                                </span>
-                              )}
-                            </label>
-                            <button
-                              type="button"
-                              disabled={packages.length <= 1}
-                              title={
-                                packages.length <= 1
-                                  ? 'Au moins une formule doit être conservée pour définir le prix du voyage.'
-                                  : 'Supprimer cette formule'
+                                aria-expanded={isPkgOpen}
+                                className="w-full min-h-[52px] px-3 py-2.5 flex items-center justify-between gap-2 text-left active:bg-slate-50/80"
+                              >
+                                <div className="min-w-0 flex-1 space-y-0.5">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="font-display font-bold text-[13.5px] text-slate-900 truncate">
+                                      {pkgTitle}
+                                    </span>
+                                    {pkg.is_default && (
+                                      <span className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#2C6289] text-white text-[9.5px] font-bold leading-none whitespace-nowrap">
+                                        <Star className="w-2.5 h-2.5 fill-current" />
+                                        Par défaut
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex items-baseline gap-2 tabular-nums">
+                                    <span className="text-[12.5px] font-bold text-[#2C6289]">
+                                      {formatPackagePrice(pkg.price)}
+                                    </span>
+                                    {hasOldPrice && (
+                                      <span className="text-[11px] text-slate-400 line-through">
+                                        {formatMad(Number(pkg.old_price))} MAD
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                <ChevronDown
+                                  className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                                    isPkgOpen ? 'rotate-180 text-[#2C6289]' : ''
+                                  }`}
+                                />
+                              </button>
+                            )}
+
+                            <div
+                              className={
+                                isMobile
+                                  ? isPkgOpen
+                                    ? 'px-3 pb-3 pt-2.5 border-t border-slate-200/70 space-y-2.5 bg-white/80'
+                                    : 'hidden'
+                                  : 'p-4 space-y-3'
                               }
-                              onClick={() => {
-                                if (packages.length <= 1) return;
-                                const remaining = packages.filter((_, pIdx) => pIdx !== idx);
-                                setPackages(normalizeSingleDefaultPackage(remaining));
-                              }}
-                              className={`inline-flex items-center gap-1 ${
-                                packages.length <= 1
-                                  ? 'text-slate-300 cursor-not-allowed'
-                                  : 'text-red-600 hover:underline'
-                              }`}
                             >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              <span>Supprimer</span>
-                            </button>
+                              <div className={isMobile ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-1 sm:grid-cols-4 gap-3'}>
+                                <div className={isMobile ? 'col-span-2' : 'sm:col-span-2'}>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Nom de la formule *
+                                  </label>
+                                  <input
+                                    type="text"
+                                    placeholder="Ex. NORMAL, VIP, FAMILLE..."
+                                    value={pkg.name}
+                                    onChange={(e) => {
+                                      const next = [...packages];
+                                      next[idx] = { ...next[idx], name: e.target.value };
+                                      setPackages(next);
+                                    }}
+                                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Prix (MAD) *
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    placeholder="Ex. 850"
+                                    value={pkg.price}
+                                    onChange={(e) => {
+                                      const next = [...packages];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        price: e.target.value === '' ? '' : e.target.value,
+                                      };
+                                      setPackages(next);
+                                    }}
+                                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white tabular-nums"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Ancien prix
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    placeholder="Optionnel"
+                                    value={pkg.old_price ?? ''}
+                                    onChange={(e) => {
+                                      const next = [...packages];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        old_price: e.target.value === '' ? null : e.target.value,
+                                      };
+                                      setPackages(next);
+                                    }}
+                                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white tabular-nums"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className={isMobile ? 'space-y-2.5' : 'grid grid-cols-1 sm:grid-cols-2 gap-3'}>
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Description / prestations incluses (optionnel)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    placeholder="Ex. Transport, hôtel 4*, petits-déjeuners..."
+                                    value={pkg.description}
+                                    onChange={(e) => {
+                                      const next = [...packages];
+                                      next[idx] = { ...next[idx], description: e.target.value };
+                                      setPackages(next);
+                                    }}
+                                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white"
+                                  />
+                                </div>
+                                <div>
+                                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                    Conditions particulières (optionnel)
+                                  </label>
+                                  <input
+                                    type="text"
+                                    placeholder="Ex. Supplément chambre single..."
+                                    value={pkg.conditions}
+                                    onChange={(e) => {
+                                      const next = [...packages];
+                                      next[idx] = { ...next[idx], conditions: e.target.value };
+                                      setPackages(next);
+                                    }}
+                                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white"
+                                  />
+                                </div>
+                              </div>
+
+                              <div>
+                                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                  Détails des services inclus (optionnel)
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  placeholder="Prestations spécifiques à cette formule..."
+                                  value={pkg.included_services}
+                                  onChange={(e) => {
+                                    const next = [...packages];
+                                    next[idx] = { ...next[idx], included_services: e.target.value };
+                                    setPackages(next);
+                                  }}
+                                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs bg-white min-h-[64px]"
+                                />
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-slate-200/70">
+                                <label className="inline-flex items-center gap-2 cursor-pointer min-h-[36px]">
+                                  <input
+                                    type="radio"
+                                    name="default-package"
+                                    checked={pkg.is_default}
+                                    onChange={() =>
+                                      setPackages(
+                                        packages.map((p, pIdx) => ({ ...p, is_default: pIdx === idx }))
+                                      )
+                                    }
+                                  />
+                                  <span className="font-semibold text-slate-800">
+                                    Formule par défaut
+                                  </span>
+                                  {!isMobile && pkg.is_default && (
+                                    <span className="px-2 py-0.5 rounded bg-[#EDF3F7] text-[#2C6289] text-[10.5px] font-semibold">
+                                      Prix affiché sur le site
+                                    </span>
+                                  )}
+                                </label>
+                                <button
+                                  type="button"
+                                  disabled={packages.length <= 1}
+                                  title={
+                                    packages.length <= 1
+                                      ? 'Au moins une formule doit être conservée pour définir le prix du voyage.'
+                                      : 'Supprimer cette formule'
+                                  }
+                                  onClick={() => {
+                                    if (packages.length <= 1) return;
+                                    const remaining = packages.filter((_, pIdx) => pIdx !== idx);
+                                    setPackages(normalizeSingleDefaultPackage(remaining));
+                                    if (isMobile) setExpandedPackageIdx(null);
+                                  }}
+                                  className={`min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 font-semibold ${
+                                    packages.length <= 1
+                                      ? 'text-slate-300 cursor-not-allowed'
+                                      : 'text-red-600 hover:bg-red-50 active:bg-red-100/70'
+                                  }`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Supprimer</span>
+                                </button>
+                              </div>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
 
-                    <div className="space-y-4 pt-4 border-t border-slate-100">
-                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="space-y-3 pt-3.5 border-t border-slate-100">
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                         <h3 className="font-display font-bold text-sm text-slate-900 inline-flex items-center gap-2">
                           <Calendar className="w-4 h-4 text-[#2C6289]" />
                           <span>Dates de départ disponibles</span>
                         </h3>
                         <div
-                          className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 self-start"
+                          className={`${
+                            isMobile ? 'grid grid-cols-2 w-full' : 'inline-flex self-start'
+                          } rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1`}
                           role="tablist"
                           aria-label="Mode de programmation des départs"
                         >
@@ -1740,7 +2116,7 @@ export function TripEditorModal({
                               setDepartureMode('specific');
                               setErrorMsg('');
                             }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors min-h-[36px] md:min-h-0 ${
                               departureMode === 'specific'
                                 ? 'bg-white text-[#2C6289] shadow-xs border border-slate-200/80'
                                 : 'text-slate-600 hover:text-slate-900'
@@ -1756,7 +2132,7 @@ export function TripEditorModal({
                               setDepartureMode('recurring');
                               setErrorMsg('');
                             }}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors min-h-[36px] md:min-h-0 ${
                               departureMode === 'recurring'
                                 ? 'bg-white text-[#2C6289] shadow-xs border border-slate-200/80'
                                 : 'text-slate-600 hover:text-slate-900'
@@ -1768,7 +2144,7 @@ export function TripEditorModal({
                       </div>
 
                       {departureMode === 'specific' ? (
-                        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-3">
+                        <div className="p-3 md:p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
                           <div className="flex flex-col sm:flex-row gap-2">
                             <input
                               type="date"
@@ -1783,13 +2159,15 @@ export function TripEditorModal({
                                   handleAddSpecificDate();
                                 }
                               }}
-                              className="flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white"
+                              className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
                               aria-label="Choisir une date de départ"
                             />
                             <button
                               type="button"
                               onClick={handleAddSpecificDate}
-                              className="px-4 py-2 rounded-lg bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors"
+                              className={`${
+                                isMobile ? 'min-h-[42px]' : ''
+                              } px-4 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] active:bg-[#1e435f] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 transition-colors`}
                             >
                               <Plus className="w-3.5 h-3.5" />
                               <span>Ajouter la date</span>
@@ -1797,48 +2175,50 @@ export function TripEditorModal({
                           </div>
 
                           {specificDateError && (
-                            <p className="text-xs text-red-600">{specificDateError}</p>
+                            <p className="text-xs text-red-600 font-medium">{specificDateError}</p>
                           )}
 
                           {specificDates.length === 0 ? (
                             <p className="text-xs text-slate-500">
-                              Aucune date spécifique ajoutée. Sélectionnez une date dans le calendrier ci-dessus.
+                              Aucune date spécifique ajoutée. Choisissez une date ci-dessus puis cliquez sur Ajouter.
                             </p>
                           ) : (
                             <div className="space-y-2">
-                              <p className="text-xs font-semibold text-slate-600">
-                                {specificDates.length} date{specificDates.length > 1 ? 's' : ''} sélectionnée{specificDates.length > 1 ? 's' : ''}
+                              <p className="text-[11.5px] font-semibold text-slate-600 tabular-nums">
+                                {specificDates.length} date{specificDates.length > 1 ? 's' : ''} ajoutée{specificDates.length > 1 ? 's' : ''}
                               </p>
-                              <div className="flex flex-wrap gap-2">
+                              <div className={isMobile ? 'grid grid-cols-2 gap-1.5' : 'flex flex-wrap gap-2'}>
                                 {specificDates.map((isoDate) => {
                                   const isPast = isoDate < todayIso;
                                   return (
-                                    <span
+                                    <div
                                       key={isoDate}
-                                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold tabular-nums ${
+                                      className={`flex items-center justify-between gap-1.5 pl-2.5 pr-1 py-1.5 rounded-xl border text-[11.5px] md:text-xs font-semibold tabular-nums ${
                                         isPast
                                           ? 'bg-amber-50 border-amber-200 text-amber-800'
-                                          : 'bg-white border-slate-200 text-slate-800'
+                                          : 'bg-white border-slate-200/90 text-slate-800 shadow-[0_1px_1px_rgba(15,23,42,0.02)]'
                                       }`}
                                       title={isPast ? 'Date passée (masquée sur le site public)' : undefined}
                                     >
-                                      <span>{formatDateFr(isoDate)}</span>
-                                      {isPast && (
-                                        <span className="text-[10px] font-medium text-amber-700">
-                                          (passée)
-                                        </span>
-                                      )}
+                                      <div className="min-w-0 truncate leading-tight">
+                                        <span className="truncate block">{formatDateFr(isoDate)}</span>
+                                        {isPast && (
+                                          <span className="text-[9.5px] font-medium text-amber-700 block">
+                                            Passée
+                                          </span>
+                                        )}
+                                      </div>
                                       <button
                                         type="button"
                                         onClick={() =>
                                           setSpecificDates((prev) => prev.filter((d) => d !== isoDate))
                                         }
-                                        className="p-0.5 text-slate-400 hover:text-red-600 rounded"
+                                        className="w-7 h-7 flex items-center justify-center text-slate-400 hover:text-red-600 active:bg-red-50 rounded-lg shrink-0"
                                         aria-label={`Supprimer la date ${formatDateFr(isoDate)}`}
                                       >
                                         <X className="w-3.5 h-3.5" />
                                       </button>
-                                    </span>
+                                    </div>
                                   );
                                 })}
                               </div>
@@ -1850,11 +2230,11 @@ export function TripEditorModal({
                               <p className="text-[11px] font-medium text-slate-500">
                                 Libellé(s) existant(s) conservé(s) :
                               </p>
-                              <div className="flex flex-wrap gap-2">
+                              <div className="flex flex-wrap gap-1.5">
                                 {legacyUndatedDepartures.map((dep, idx) => (
                                   <span
                                     key={`${dep.label}-${idx}`}
-                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EDF3F7] border border-sky-200/80 text-xs font-medium text-[#2C6289]"
+                                    className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-xl bg-[#EDF3F7] border border-sky-200/80 text-xs font-medium text-[#2C6289]"
                                   >
                                     <span>{dep.label}</span>
                                     <button
@@ -1864,7 +2244,7 @@ export function TripEditorModal({
                                           prev.filter((_, i) => i !== idx)
                                         )
                                       }
-                                      className="p-0.5 text-[#2C6289]/70 hover:text-red-600 rounded"
+                                      className="w-6 h-6 flex items-center justify-center text-[#2C6289]/70 hover:text-red-600 rounded-lg"
                                       aria-label={`Supprimer ${dep.label}`}
                                     >
                                       <X className="w-3.5 h-3.5" />
@@ -1876,18 +2256,18 @@ export function TripEditorModal({
                           )}
                         </div>
                       ) : (
-                        <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 space-y-4">
+                        <div className="p-3 md:p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3.5">
                           <div className="space-y-2">
                             <p className="text-xs font-semibold text-slate-700">
                               Jours de départ chaque semaine
                             </p>
-                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 md:gap-2">
                               {WEEKDAY_OPTIONS.map((opt) => {
                                 const checked = recurrenceDays.includes(opt.value);
                                 return (
                                   <label
                                     key={opt.value}
-                                    className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium cursor-pointer transition-colors ${
+                                    className={`flex items-center gap-2 px-2.5 py-2 rounded-xl border text-xs font-medium cursor-pointer transition-colors min-h-[40px] md:min-h-0 ${
                                       checked
                                         ? 'bg-[#EDF3F7] border-[#2C6289] text-[#2C6289]'
                                         : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
@@ -1906,44 +2286,44 @@ export function TripEditorModal({
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 md:gap-3">
                             <div>
                               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                Date de début de récurrence
+                                Date de début
                               </label>
                               <input
                                 type="date"
                                 value={recurrenceStart}
                                 onChange={(e) => setRecurrenceStart(e.target.value)}
-                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white"
+                                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
                               />
                             </div>
                             <div>
                               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                                Date de fin de récurrence
+                                Date de fin
                               </label>
                               <input
                                 type="date"
                                 value={recurrenceEnd}
                                 min={recurrenceStart || undefined}
                                 onChange={(e) => setRecurrenceEnd(e.target.value)}
-                                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm bg-white"
+                                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm bg-white"
                               />
                             </div>
                           </div>
 
                           {recurrenceStart && recurrenceEnd && recurrenceStart > recurrenceEnd ? (
-                            <p className="text-xs text-red-600">
+                            <p className="text-xs text-red-600 font-medium">
                               La date de début doit être antérieure ou égale à la date de fin.
                             </p>
                           ) : recurringPreview.dates.length > 0 ? (
-                            <div className="p-3 rounded-lg bg-white border border-slate-200 space-y-2">
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <span className="font-semibold text-slate-800">
+                            <div className="p-3 rounded-xl bg-white border border-slate-200/90 space-y-2">
+                              <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                                <span className="font-semibold text-slate-800 leading-snug">
                                   {recurrenceSummary} · du {formatDateFr(recurrenceStart)} au {formatDateFr(recurrenceEnd)}
                                 </span>
-                                <span className="font-bold text-[#2C6289] tabular-nums">
-                                  {recurringPreview.dates.length} date{recurringPreview.dates.length > 1 ? 's' : ''} générée{recurringPreview.dates.length > 1 ? 's' : ''}
+                                <span className="px-2 py-0.5 rounded-full bg-[#EDF3F7] font-bold text-[#2C6289] text-[11px] tabular-nums">
+                                  {recurringPreview.dates.length} date{recurringPreview.dates.length > 1 ? 's' : ''}
                                 </span>
                               </div>
                               {recurringPreview.truncated && (
@@ -1951,30 +2331,30 @@ export function TripEditorModal({
                                   Période étendue : les {MAX_RECURRING_DEPARTURES} premières dates (sur {recurringPreview.totalMatches}) seront enregistrées.
                                 </p>
                               )}
-                              <div className="flex flex-wrap gap-1.5">
-                                {recurringPreview.dates.slice(0, 6).map((isoDate) => (
+                              <div className={isMobile ? 'grid grid-cols-2 gap-1.5' : 'flex flex-wrap gap-1.5'}>
+                                {recurringPreview.dates.slice(0, isMobile ? 6 : 6).map((isoDate) => (
                                   <span
                                     key={isoDate}
-                                    className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-700 tabular-nums"
+                                    className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-700 tabular-nums truncate"
                                   >
                                     {formatDateFr(isoDate)}
                                   </span>
                                 ))}
                                 {recurringPreview.dates.length > 7 && (
-                                  <span className="px-1.5 py-0.5 text-[11px] text-slate-400">
-                                    ...
+                                  <span className="px-2 py-1 text-[11px] text-slate-500 font-medium self-center">
+                                    +{recurringPreview.dates.length - 7} autre{recurringPreview.dates.length - 7 > 1 ? 's' : ''}
                                   </span>
                                 )}
                                 {recurringPreview.dates.length > 6 && (
-                                  <span className="px-2 py-0.5 rounded bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-700 tabular-nums">
+                                  <span className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-700 tabular-nums truncate">
                                     {formatDateFr(recurringPreview.dates[recurringPreview.dates.length - 1])}
                                   </span>
                                 )}
                               </div>
                             </div>
                           ) : (
-                            <p className="text-xs text-slate-500">
-                              Sélectionnez au moins un jour ainsi qu&apos;une période pour générer automatiquement les dates de départ.
+                            <p className="text-xs text-slate-500 leading-snug">
+                              Sélectionnez au moins un jour et renseignez une date de début et de fin pour générer les départs selon vos paramètres.
                             </p>
                           )}
                         </div>
@@ -1996,18 +2376,33 @@ export function TripEditorModal({
                     sectionRefs.current.gallery = el;
                   }}
                 >
-                  <div className="space-y-4">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300">
+                  <div className="space-y-3 md:space-y-4">
+                    <input
+                      ref={replaceFileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif"
+                      className="sr-only"
+                      onChange={handleReplaceImageFile}
+                    />
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 md:p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300">
                       <div>
-                        <p className="font-semibold text-sm text-slate-800">
-                          Téléverser des photos (conversion automatique en WebP multi-tailles)
+                        <p className="font-semibold text-[13px] md:text-sm text-slate-800 leading-snug">
+                          Téléverser des photos (WebP multi-tailles)
                         </p>
-                        <p className="text-xs text-slate-500">
-                          Formats acceptés : JPG, PNG, WebP, AVIF (max 10 Mo par image).
+                        <p className="text-[11px] md:text-xs text-slate-500">
+                          JPG, PNG, WebP, AVIF (max 10 Mo). Glissez la poignée pour réorganiser.
                         </p>
                       </div>
-                      <label className="cursor-pointer px-4 py-2.5 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0">
-                        <ImagePlus className="w-4 h-4" />
+                      <label
+                        className={`${
+                          isMobile ? 'w-full min-h-[42px] justify-center' : ''
+                        } cursor-pointer px-4 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] active:bg-[#1e435f] text-white text-xs font-semibold inline-flex items-center gap-2 shrink-0`}
+                      >
+                        {uploading ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <ImagePlus className="w-4 h-4" />
+                        )}
                         <span>{uploading ? 'Optimisation...' : 'Choisir des images'}</span>
                         <input
                           type="file"
@@ -2021,82 +2416,206 @@ export function TripEditorModal({
                     </div>
 
                     {images.length === 0 ? (
-                      <p className="text-center py-8 text-sm text-slate-400">
+                      <p className="text-center py-6 md:py-8 text-xs md:text-sm text-slate-400">
                         Aucune image ajoutée pour ce séjour.
                       </p>
                     ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {images.map((img, idx) => (
-                          <div
-                            key={idx}
-                            className={`rounded-xl border overflow-hidden bg-white ${
-                              img.is_primary ? 'border-[#2C6289] ring-2 ring-[#2C6289]/20' : 'border-slate-200'
-                            }`}
-                          >
-                            <div className="aspect-video bg-slate-100 relative">
-                              <SafeImage
-                                src={img.url_card || img.url_large}
-                                alt={img.alt_text || 'Aperçu'}
-                                className="w-full h-full object-cover"
-                              />
-                              {img.is_primary && (
-                                <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#2C6289] text-white text-[10px] font-bold">
-                                  Principale
-                                </span>
-                              )}
-                            </div>
-                            <div className="p-3 space-y-2">
-                              <input
-                                type="text"
-                                placeholder="Texte alternatif SEO (alt)"
-                                value={img.alt_text}
-                                onChange={(e) => {
-                                  const next = [...images];
-                                  next[idx].alt_text = e.target.value;
-                                  setImages(next);
-                                }}
-                                className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
-                              />
-                              <div className="flex items-center justify-between gap-1 text-xs">
+                      <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-2.5 md:gap-4">
+                        {images.map((img, idx) => {
+                          const isDragging = draggingImageIdx === idx;
+                          const isDragOver =
+                            dragOverImageIdx === idx &&
+                            draggingImageIdx !== null &&
+                            draggingImageIdx !== idx;
+                          const isReplacing = replacingImageIdx === idx;
+                          return (
+                            <div
+                              key={`${img.url_card || img.url_large}-${idx}`}
+                              data-gallery-idx={idx}
+                              draggable
+                              onDragStart={(e) => {
+                                setDraggingImageIdx(idx);
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', String(idx));
+                              }}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                if (draggingImageIdx !== null && draggingImageIdx !== idx) {
+                                  setDragOverImageIdx(idx);
+                                }
+                              }}
+                              onDragLeave={() => {
+                                if (dragOverImageIdx === idx) setDragOverImageIdx(null);
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                const fromIdx =
+                                  draggingImageIdx ?? Number(e.dataTransfer.getData('text/plain'));
+                                setDraggingImageIdx(null);
+                                setDragOverImageIdx(null);
+                                if (Number.isInteger(fromIdx) && fromIdx !== idx) {
+                                  setImages((prev) => reorderList(prev, fromIdx, idx));
+                                }
+                              }}
+                              onDragEnd={() => {
+                                setDraggingImageIdx(null);
+                                setDragOverImageIdx(null);
+                              }}
+                              className={`rounded-xl border overflow-hidden bg-white transition-all ${
+                                isDragOver
+                                  ? 'border-[#2C6289] ring-2 ring-[#2C6289]/35 scale-[0.98]'
+                                  : img.is_primary
+                                    ? 'border-[#2C6289] ring-2 ring-[#2C6289]/20'
+                                    : 'border-slate-200'
+                              } ${isDragging ? 'opacity-50' : ''}`}
+                            >
+                              <div className="aspect-[4/3] md:aspect-video bg-slate-100 relative">
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setImages(
-                                      images.map((im, i) => ({ ...im, is_primary: i === idx }))
-                                    )
-                                  }
-                                  className="inline-flex items-center gap-1 text-[#2C6289] font-semibold hover:underline"
+                                  onClick={() => setPreviewImage(img)}
+                                  className="block w-full h-full focus:outline-none"
+                                  aria-label={`Prévisualiser l'image ${idx + 1}`}
                                 >
-                                  <Star className="w-3.5 h-3.5" />
-                                  <span>Principale</span>
+                                  <SafeImage
+                                    src={img.url_card || img.url_large}
+                                    alt={img.alt_text || 'Aperçu'}
+                                    className="w-full h-full object-cover"
+                                  />
                                 </button>
-                                <div className="flex items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={() => setImages(moveItem(images, idx, -1))}
-                                    className="p-1 text-slate-500 hover:bg-slate-100 rounded"
-                                  >
-                                    <ArrowUp className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setImages(moveItem(images, idx, 1))}
-                                    className="p-1 text-slate-500 hover:bg-slate-100 rounded"
-                                  >
-                                    <ArrowDown className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setImages(images.filter((_, i) => i !== idx))}
-                                    className="p-1 text-red-500 hover:bg-red-50 rounded"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
+                                {img.is_primary && (
+                                  <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-md bg-[#2C6289] text-white text-[9.5px] md:text-[10px] font-bold inline-flex items-center gap-0.5 shadow-xs">
+                                    <Star className="w-2.5 h-2.5 fill-current" />
+                                    Principale
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onPointerDown={(e) => handleImagePointerDown(e, idx)}
+                                  aria-label="Glisser pour réorganiser"
+                                  title="Glisser pour réorganiser"
+                                  className="touch-none absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-white/90 backdrop-blur-xs text-slate-600 shadow-xs flex items-center justify-center cursor-grab active:cursor-grabbing"
+                                >
+                                  <GripVertical className="w-3.5 h-3.5" />
+                                </button>
+                                {isReplacing && (
+                                  <div className="absolute inset-0 bg-slate-900/55 flex flex-col items-center justify-center gap-1 text-white">
+                                    <Loader2 className="w-5 h-5 animate-spin" />
+                                    <span className="text-[10px] font-semibold">Remplacement...</span>
+                                  </div>
+                                )}
+                              </div>
+                              <div className="p-2 md:p-3 space-y-1.5 md:space-y-2">
+                                <input
+                                  type="text"
+                                  placeholder="Texte alt SEO"
+                                  value={img.alt_text}
+                                  onChange={(e) => {
+                                    const next = [...images];
+                                    next[idx] = { ...next[idx], alt_text: e.target.value };
+                                    setImages(next);
+                                  }}
+                                  className="w-full rounded-lg border border-slate-200 px-2 py-1 text-[11px] md:text-xs max-md:text-[13px]! max-md:min-h-[34px]!"
+                                />
+                                {isMobile ? (
+                                  <div className="grid grid-cols-3 gap-1 pt-0.5">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setImages(
+                                          images.map((im, i) => ({ ...im, is_primary: i === idx }))
+                                        )
+                                      }
+                                      title="Définir comme principale"
+                                      aria-label="Définir comme principale"
+                                      className={`min-h-[32px] rounded-lg border text-[10px] font-semibold flex items-center justify-center transition-colors ${
+                                        img.is_primary
+                                          ? 'bg-[#EDF3F7] border-[#2C6289]/40 text-[#2C6289]'
+                                          : 'bg-white border-slate-200 text-slate-600 active:bg-slate-100'
+                                      }`}
+                                    >
+                                      <Star
+                                        className={`w-3.5 h-3.5 ${img.is_primary ? 'fill-current' : ''}`}
+                                      />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isReplacing || uploading}
+                                      onClick={() => {
+                                        replaceTargetIdxRef.current = idx;
+                                        replaceFileInputRef.current?.click();
+                                      }}
+                                      title="Remplacer cette photo"
+                                      aria-label="Remplacer cette photo"
+                                      className="min-h-[32px] rounded-lg border border-slate-200 bg-white active:bg-slate-100 text-slate-700 flex items-center justify-center disabled:opacity-50"
+                                    >
+                                      <RefreshCw className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isReplacing}
+                                      onClick={() => setImages(images.filter((_, i) => i !== idx))}
+                                      title="Supprimer cette photo"
+                                      aria-label="Supprimer cette photo"
+                                      className="min-h-[32px] rounded-lg border border-red-200/80 bg-red-50/50 active:bg-red-100 text-red-600 flex items-center justify-center disabled:opacity-50"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center justify-between gap-1 text-xs">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setImages(
+                                          images.map((im, i) => ({ ...im, is_primary: i === idx }))
+                                        )
+                                      }
+                                      className="inline-flex items-center gap-1 text-[#2C6289] font-semibold hover:underline"
+                                    >
+                                      <Star className="w-3.5 h-3.5" />
+                                      <span>Principale</span>
+                                    </button>
+                                    <div className="flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        disabled={isReplacing || uploading}
+                                        onClick={() => {
+                                          replaceTargetIdxRef.current = idx;
+                                          replaceFileInputRef.current?.click();
+                                        }}
+                                        className="p-1 text-slate-500 hover:bg-slate-100 rounded"
+                                        title="Remplacer"
+                                      >
+                                        <RefreshCw className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setImages(moveItem(images, idx, -1))}
+                                        className="p-1 text-slate-500 hover:bg-slate-100 rounded"
+                                      >
+                                        <ArrowUp className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setImages(moveItem(images, idx, 1))}
+                                        className="p-1 text-slate-500 hover:bg-slate-100 rounded"
+                                      >
+                                        <ArrowDown className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setImages(images.filter((_, i) => i !== idx))}
+                                        className="p-1 text-red-500 hover:bg-red-50 rounded"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
                               </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -2114,9 +2633,9 @@ export function TripEditorModal({
                     sectionRefs.current.program = el;
                   }}
                 >
-                  <div className="space-y-6">
+                  <div className={isMobile ? 'space-y-3.5' : 'space-y-6'}>
                     {!programColumnReady && (
-                      <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                      <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
                         <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                         <div className="space-y-0.5 leading-relaxed">
                           <p className="font-bold">Migration SQL requise dans Supabase</p>
@@ -2132,50 +2651,66 @@ export function TripEditorModal({
                     )}
 
                     {/* Programme du voyage (texte libre complet) */}
-                    <div className="space-y-2">
-                      <label className="block font-display font-bold text-sm text-slate-900">
+                    <div className="space-y-1.5">
+                      <label className="block font-display font-bold text-[13px] md:text-sm text-slate-900">
                         Programme du voyage
                       </label>
                       {legacyProgramConverted && (
-                        <p className="text-[11.5px] text-slate-500">
-                          Le programme existant a été repris depuis l&apos;ancien format jour par
-                          jour. Vérifiez-le et cliquez sur Enregistrer pour sauvegarder cette
-                          version.
+                        <p className="text-[11px] md:text-[11.5px] text-slate-500 leading-snug">
+                          Repris depuis l&apos;ancien format jour par jour. Vérifiez puis enregistrez.
                         </p>
                       )}
                       <textarea
-                        rows={10}
+                        rows={isMobile ? 5 : 10}
                         value={form.program_text}
                         onChange={(e) => setForm({ ...form, program_text: e.target.value })}
                         placeholder={
-                          'Vendredi :\nDépart de Casablanca à 18h00...\n\nSamedi :\nArrivée à destination, petit-déjeuner, visites...\n\nDimanche :\nActivités, déjeuner et retour...'
+                          isMobile
+                            ? 'Jour 1 : Départ, arrivée, visites...\nJour 2 : Activités et retour...'
+                            : 'Vendredi :\nDépart de Casablanca à 18h00...\n\nSamedi :\nArrivée à destination, petit-déjeuner, visites...\n\nDimanche :\nActivités, déjeuner et retour...'
                         }
-                        className="w-full rounded-xl border border-slate-200 px-3.5 py-3 text-sm leading-relaxed whitespace-pre-wrap"
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm leading-relaxed whitespace-pre-wrap resize-y"
                       />
                     </div>
 
                     {/* Points forts, Inclus, Non inclus */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4 border-t border-slate-100">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 md:gap-4 pt-3 md:pt-4 border-t border-slate-100">
                       {[
-                        { title: 'Points forts (1 par ligne)', value: highlights, set: setHighlights },
-                        { title: 'Services inclus (1 par ligne)', value: inclusions, set: setInclusions },
-                        { title: 'Non inclus (1 par ligne)', value: exclusions, set: setExclusions },
+                        {
+                          title: 'Points forts (1 par ligne)',
+                          placeholder: 'Ex. Guide local certifié',
+                          value: highlights,
+                          set: setHighlights,
+                        },
+                        {
+                          title: 'Services inclus (1 par ligne)',
+                          placeholder: 'Ex. Transport touristique A/R',
+                          value: inclusions,
+                          set: setInclusions,
+                        },
+                        {
+                          title: 'Non inclus (1 par ligne)',
+                          placeholder: 'Ex. Dépenses personnelles',
+                          value: exclusions,
+                          set: setExclusions,
+                        },
                       ].map((col) => (
                         <div key={col.title}>
-                          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                          <label className="block text-xs font-semibold text-slate-700 mb-1">
                             {col.title}
                           </label>
                           <textarea
-                            rows={5}
+                            rows={isMobile ? 3 : 5}
+                            placeholder={col.placeholder}
                             value={col.value.join('\n')}
                             onChange={(e) => col.set(e.target.value.split('\n'))}
-                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                            className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs leading-relaxed resize-y"
                           />
                         </div>
                       ))}
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 pt-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <label className="block text-xs font-semibold text-slate-700">
                           Politique d&apos;annulation du voyage
@@ -2193,10 +2728,11 @@ export function TripEditorModal({
                         )}
                       </div>
                       <textarea
-                        rows={6}
+                        rows={isMobile ? 3 : 6}
+                        placeholder="Conditions d'annulation et de remboursement..."
                         value={form.cancellation_policy}
                         onChange={(e) => setForm({ ...form, cancellation_policy: e.target.value })}
-                        className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-xs leading-relaxed"
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs leading-relaxed resize-y"
                       />
                     </div>
                   </div>
@@ -2215,24 +2751,25 @@ export function TripEditorModal({
                     sectionRefs.current.blocks = el;
                   }}
                 >
-                  <div className="space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <p className="text-xs text-slate-500">
-                        Ajoutez des blocs prédéfinis structurés sans code HTML ni JavaScript.
+                  <div className="space-y-3 md:space-y-4">
+                    <div className={isMobile ? 'space-y-2' : 'flex flex-wrap items-center justify-between gap-3'}>
+                      <p className="text-[11.5px] md:text-xs text-slate-500 leading-snug">
+                        Ajoutez des blocs structurés sans code. Glissez la poignée pour réorganiser.
                       </p>
-                      <div className="flex flex-wrap gap-2">
+                      <div className={isMobile ? 'grid grid-cols-2 gap-1.5' : 'flex flex-wrap gap-2'}>
                         {(
                           [
-                            ['text', 'Bloc texte'],
-                            ['info', 'Infos complémentaires'],
-                            ['image_text', 'Image + Texte'],
-                            ['highlights', 'Liste points forts'],
-                          ] as Array<[TripBlockType, string]>
-                        ).map(([bType, bLabel]) => (
+                            ['text', 'Bloc texte', FileText],
+                            ['info', 'Infos complémentaires', Info],
+                            ['image_text', 'Image + Texte', ImageIcon],
+                            ['highlights', 'Liste points forts', List],
+                          ] as const
+                        ).map(([bType, bLabel, Icon]) => (
                           <button
                             key={bType}
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              const nextIdx = sections.length;
                               setSections((prev) => [
                                 ...prev,
                                 {
@@ -2245,109 +2782,277 @@ export function TripEditorModal({
                                   is_visible: true,
                                   sort_order: prev.length,
                                 },
-                              ])
-                            }
-                            className="px-3 py-1.5 rounded-lg bg-[#EDF3F7] text-[#2C6289] text-xs font-semibold inline-flex items-center gap-1"
+                              ]);
+                              if (isMobile) setExpandedBlockIdx(nextIdx);
+                            }}
+                            className={`${
+                              isMobile
+                                ? 'min-h-[42px] px-2.5 py-2 justify-start text-[11.5px] rounded-xl border border-sky-200/70'
+                                : 'px-3 py-1.5 rounded-lg text-xs'
+                            } bg-[#EDF3F7] active:bg-[#dce7ef] text-[#2C6289] font-semibold inline-flex items-center gap-1.5 transition-colors`}
                           >
-                            <Plus className="w-3.5 h-3.5" />
-                            <span>{bLabel}</span>
+                            <Icon className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate">{bLabel}</span>
                           </button>
                         ))}
                       </div>
                     </div>
 
-                    {sections.map((sec, idx) => (
-                      <div key={idx} className="p-4 rounded-xl border border-slate-200 space-y-3">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold uppercase text-[#2C6289]">
-                            {sec.block_type}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            <label className="text-xs inline-flex items-center gap-1.5">
-                              <input
-                                type="checkbox"
-                                checked={sec.is_visible}
-                                onChange={(e) => {
-                                  const next = [...sections];
-                                  next[idx].is_visible = e.target.checked;
-                                  setSections(next);
-                                }}
-                              />
-                              Visible
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => setSections(moveItem(sections, idx, -1))}
-                              className="p-1 text-slate-500 hover:bg-slate-100 rounded"
+                    {sections.length === 0 ? (
+                      <p className="text-center py-5 text-xs text-slate-400">
+                        Aucun bloc complémentaire ajouté.
+                      </p>
+                    ) : (
+                      <div className="space-y-2 md:space-y-3">
+                        {sections.map((sec, idx) => {
+                          const isBlkOpen = !isMobile || expandedBlockIdx === idx;
+                          const isDragging = draggingBlockIdx === idx;
+                          const isDragOver =
+                            dragOverBlockIdx === idx &&
+                            draggingBlockIdx !== null &&
+                            draggingBlockIdx !== idx;
+                          return (
+                            <div
+                              key={idx}
+                              data-block-idx={idx}
+                              draggable
+                              onDragStart={(e) => {
+                                setDraggingBlockIdx(idx);
+                                e.dataTransfer.effectAllowed = 'move';
+                                e.dataTransfer.setData('text/plain', String(idx));
+                              }}
+                              onDragOver={(e) => {
+                                e.preventDefault();
+                                if (draggingBlockIdx !== null && draggingBlockIdx !== idx) {
+                                  setDragOverBlockIdx(idx);
+                                }
+                              }}
+                              onDragLeave={() => {
+                                if (dragOverBlockIdx === idx) setDragOverBlockIdx(null);
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                const fromIdx =
+                                  draggingBlockIdx ?? Number(e.dataTransfer.getData('text/plain'));
+                                setDraggingBlockIdx(null);
+                                setDragOverBlockIdx(null);
+                                if (Number.isInteger(fromIdx) && fromIdx !== idx) {
+                                  setSections((prev) => reorderList(prev, fromIdx, idx));
+                                  setExpandedBlockIdx((curr) => {
+                                    if (curr === null) return null;
+                                    if (curr === fromIdx) return idx;
+                                    if (fromIdx < idx && curr > fromIdx && curr <= idx) return curr - 1;
+                                    if (fromIdx > idx && curr >= idx && curr < fromIdx) return curr + 1;
+                                    return curr;
+                                  });
+                                }
+                              }}
+                              onDragEnd={() => {
+                                setDraggingBlockIdx(null);
+                                setDragOverBlockIdx(null);
+                              }}
+                              className={`rounded-xl border transition-all overflow-hidden bg-white ${
+                                isDragOver
+                                  ? 'border-[#2C6289] ring-2 ring-[#2C6289]/30'
+                                  : sec.is_visible
+                                    ? 'border-slate-200'
+                                    : 'border-slate-200/80 bg-slate-50/70 opacity-80'
+                              } ${isDragging ? 'opacity-50' : ''}`}
                             >
-                              <ArrowUp className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSections(moveItem(sections, idx, 1))}
-                              className="p-1 text-slate-500 hover:bg-slate-100 rounded"
-                            >
-                              <ArrowDown className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setSections(sections.filter((_, i) => i !== idx))}
-                              className="p-1 text-red-500 hover:bg-red-50 rounded"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
+                              {isMobile ? (
+                                <div className="min-h-[48px] px-2 py-2 flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onPointerDown={(e) => handleBlockPointerDown(e, idx)}
+                                    aria-label="Glisser pour réorganiser le bloc"
+                                    className="touch-none w-8 h-8 rounded-lg text-slate-400 active:bg-slate-100 flex items-center justify-center shrink-0 cursor-grab active:cursor-grabbing"
+                                  >
+                                    <GripVertical className="w-4 h-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setExpandedBlockIdx((curr) => (curr === idx ? null : idx))
+                                    }
+                                    aria-expanded={isBlkOpen}
+                                    className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left py-0.5 pr-1"
+                                  >
+                                    <div className="min-w-0 flex-1">
+                                      <p className="font-semibold text-[13px] text-slate-900 truncate leading-tight">
+                                        {sec.title.trim() || getBlockTypeLabel(sec.block_type)}
+                                      </p>
+                                      <div className="flex items-center gap-1.5 mt-0.5">
+                                        <span className="text-[10px] font-bold uppercase tracking-wide text-[#2C6289]">
+                                          {getBlockTypeLabel(sec.block_type)}
+                                        </span>
+                                        <span className="text-slate-300">·</span>
+                                        <span className="inline-flex items-center gap-0.5 text-[10px] font-medium text-slate-500">
+                                          {sec.is_visible ? (
+                                            <>
+                                              <Eye className="w-3 h-3 text-[#109E61]" />
+                                              Visible
+                                            </>
+                                          ) : (
+                                            <>
+                                              <EyeOff className="w-3 h-3 text-slate-400" />
+                                              Masqué
+                                            </>
+                                          )}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <ChevronDown
+                                      className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                                        isBlkOpen ? 'rotate-180 text-[#2C6289]' : ''
+                                      }`}
+                                    />
+                                  </button>
+                                </div>
+                              ) : (
+                                <div className="px-4 pt-4 pb-2 flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2">
+                                    <span className="cursor-grab active:cursor-grabbing text-slate-400">
+                                      <GripVertical className="w-4 h-4" />
+                                    </span>
+                                    <span className="text-xs font-bold uppercase text-[#2C6289]">
+                                      {sec.block_type}
+                                    </span>
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <label className="text-xs inline-flex items-center gap-1.5">
+                                      <input
+                                        type="checkbox"
+                                        checked={sec.is_visible}
+                                        onChange={(e) => {
+                                          const next = [...sections];
+                                          next[idx] = { ...next[idx], is_visible: e.target.checked };
+                                          setSections(next);
+                                        }}
+                                      />
+                                      Visible
+                                    </label>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSections(moveItem(sections, idx, -1))}
+                                      className="p-1 text-slate-500 hover:bg-slate-100 rounded"
+                                    >
+                                      <ArrowUp className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSections(moveItem(sections, idx, 1))}
+                                      className="p-1 text-slate-500 hover:bg-slate-100 rounded"
+                                    >
+                                      <ArrowDown className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setSections(sections.filter((_, i) => i !== idx))}
+                                      className="p-1 text-red-500 hover:bg-red-50 rounded"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
 
-                        <input
-                          type="text"
-                          value={sec.title}
-                          onChange={(e) => {
-                            const next = [...sections];
-                            next[idx].title = e.target.value;
-                            setSections(next);
-                          }}
-                          placeholder="Titre du bloc"
-                          className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
-                        />
+                              <div
+                                className={
+                                  isMobile
+                                    ? isBlkOpen
+                                      ? 'px-3 pb-3 pt-2.5 border-t border-slate-100 space-y-2.5'
+                                      : 'hidden'
+                                    : 'px-4 pb-4 space-y-3'
+                                }
+                              >
+                                <input
+                                  type="text"
+                                  value={sec.title}
+                                  onChange={(e) => {
+                                    const next = [...sections];
+                                    next[idx] = { ...next[idx], title: e.target.value };
+                                    setSections(next);
+                                  }}
+                                  placeholder="Titre du bloc"
+                                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm"
+                                />
 
-                        {sec.block_type === 'highlights' ? (
-                          <textarea
-                            rows={3}
-                            value={
-                              Array.isArray(sec.payload.items)
-                                ? (sec.payload.items as string[]).join('\n')
-                                : ''
-                            }
-                            onChange={(e) => {
-                              const next = [...sections];
-                              next[idx].payload = {
-                                ...next[idx].payload,
-                                items: e.target.value.split('\n'),
-                              };
-                              setSections(next);
-                            }}
-                            placeholder="Un élément par ligne"
-                            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                          />
-                        ) : (
-                          <textarea
-                            rows={3}
-                            value={typeof sec.payload.text === 'string' ? sec.payload.text : ''}
-                            onChange={(e) => {
-                              const next = [...sections];
-                              next[idx].payload = {
-                                ...next[idx].payload,
-                                text: e.target.value,
-                              };
-                              setSections(next);
-                            }}
-                            placeholder="Contenu texte du bloc"
-                            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs"
-                          />
-                        )}
+                                {sec.block_type === 'highlights' ? (
+                                  <textarea
+                                    rows={3}
+                                    value={
+                                      Array.isArray(sec.payload.items)
+                                        ? (sec.payload.items as string[]).join('\n')
+                                        : ''
+                                    }
+                                    onChange={(e) => {
+                                      const next = [...sections];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        payload: {
+                                          ...next[idx].payload,
+                                          items: e.target.value.split('\n'),
+                                        },
+                                      };
+                                      setSections(next);
+                                    }}
+                                    placeholder="Un élément par ligne"
+                                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs resize-y"
+                                  />
+                                ) : (
+                                  <textarea
+                                    rows={3}
+                                    value={typeof sec.payload.text === 'string' ? sec.payload.text : ''}
+                                    onChange={(e) => {
+                                      const next = [...sections];
+                                      next[idx] = {
+                                        ...next[idx],
+                                        payload: {
+                                          ...next[idx].payload,
+                                          text: e.target.value,
+                                        },
+                                      };
+                                      setSections(next);
+                                    }}
+                                    placeholder="Contenu texte du bloc"
+                                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-xs resize-y"
+                                  />
+                                )}
+
+                                {isMobile && (
+                                  <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-100 text-xs">
+                                    <label className="inline-flex items-center gap-2 font-medium text-slate-700 min-h-[36px] cursor-pointer">
+                                      <input
+                                        type="checkbox"
+                                        checked={sec.is_visible}
+                                        onChange={(e) => {
+                                          const next = [...sections];
+                                          next[idx] = { ...next[idx], is_visible: e.target.checked };
+                                          setSections(next);
+                                        }}
+                                        className="rounded border-slate-300 text-[#2C6289]"
+                                      />
+                                      <span>Visible sur le site</span>
+                                    </label>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSections(sections.filter((_, i) => i !== idx));
+                                        setExpandedBlockIdx(null);
+                                      }}
+                                      className="min-h-[36px] px-2.5 rounded-lg inline-flex items-center gap-1 font-semibold text-red-600 active:bg-red-50"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                      <span>Supprimer</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    ))}
+                    )}
                   </div>
                 </EditorSectionFrame>
               </>
@@ -2355,26 +3060,49 @@ export function TripEditorModal({
           </div>
 
           {isMobile ? (
-            <div className="px-3.5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] border-t border-slate-200/90 bg-white shadow-[0_-6px_20px_rgba(15,23,42,0.06)] space-y-2 shrink-0">
-              {errorMsg && (
-                <p className="text-xs text-red-600 font-medium leading-snug bg-red-50 border border-red-200/80 rounded-xl px-3 py-2">
+            <div className="px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] border-t border-slate-200/90 bg-white shadow-[0_-4px_16px_rgba(15,23,42,0.06)] space-y-1.5 shrink-0">
+              {saveState === 'error' && errorMsg && (
+                <p className="text-[11.5px] text-red-700 font-medium leading-snug bg-red-50 border border-red-200/80 rounded-xl px-2.5 py-1.5">
                   {errorMsg}
                 </p>
               )}
-              <div className="grid grid-cols-[auto_1fr] gap-2.5">
+              {saveState === 'success' && (
+                <p className="text-[11.5px] text-[#109E61] font-semibold leading-snug bg-emerald-50 border border-emerald-200/80 rounded-xl px-2.5 py-1.5 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Enregistrement réussi !</span>
+                </p>
+              )}
+              <div className="grid grid-cols-[auto_1fr] gap-2">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={onClose}
-                  className="min-h-[46px] px-4 rounded-xl border border-slate-200 bg-white active:bg-slate-50 text-sm font-semibold text-slate-700"
+                  className="min-h-[42px] px-4 rounded-xl border border-slate-200 bg-white active:bg-slate-50 text-sm font-semibold text-slate-700 disabled:opacity-50"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="min-h-[46px] px-5 rounded-xl bg-[#2C6289] active:bg-[#234F6F] text-white text-sm font-semibold disabled:opacity-60"
+                  disabled={saving || saveState === 'success'}
+                  className={`min-h-[42px] px-4 rounded-xl text-white text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors disabled:opacity-75 ${
+                    saveState === 'success'
+                      ? 'bg-[#109E61]'
+                      : 'bg-[#2C6289] active:bg-[#234F6F]'
+                  }`}
                 >
-                  {saving ? 'Enregistrement...' : 'Enregistrer'}
+                  {saveState === 'saving' ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                      <span>Enregistrement...</span>
+                    </>
+                  ) : saveState === 'success' ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Enregistré</span>
+                    </>
+                  ) : (
+                    <span>Enregistrer</span>
+                  )}
                 </button>
               </div>
             </div>
@@ -2382,6 +3110,11 @@ export function TripEditorModal({
             <div className="px-6 py-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-4 shrink-0">
               {errorMsg ? (
                 <p className="text-xs text-red-600 font-medium">{errorMsg}</p>
+              ) : saveState === 'success' ? (
+                <p className="text-xs text-[#109E61] font-semibold inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Modifications enregistrées avec succès !</span>
+                </p>
               ) : (
                 <span className="text-xs text-slate-400">
                   Les modifications publiées sont visibles immédiatement sur le site.
@@ -2390,23 +3123,79 @@ export function TripEditorModal({
               <div className="flex items-center gap-2.5 shrink-0">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={onClose}
-                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700"
+                  className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-700 disabled:opacity-50"
                 >
                   Annuler
                 </button>
                 <button
                   type="submit"
-                  disabled={saving}
-                  className="px-5 py-2 rounded-xl bg-[#2C6289] hover:bg-[#234F6F] text-white text-xs sm:text-sm font-semibold disabled:opacity-60"
+                  disabled={saving || saveState === 'success'}
+                  className={`px-5 py-2 rounded-xl text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 disabled:opacity-70 ${
+                    saveState === 'success'
+                      ? 'bg-[#109E61]'
+                      : 'bg-[#2C6289] hover:bg-[#234F6F]'
+                  }`}
                 >
-                  {saving ? 'Enregistrement...' : 'Enregistrer le voyage'}
+                  {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {saveState === 'success' && <CheckCircle2 className="w-3.5 h-3.5" />}
+                  <span>
+                    {saving
+                      ? 'Enregistrement...'
+                      : saveState === 'success'
+                        ? 'Enregistré'
+                        : 'Enregistrer le voyage'}
+                  </span>
                 </button>
               </div>
             </div>
           )}
         </form>
       </div>
+
+      {/* Aperçu plein écran d'une image de la galerie */}
+      {previewImage && (
+        <div
+          className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-xs flex flex-col items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Aperçu de l'image"
+          onClick={() => setPreviewImage(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setPreviewImage(null)}
+            aria-label="Fermer l'aperçu"
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-white/15 text-white flex items-center justify-center active:bg-white/25"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <div
+            className="max-w-3xl w-full flex flex-col items-center gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <SafeImage
+              src={previewImage.url_large || previewImage.url_card}
+              alt={previewImage.alt_text || 'Aperçu du voyage'}
+              className="max-h-[75dvh] w-auto max-w-full rounded-2xl object-contain bg-black/30"
+            />
+            <div className="flex items-center gap-2 text-xs text-white/90">
+              {previewImage.is_primary && (
+                <span className="px-2 py-0.5 rounded-full bg-[#2C6289] font-semibold inline-flex items-center gap-1">
+                  <Star className="w-3 h-3 fill-current" />
+                  Image principale
+                </span>
+              )}
+              {previewImage.alt_text && (
+                <span className="text-white/75 truncate max-w-[240px]">
+                  {previewImage.alt_text}
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
