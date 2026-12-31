@@ -31,6 +31,7 @@ import {
   Users,
 } from 'lucide-react';
 import { HorizontalSectionRow } from '../components/HorizontalSectionRow';
+import { PriceRangeSlider } from '../components/PriceRangeSlider';
 import { PrivateTripModal } from '../components/PrivateTripModal';
 import { ReviewModal } from '../components/ReviewModal';
 import { SafeImage } from '../components/SafeImage';
@@ -99,11 +100,16 @@ export function HomePage({
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [privateModalOpen, setPrivateModalOpen] = useState(false);
   const [selectedTeamMember, setSelectedTeamMember] = useState<TeamMember | null>(null);
+  const PRICE_FILTER_MIN = 0;
+  const PRICE_FILTER_MAX = 10000;
   const [mobileFilterQuery, setMobileFilterQuery] = useState('');
-  const [mobileFilterDestination, setMobileFilterDestination] = useState('');
+  const [mobileFilterRegion, setMobileFilterRegion] = useState('');
   const [mobileFilterCategory, setMobileFilterCategory] = useState<string>('all');
-  const [mobileFilterMaxPrice, setMobileFilterMaxPrice] = useState<number | null>(null);
+  const [mobileFilterMinPrice, setMobileFilterMinPrice] = useState<number>(PRICE_FILTER_MIN);
+  const [mobileFilterMaxPrice, setMobileFilterMaxPrice] = useState<number>(PRICE_FILTER_MAX);
   const [mobilePricePanelOpen, setMobilePricePanelOpen] = useState(false);
+  const [mobileResultsVisible, setMobileResultsVisible] = useState(false);
+  const filteredResultsRef = useRef<HTMLDivElement | null>(null);
   const testimonialsTrackRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -193,13 +199,16 @@ export function HomePage({
   );
   const mobileHasPopularTrips = allPublishedTrips.some((t) => t.is_popular || t.is_featured);
 
-  const mobileFilterDestinations = Array.from(
+  const mobileFilterRegions = Array.from(
     new Set(
       allPublishedTrips
-        .map((t) => (t.destination || '').trim())
+        .map((t) => (t.region || '').trim())
         .filter(Boolean)
     )
   ).sort((a, b) => a.localeCompare(b, 'fr'));
+
+  const mobileIsPriceFiltered =
+    mobileFilterMinPrice > PRICE_FILTER_MIN || mobileFilterMaxPrice < PRICE_FILTER_MAX;
 
   const mobileFilteredTrips = allPublishedTrips.filter((t) => {
     if (mobileFilterCategory === 'popular' && !(t.is_popular || t.is_featured)) return false;
@@ -207,10 +216,15 @@ export function HomePage({
       const matchedCat = categories.find((c) => c.slug === mobileFilterCategory);
       if (matchedCat && t.category_id !== matchedCat.id) return false;
     }
-    if (mobileFilterDestination && (t.destination || '').trim() !== mobileFilterDestination) {
+    if (mobileFilterRegion && (t.region || '').trim() !== mobileFilterRegion) {
       return false;
     }
-    if (mobileFilterMaxPrice !== null && Number(t.base_price) > mobileFilterMaxPrice) return false;
+    if (mobileIsPriceFiltered) {
+      const defaultPkgPrice = Number(t.base_price) || 0;
+      if (defaultPkgPrice < mobileFilterMinPrice || defaultPkgPrice > mobileFilterMaxPrice) {
+        return false;
+      }
+    }
     const q = mobileFilterQuery.trim().toLowerCase();
     if (q) {
       const haystack = `${t.title} ${t.destination} ${t.region ?? ''} ${t.short_description ?? ''} ${t.category_title ?? ''}`.toLowerCase();
@@ -219,13 +233,43 @@ export function HomePage({
     return true;
   });
 
+  const hasSelectedFilter =
+    Boolean(mobileFilterRegion) ||
+    mobileIsPriceFiltered ||
+    mobileFilterCategory !== 'all';
+
+  const hasActiveMobileFilters =
+    Boolean(mobileFilterQuery.trim()) || hasSelectedFilter;
+
+  const handleShowFilteredResults = () => {
+    if (mobileFilteredTrips.length === 0) return;
+    setMobileResultsVisible(true);
+    window.setTimeout(() => {
+      filteredResultsRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    }, 60);
+  };
+
+  const resetMobileFilters = () => {
+    setMobileFilterQuery('');
+    setMobileFilterRegion('');
+    setMobileFilterCategory('all');
+    setMobileFilterMinPrice(PRICE_FILTER_MIN);
+    setMobileFilterMaxPrice(PRICE_FILTER_MAX);
+    setMobilePricePanelOpen(false);
+    setMobileResultsVisible(false);
+  };
+
   const navigateWithMobileFilters = (overrideCategory?: string) => {
     const activeCat = overrideCategory ?? mobileFilterCategory;
     const params = new URLSearchParams();
     if (mobileFilterQuery.trim()) {
       params.set('q', mobileFilterQuery.trim());
-    } else if (mobileFilterDestination) {
-      params.set('q', mobileFilterDestination);
+    }
+    if (mobileFilterRegion) {
+      params.set('region', mobileFilterRegion);
     }
     if (activeCat === 'popular') {
       params.set('featured', '1');
@@ -250,8 +294,8 @@ export function HomePage({
           '';
         const mobileEffectiveImageUrl = mobileHeroImageUrl || supabaseCoastalCategoryImage;
         return (
+          <div key="hero">
           <section
-            key="hero"
             className="bg-white pt-0 pb-7 md:bg-gradient-to-b md:from-[#F8FAFD] md:via-white md:to-white md:pt-12 md:pb-16 lg:pt-14 lg:pb-16 overflow-x-clip"
           >
             <div className="md:max-w-[1240px] lg:max-w-[1440px] md:mx-auto md:px-6 lg:px-8 xl:px-10 grid grid-cols-1 md:gap-10 lg:grid-cols-12 lg:gap-8 lg:items-center">
@@ -401,7 +445,7 @@ export function HomePage({
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
-                        navigateWithMobileFilters();
+                        handleShowFilteredResults();
                       }}
                       className="relative"
                     >
@@ -420,15 +464,15 @@ export function HomePage({
                       <div className="relative flex-1 min-w-0">
                         <MapPin className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <select
-                          value={mobileFilterDestination}
-                          onChange={(e) => setMobileFilterDestination(e.target.value)}
-                          aria-label="Filtrer par destination"
+                          value={mobileFilterRegion}
+                          onChange={(e) => setMobileFilterRegion(e.target.value)}
+                          aria-label="Filtrer par région"
                           className="w-full h-9 pl-8 pr-6 rounded-full border border-slate-200 bg-white text-[12px] font-medium text-slate-700 appearance-none truncate focus:outline-none focus:border-[#2C6289]"
                         >
-                          <option value="">Toutes les destinations</option>
-                          {mobileFilterDestinations.map((dest) => (
-                            <option key={dest} value={dest}>
-                              {dest}
+                          <option value="">Toutes les régions</option>
+                          {mobileFilterRegions.map((reg) => (
+                            <option key={reg} value={reg}>
+                              {reg}
                             </option>
                           ))}
                         </select>
@@ -440,45 +484,41 @@ export function HomePage({
                         onClick={() => setMobilePricePanelOpen((prev) => !prev)}
                         aria-expanded={mobilePricePanelOpen}
                         className={`shrink-0 h-9 px-3 rounded-full border text-[12px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap transition-colors ${
-                          mobileFilterMaxPrice !== null || mobilePricePanelOpen
+                          mobileIsPriceFiltered || mobilePricePanelOpen
                             ? 'border-[#2C6289] bg-[#EDF3F7] text-[#2C6289]'
                             : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
                         }`}
                       >
                         <SlidersHorizontal className="w-3.5 h-3.5 text-[#2C6289] shrink-0" />
-                        <span>
-                          {mobileFilterMaxPrice !== null
-                            ? `≤ ${formatMad(mobileFilterMaxPrice)} MAD`
-                            : 'Filtrer par prix'}
+                        <span className="tabular-nums truncate">
+                          {!mobileIsPriceFiltered
+                            ? 'Filtrer par prix'
+                            : mobileFilterMinPrice === PRICE_FILTER_MIN
+                              ? `≤ ${formatMad(mobileFilterMaxPrice)} MAD`
+                              : mobileFilterMaxPrice === PRICE_FILTER_MAX
+                                ? `≥ ${formatMad(mobileFilterMinPrice)} MAD`
+                                : `${formatMad(mobileFilterMinPrice)}–${formatMad(mobileFilterMaxPrice)} MAD`}
                         </span>
                       </button>
                     </div>
 
                     {mobilePricePanelOpen && (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {[
-                          { label: 'Tous les prix', value: null },
-                          { label: '≤ 500 MAD', value: 500 },
-                          { label: '≤ 1 000 MAD', value: 1000 },
-                          { label: '≤ 1 500 MAD', value: 1500 },
-                          { label: '≤ 2 500 MAD', value: 2500 },
-                        ].map((opt) => {
-                          const active = mobileFilterMaxPrice === opt.value;
-                          return (
-                            <button
-                              key={opt.label}
-                              type="button"
-                              onClick={() => setMobileFilterMaxPrice(opt.value)}
-                              className={`px-3 py-1 rounded-full text-[11.5px] font-medium transition-colors whitespace-nowrap ${
-                                active
-                                  ? 'bg-[#2C6289] text-white'
-                                  : 'bg-[#F3F6F9] text-slate-700 hover:bg-slate-200/70'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
+                      <div className="pt-0.5">
+                        <PriceRangeSlider
+                          min={PRICE_FILTER_MIN}
+                          max={PRICE_FILTER_MAX}
+                          step={100}
+                          minValue={mobileFilterMinPrice}
+                          maxValue={mobileFilterMaxPrice}
+                          onChange={(nextMin, nextMax) => {
+                            setMobileFilterMinPrice(nextMin);
+                            setMobileFilterMaxPrice(nextMax);
+                          }}
+                          onReset={() => {
+                            setMobileFilterMinPrice(PRICE_FILTER_MIN);
+                            setMobileFilterMaxPrice(PRICE_FILTER_MAX);
+                          }}
+                        />
                       </div>
                     )}
 
@@ -526,18 +566,37 @@ export function HomePage({
                       })}
                     </div>
 
-                    <div className="flex justify-end pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => navigateWithMobileFilters()}
-                        className="text-[12px] text-slate-600 hover:text-[#2C6289] transition-colors"
-                      >
-                        <span className="font-bold text-[#0F172A] tabular-nums">
-                          {mobileFilteredTrips.length}
-                        </span>{' '}
-                        voyage(s) trouvé(s)
-                      </button>
-                    </div>
+                    {hasSelectedFilter && (
+                      <div className="pt-1 flex sm:justify-end">
+                        <button
+                          type="button"
+                          disabled={mobileFilteredTrips.length === 0}
+                          onClick={handleShowFilteredResults}
+                          aria-disabled={mobileFilteredTrips.length === 0}
+                          className={`group w-full sm:w-auto min-h-[42px] px-3.5 py-2 rounded-xl border text-[12.5px] font-semibold inline-flex items-center justify-between sm:justify-center gap-2.5 transition-all duration-150 ${
+                            mobileFilteredTrips.length > 0
+                              ? 'bg-[#EDF3F7] border-[#2C6289]/30 text-[#2C6289] hover:bg-[#E1ECF3] hover:border-[#2C6289]/50 active:scale-[0.985] active:bg-[#D7E6F0] cursor-pointer shadow-[0_1px_2px_rgba(44,98,137,0.08)]'
+                              : 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                          }`}
+                        >
+                          {mobileFilteredTrips.length > 0 ? (
+                            <>
+                              <span className="inline-flex items-center gap-2 min-w-0">
+                                <span className="px-2 py-0.5 rounded-full bg-[#2C6289] text-white text-[11px] font-bold tabular-nums leading-none shrink-0">
+                                  {mobileFilteredTrips.length}
+                                </span>
+                                <span className="truncate">
+                                  Voir les résultats
+                                </span>
+                              </span>
+                              <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-150 group-hover:translate-x-0.5" />
+                            </>
+                          ) : (
+                            <span className="w-full text-center">0 voyage trouvé</span>
+                          )}
+                        </button>
+                      </div>
+                    )}
                   </div>
 
                   {/* Chiffres clés (tablette & desktop >= 768px inchangés) */}
@@ -780,6 +839,73 @@ export function HomePage({
               </div>
             </div>
           </section>
+
+          {mobileResultsVisible && (
+            <section
+              ref={filteredResultsRef}
+              id="home-filtered-results"
+              aria-live="polite"
+              className="md:hidden bg-[#F8FAFC] border-y border-slate-200/80 px-4 py-5 space-y-4 scroll-mt-16"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#2C6289]">
+                    Résultats de recherche
+                  </p>
+                  <h2 className="font-display font-bold text-lg text-slate-900 leading-snug tabular-nums">
+                    {mobileFilteredTrips.length}{' '}
+                    {mobileFilteredTrips.length > 1 ? 'voyages trouvés' : 'voyage trouvé'}
+                  </h2>
+                </div>
+                {hasActiveMobileFilters && (
+                  <button
+                    type="button"
+                    onClick={resetMobileFilters}
+                    className="shrink-0 px-3 py-1.5 rounded-full border border-slate-200 bg-white text-[11.5px] font-semibold text-slate-700 active:bg-slate-100"
+                  >
+                    Réinitialiser
+                  </button>
+                )}
+              </div>
+
+              {mobileFilteredTrips.length > 0 ? (
+                <div className="grid grid-cols-1 gap-4">
+                  {mobileFilteredTrips.map((trip) => (
+                    <StandardTripCard
+                      key={trip.id}
+                      trip={trip}
+                      onOpenTrip={onOpenTrip}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-slate-200 bg-white p-6 text-center space-y-2.5">
+                  <p className="text-sm font-semibold text-slate-800">
+                    Aucun voyage trouvé pour ces critères.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={resetMobileFilters}
+                    className="px-4 py-2 rounded-full bg-[#EDF3F7] text-[#2C6289] text-xs font-semibold active:bg-[#dce8f0]"
+                  >
+                    Réinitialiser les filtres
+                  </button>
+                </div>
+              )}
+
+              <div className="pt-1 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => navigateWithMobileFilters()}
+                  className="text-xs font-semibold text-[#2C6289] inline-flex items-center gap-1 hover:underline"
+                >
+                  <span>Ouvrir le catalogue complet</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </section>
+          )}
+          </div>
         );
       }
 
